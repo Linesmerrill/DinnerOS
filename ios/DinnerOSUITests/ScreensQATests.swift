@@ -238,8 +238,10 @@ final class ScreensQATests: XCTestCase {
                     // out (Hark's qa/124 review, item 5: on the Duo no shot had Pine Nuts, Olive
                     // Oil or Garlic).
                     scrollToTop(app)
+                    sleep(1)
                     pinPicker(picker, in: app)
                     bringFirstRowUnderPicker(picker, in: app)
+                    print("QA-NOTE: \(screen): the picker at \(Int(picker.frame.minY)) before the drags down")
                     var places: [(place: MenuQAChecks.ListPlace, shot: QAShot)] = [
                         (MenuQAChecks.ingredientPlace(app), capture(app))
                     ]
@@ -247,6 +249,7 @@ final class ScreensQATests: XCTestCase {
                         MenuQAChecks.dragList(app, by: app.frame.height * 0.25)
                         sleep(1)
                         let place = MenuQAChecks.ingredientPlace(app)
+                        print("QA-NOTE: \(screen): the picker at \(Int(picker.frame.minY)) after a drag")
                         if place.minY.isEmpty { break }
                         if let moved = MenuQAChecks.moved(from: places[places.count - 1].place, to: place), moved < 4 {
                             break

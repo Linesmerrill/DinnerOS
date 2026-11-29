@@ -153,8 +153,9 @@ enum CookingQAChecks {
         var endLast: CGFloat?
         var onTheWay: [(last: CGFloat, shot: QAShot, shown: Set<String>)] = []
         // Each row by name and place down the list, so the middle shots tell the Step 1 Pepper
-        // from the Step 3 Pepper: the list keeps every row in the app's tree, so its last row
-        // tells how far the list moved.
+        // from the Step 3 Pepper. How far the list moved since the last screen is the middle of
+        // how far its rows with a name of their own moved (a phone's list keeps only the rows
+        // near the screen, so its last row can't tell).
         var places: [(label: String, y: CGFloat)] = []
         func rowKey(_ label: String, _ y: CGFloat) -> String {
             if let index = places.firstIndex(where: { $0.label == label && abs($0.y - y) < 16 }) {
@@ -164,6 +165,8 @@ enum CookingQAChecks {
             return "\(places.count - 1)"
         }
         var everyKey = Set<String>()
+        var moved: CGFloat = 0
+        var lastOnce: [String: CGFloat] = [:]
         var lastWhole = false
         // Asked once: each ask is a query of the app, and a long list has hundreds of elements.
         let screenFrame = app.frame
@@ -190,8 +193,13 @@ enum CookingQAChecks {
                     headings.append((element.label, frame))
                 }
             }
-            let listEnd = rows.map(\.frame.maxY).max() ?? 0
-            let moved = (startLast ?? listEnd) - listEnd
+            var once: [String: CGFloat] = [:]
+            for (label, group) in Dictionary(grouping: rows, by: \.label) where group.count == 1 {
+                once[label] = group[0].frame.minY
+            }
+            let shifts = once.compactMap { label, y in lastOnce[label].map { $0 - y } }.sorted()
+            if !shifts.isEmpty { moved += shifts[shifts.count / 2] }
+            lastOnce = once
             for row in rows {
                 everyRow.insert(row.label)
                 everyKey.insert(rowKey(row.label, row.frame.minY + moved))
