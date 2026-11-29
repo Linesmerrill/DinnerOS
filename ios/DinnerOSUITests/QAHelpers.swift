@@ -195,9 +195,6 @@ enum QAShotCompare {
         "Menu search, one card each": ["menu-search-typed-imported", "menu-search-typed-typed-by-hand"],
         "Household with and without Plus": ["household-new-household", "household"],
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
-        "Both meals' Salsa rows fit on the screen": [
-            "shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls",
-        ],
         // Where the freeze card and both cards under it fit (the upright iPad), both shots frame
         // the freeze card at the top (Hark's build 123 review, round 2, item 9).
         "Freeze card with both cards in view": [

@@ -66,10 +66,6 @@ ALLOWED_PAIRS = {
     # On an iPad, the cooking screen at rest from Start Cooking on a scrolled recipe page and from
     # the recipe page at its top: both panes at their tops (Hark's review, build 121 round 2, item 1).
     "iPad cooking screen at its top, from either way in": frozenset({"start-cooking-steps", "cooking-imported"}),
-    # Where both meals' Salsa rows fit on one screen (an iPad), the Burrito Bowls shot is the
-    # tacos shot; a phone scrolls to the bowls' row (Change Product, build 123).
-    "Both meals' Salsa rows fit on the screen": frozenset(
-        {"shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls"}),
     # Where the freeze card and both cards under it fit (the upright iPad), both shots frame the
     # freeze card at the top (Hark's build 123 review, round 2, item 9).
     "Freeze card with both cards in view": frozenset(
