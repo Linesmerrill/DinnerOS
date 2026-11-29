@@ -182,7 +182,7 @@ final class ChangeProductQATests: XCTestCase {
             "Mushroom Risotto",
             [
                 ("Arborio rice", "1", "cup"), ("Cremini mushrooms", "8", "oz"), ("Parmesan", "2", "oz"),
-                ("Vegetable broth", "4", "cups"),
+                ("Vegetable broth", "4", "cup"),
             ]
         ),
     ]
