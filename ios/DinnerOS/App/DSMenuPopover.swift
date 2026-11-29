@@ -152,30 +152,34 @@ private struct DSMenuLayer: View {
         // for two of Change Product's choices either way (Hark's build 123 review). It still
         // keeps clear of the status bar, the toolbar and the tab bar.
         if flips {
-            layer.ignoresSafeArea()
+            // The page's own top, under its pinned bars drawn above this layer (Shop's week
+            // bar): the card stops there, or its top rows sat under the bar.
+            GeometryReader { page in
+                layer(pageTop: page.frame(in: .global).minY).ignoresSafeArea()
+            }
         } else {
-            layer
+            layer(pageTop: 0)
         }
     }
 
     /// What a list row's menu keeps clear of, over the whole screen: the status bar and the
     /// toolbar at the top, the tab bar and home indicator at the bottom (on an iPad the tabs are
     /// at the top, so only a margin).
-    private func screenInsets(width: CGFloat) -> EdgeInsets {
+    private func screenInsets(width: CGFloat, pageTop: CGFloat) -> EdgeInsets {
         let window =
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets ?? .zero
         let isWide = width >= 700
         return EdgeInsets(
-            top: window.top + (isWide ? 72 : 52), leading: window.left,
+            top: max(window.top + (isWide ? 72 : 52), pageTop), leading: window.left,
             bottom: window.bottom + (isWide ? DS.Space.s : 84), trailing: window.right)
     }
 
-    private var layer: some View {
+    private func layer(pageTop: CGFloat) -> some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             let local = anchor.offsetBy(dx: -origin.x, dy: -origin.y)
-            let insets = flips ? screenInsets(width: proxy.size.width) : proxy.safeAreaInsets
+            let insets = flips ? screenInsets(width: proxy.size.width, pageTop: pageTop) : proxy.safeAreaInsets
             let trailing = DSMenuPlacement.trailingEdge(
                 anchor: local, containerWidth: proxy.size.width, trailingInset: insets.trailing)
             let top = DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
