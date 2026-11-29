@@ -61,6 +61,12 @@ final class ShopSameAsQATests: XCTestCase {
 
         // Search covers past weeks.
         let search = app.searchFields.firstMatch
+        // The Duo's cover screen folds search into a round button in the corner.
+        if !search.waitForExistence(timeout: 3) {
+            let button = app.buttons.matching(NSPredicate(format: "label == 'Search'")).allElementsBoundByIndex
+                .last { $0.isHittable }
+            button?.tap()
+        }
         XCTAssertTrue(search.waitForExistence(timeout: 5), "The picker has no search")
         search.tap()
         search.typeText("rice wine")
