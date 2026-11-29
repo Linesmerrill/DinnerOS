@@ -237,8 +237,11 @@ final class ScreensQATests: XCTestCase {
                     // the end, so the middle shot can show every row the top and end shots leave
                     // out (Hark's qa/124 review, item 5: on the Duo no shot had Pine Nuts, Olive
                     // Oil or Garlic).
+                    // Up from the top to the picker first: on a phone the imported recipe's picker
+                    // starts under the bottom bar, where a drag doesn't move the page.
                     scrollToTop(app)
                     sleep(1)
+                    reveal(picker, in: app)
                     pinPicker(picker, in: app)
                     bringFirstRowUnderPicker(picker, in: app)
                     print("QA-NOTE: \(screen): the picker at \(Int(picker.frame.minY)) before the drags down")
@@ -270,6 +273,8 @@ final class ScreensQATests: XCTestCase {
                         travel > 24
                     {
                         scrollToTop(app)
+                        sleep(1)
+                        reveal(picker, in: app)
                         pinPicker(picker, in: app)
                         bringFirstRowUnderPicker(picker, in: app)
                         MenuQAChecks.dragList(app, by: travel / 2)
