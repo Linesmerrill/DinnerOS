@@ -33,6 +33,10 @@ struct MenuView: View {
     /// The new-member welcome and what was picked on it (acted on once it closes, so two
     /// sheets never overlap).
     @State private var showsWelcome = false
+    /// Households whose welcome this launch already put up. The household often finishes
+    /// loading again while the welcome is closing, before it's marked seen, which put it up a
+    /// second time (QA, build 123: Start Planning, then the welcome again).
+    @State private var welcomeShownFor: Set<String> = []
     @State private var welcomeChoice: Welcome.Choice?
     private let welcomeStorage: any WelcomeStorage = UserDefaultsWelcomeStorage()
     @State private var actionError: String?
@@ -88,11 +92,16 @@ struct MenuView: View {
             seen: welcomeStorage.hasSeen(userID: user.id, householdID: household.id))
     }
 
-    /// Remembers the welcome was seen, however it closed, then acts on what was picked.
-    private func finishWelcome() {
+    /// Remembers this member has seen the household's welcome.
+    private func markWelcomeSeen() {
         if let user = session.currentUser, let household {
             welcomeStorage.markSeen(userID: user.id, householdID: household.id)
         }
+    }
+
+    /// Remembers the welcome was seen, however it closed, then acts on what was picked.
+    private func finishWelcome() {
+        markWelcomeSeen()
         let choice = welcomeChoice
         welcomeChoice = nil
         showWaitingChecklist()
@@ -230,7 +239,9 @@ struct MenuView: View {
             }
             .modifier(WeekAutopilotModifier(flow: autopilotFlow, canEdit: canEdit, holdsOnboarding: welcomeDue))
             .task(id: household?.id) {
-                if welcomeDue { showsWelcome = true }
+                guard welcomeDue, let id = household?.id, !welcomeShownFor.contains(id) else { return }
+                welcomeShownFor.insert(id)
+                showsWelcome = true
             }
             // A new household's free month checklist, after the welcome.
             .onChange(of: plus?.checklistWaiting ?? false, initial: true) { _, _ in
@@ -243,6 +254,7 @@ struct MenuView: View {
                     canAddRecipe: households.access?.can(.recipesEdit) == true
                 ) { choice in
                     welcomeChoice = choice
+                    markWelcomeSeen()
                     showsWelcome = false
                 }
             }

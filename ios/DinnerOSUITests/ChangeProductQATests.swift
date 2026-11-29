@@ -61,8 +61,14 @@ final class ChangeProductQATests: XCTestCase {
         choose(mild, in: app)
         let note = app.descendants(matching: .any).containing(label: "Just for \(tacos)").firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 20), "The tacos’ row doesn’t say Just for \(tacos)")
+        // The small iPhone has room for one meal's rows: the bowls' Salsa row is further down.
+        for _ in 0..<4 where !waitFor(options, count: 2, timeout: 3) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
         XCTAssertTrue(
-            waitFor(options, count: 2, timeout: 10), "Salsa isn’t one row under each meal: \(options.count) rows")
+            waitFor(options, count: 2, timeout: 5), "Salsa isn’t one row under each meal: \(options.count) rows")
         XCTAssertTrue(app.descendants(matching: .any).containing(label: mild).firstMatch.exists, "No row shows \(mild)")
         XCTAssertTrue(
             app.descendants(matching: .any).containing(label: usual).firstMatch.exists,
