@@ -152,6 +152,18 @@ enum CookingQAChecks {
         var startLast: CGFloat?
         var endLast: CGFloat?
         var onTheWay: [(last: CGFloat, shot: QAShot, shown: Set<String>)] = []
+        // Each row by name and place down the list, so the middle shots tell the Step 1 Pepper
+        // from the Step 3 Pepper: the list keeps every row in the app's tree, so its last row
+        // tells how far the list moved.
+        var places: [(label: String, y: CGFloat)] = []
+        func rowKey(_ label: String, _ y: CGFloat) -> String {
+            if let index = places.firstIndex(where: { $0.label == label && abs($0.y - y) < 16 }) {
+                return "\(index)"
+            }
+            places.append((label, y))
+            return "\(places.count - 1)"
+        }
+        var everyKey = Set<String>()
         var lastWhole = false
         // Asked once: each ask is a query of the app, and a long list has hundreds of elements.
         let screenFrame = app.frame
@@ -178,8 +190,11 @@ enum CookingQAChecks {
                     headings.append((element.label, frame))
                 }
             }
+            let listEnd = rows.map(\.frame.maxY).max() ?? 0
+            let moved = (startLast ?? listEnd) - listEnd
             for row in rows {
                 everyRow.insert(row.label)
+                everyKey.insert(rowKey(row.label, row.frame.minY + moved))
                 if row.frame.height > bottom - top { tooTall.insert(row.label) }
             }
             // The rows this screen shows whole and drawn.
@@ -189,7 +204,7 @@ enum CookingQAChecks {
                 // just under the bar were blank after each scroll, and came back only further down.
                 if isDrawn(row.frame, in: image) {
                     seen.insert(row.label)
-                    shownHere.insert(row.label)
+                    shownHere.insert(rowKey(row.label, row.frame.minY + moved))
                 } else {
                     blank.insert(row.label)
                 }
@@ -200,7 +215,7 @@ enum CookingQAChecks {
                 && isDrawn(row.frame, in: image)
             {
                 seen.insert(row.label)
-                shownHere.insert(row.label)
+                shownHere.insert(rowKey(row.label, row.frame.minY + moved))
             }
             // A heading in the band under the bar is drawn: a heading faded out there left a blank
             // band over its rows with no step named (Hark's review, build 121 round 2, item 4).
@@ -269,10 +284,11 @@ enum CookingQAChecks {
             let ends = onTheWay.filter { $0.last <= endLast + 1 }.reduce(Set<String>()) { $0.union($1.shown) }
             let picks = MenuQAChecks.middlePicks(
                 top: onTheWay.first?.shown ?? [], end: ends, onTheWay: between.map(\.shown),
-                expected: everyRow.sorted())
+                expected: everyKey.sorted())
             if !picks.indexes.isEmpty {
                 for (n, index) in picks.indexes.enumerated() { middle(between[index].shot, n) }
-                for label in picks.missing {
+                for key in picks.missing {
+                    let label = Int(key).map { places[$0].label } ?? key
                     problems.append("\(screen): no kept shot shows the row “\(label)” whole")
                 }
             } else if let best = between.min(by: { abs($0.last - target) < abs($1.last - target) }),
