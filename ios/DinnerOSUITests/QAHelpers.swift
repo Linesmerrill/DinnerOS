@@ -197,9 +197,6 @@ enum QAShotCompare {
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
         "Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"],
         "Shop with the flour in view": ["shop", "shop-scrolled-to-flour"],
-        "Both meals' Salsa rows fit on the screen": [
-            "shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls",
-        ],
         "By Day with Saturday in view": ["menu-by-day", "menu-by-day-saturday"],
         "Ingredients that fit on the screen": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-end",

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -36,6 +37,11 @@ func (f fakePantry) List(context.Context, string, pantry.ListQuery) ([]pantry.It
 	return f, nil
 }
 
+var (
+	nov15 = time.Date(2026, time.November, 15, 0, 0, 0, 0, time.UTC)
+	oct25 = time.Date(2026, time.October, 25, 0, 0, 0, 0, time.UTC)
+)
+
 func choicesFixture() (*Service, *fakeLists) {
 	svc, _ := newTestService()
 	lists := &fakeLists{
@@ -44,10 +50,10 @@ func choicesFixture() (*Service, *fakeLists) {
 			{Key: "ing-garlic", Name: "Garlic"},
 		},
 		past: []planning.ListedItem{
-			{Key: "ing-rice-vinegar", Name: "Rice Wine Vinegar"},
+			{Key: "ing-rice-vinegar", Name: "Rice Wine Vinegar", Start: nov15},
 			// On this week's list too, under another key: this week's wins.
-			{Key: "name:garlic", Name: "garlic"},
-			{Key: "name:baby bok choy", Name: "Baby Bok Choy"},
+			{Key: "name:garlic", Name: "garlic", Start: nov15},
+			{Key: "name:baby bok choy", Name: "Baby Bok Choy", Start: oct25},
 		},
 	}
 	stock := fakePantry{
@@ -72,8 +78,8 @@ func TestChoicesCoverPastWeeksAndThePantry(t *testing.T) {
 	want := []Choice{
 		{Key: "ing-garlic", Name: "Garlic", Source: SourceThisWeek, Detail: "On this week’s list"},
 		{Key: "name:white wine vinegar", Name: "White Wine Vinegar", Source: SourceThisWeek, Detail: "On this week’s list"},
-		{Key: "name:baby bok choy", Name: "Baby Bok Choy", Source: SourcePastWeek, Detail: "From a past week"},
-		{Key: "ing-rice-vinegar", Name: "Rice Wine Vinegar", Source: SourcePastWeek, Detail: "From a past week"},
+		{Key: "name:baby bok choy", Name: "Baby Bok Choy", Source: SourcePastWeek, Detail: "On the list Oct 25–31"},
+		{Key: "ing-rice-vinegar", Name: "Rice Wine Vinegar", Source: SourcePastWeek, Detail: "On the list Nov 15–21"},
 		{Key: "name:fish sauce", Name: "Fish Sauce", Source: SourcePantry, Detail: "In your pantry"},
 	}
 	if !slices.Equal(got, want) {
@@ -118,7 +124,7 @@ func TestHandlerListsChoices(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &resp) != nil || len(resp.Items) != 5 {
 		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
 	}
-	if c := resp.Items[3]; c.Key != "ing-rice-vinegar" || c.Source != "pastWeek" || c.Detail != "From a past week" {
+	if c := resp.Items[3]; c.Key != "ing-rice-vinegar" || c.Source != "pastWeek" || c.Detail != "On the list Nov 15–21" {
 		t.Errorf("past choice = %+v", c)
 	}
 	if !strings.Contains(rec.Body.String(), `"source":"thisWeek"`) {
@@ -129,5 +135,25 @@ func TestHandlerListsChoices(t *testing.T) {
 	}
 	if rec := get("?week=2026-W48", "stranger"); rec.Code == http.StatusOK {
 		t.Errorf("stranger GET = %d; want refused", rec.Code)
+	}
+}
+
+// A past item names the week whose list it was on, across a month and a year
+// too, and falls back on "From a past week" without one (Hark's build 123
+// review).
+func TestPastWeekDetail(t *testing.T) {
+	for _, tc := range []struct {
+		start time.Time
+		want  string
+	}{
+		{nov15, "On the list Nov 15–21"},
+		{time.Date(2026, time.November, 29, 0, 0, 0, 0, time.UTC), "On the list Nov 29–Dec 5"},
+		{time.Date(2026, time.December, 28, 0, 0, 0, 0, time.UTC), "On the list Dec 28–Jan 3"},
+		{time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC), "On the list Sep 1–7"},
+		{time.Time{}, "From a past week"},
+	} {
+		if got := pastWeekDetail(tc.start); got != tc.want {
+			t.Errorf("pastWeekDetail(%v) = %q; want %q", tc.start, got, tc.want)
+		}
 	}
 }

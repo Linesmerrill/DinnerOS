@@ -281,11 +281,12 @@ nonisolated enum ShopMealText {
         return String(localized: "\(amount) for this meal · \(also)")
     }
 
-    /// Under an item the household said is the same as others: "Also called Chipotle Powder".
+    /// Under an item the household said is the same as others: "Also covers Chipotle Powder".
+    /// Not "Also called": they're different things bought as one (Hark's build 123 review).
     /// `nil` when it goes by no other name.
     static func alsoCalled(_ names: [SameItemName]) -> String? {
         guard !names.isEmpty else { return nil }
-        return String(localized: "Also called \(names.map(\.name).formatted(.list(type: .and)))")
+        return String(localized: "Also covers \(names.map(\.name).formatted(.list(type: .and)))")
     }
 
     /// Under a meal that shares a line waiting on a decision under another meal.

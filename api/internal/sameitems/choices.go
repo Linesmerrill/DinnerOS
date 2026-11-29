@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
 	"github.com/Linesmerrill/DinnerOS/api/internal/pantry"
@@ -34,11 +35,28 @@ type Choice struct {
 	Detail string
 }
 
-// choiceDetail is the plain line the app shows under each kind of choice.
+// choiceDetail is the plain line the app shows under each kind of choice. A
+// past week's item names its week instead (pastWeekDetail); this is for one
+// whose week isn't known.
 var choiceDetail = map[string]string{
 	SourceThisWeek: "On this week’s list",
 	SourcePastWeek: "From a past week",
 	SourcePantry:   "In your pantry",
+}
+
+// pastWeekDetail names the week a past item's list was for, from its first
+// day (Hark's build 123 review): "On the list Nov 15–21", "On the list Nov
+// 29–Dec 5" across a month. The year is left out: the picker looks back
+// about three months.
+func pastWeekDetail(start time.Time) string {
+	if start.IsZero() {
+		return choiceDetail[SourcePastWeek]
+	}
+	end := start.AddDate(0, 0, 6)
+	if end.Month() == start.Month() {
+		return fmt.Sprintf("On the list %s–%d", start.Format("Jan 2"), end.Day())
+	}
+	return fmt.Sprintf("On the list %s–%s", start.Format("Jan 2"), end.Format("Jan 2"))
 }
 
 // ListSource says what a week's grocery list and the weeks before it asked
@@ -62,8 +80,8 @@ func (s *Service) WithChoices(lists ListSource, stock PantrySource) *Service {
 }
 
 // Choices returns what an item on week's Shop tab can be marked the same as:
-// week's list, then the lists of the ChoicePastWeeks weeks before it, then
-// the pantry. Each name shows once, under the first of those it was found in,
+// week's list, then the lists of the ChoicePastWeeks weeks before it (each
+// saying which week's list it was on), then the pantry. Each name shows once, under the first of those it was found in,
 // so an item on this week's list is always offered as this week's. Within
 // each source they are in name order. The app leaves out the item the picker
 // was opened for and the names it already goes by.
@@ -119,7 +137,11 @@ func mergeChoices(sources []sourced) []Choice {
 				continue
 			}
 			keys[key], names[folded] = true, true
-			group = append(group, Choice{Key: key, Name: name, Source: src.source, Detail: choiceDetail[src.source]})
+			detail := choiceDetail[src.source]
+			if src.source == SourcePastWeek {
+				detail = pastWeekDetail(it.Start)
+			}
+			group = append(group, Choice{Key: key, Name: name, Source: src.source, Detail: detail})
 		}
 		slices.SortStableFunc(group, func(a, b Choice) int {
 			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))

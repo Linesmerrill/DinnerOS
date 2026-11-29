@@ -128,11 +128,14 @@ func TestBuildProposalRecipeProduct(t *testing.T) {
 	if productNote(tacos.LineSource) != "Just for Tacos" {
 		t.Errorf("note = %q", productNote(tacos.LineSource))
 	}
-	// Both lines still offer both meals.
-	for _, l := range p.Lines {
-		if len(l.ProductRecipes) != 2 {
-			t.Errorf("%s product recipes = %+v", l.IngredientKey, l.ProductRecipes)
-		}
+	// Each line offers only the meals it is bought for: Tacos's own line
+	// offers Tacos, and the usual line Chili, never the meal that has a line
+	// of its own (Hark's build 123 review).
+	if got := usual.ProductRecipes; len(got) != 1 || got[0].ID != chiliID {
+		t.Errorf("usual product recipes = %+v, want Chili only", got)
+	}
+	if got := tacos.ProductRecipes; len(got) != 1 || got[0].ID != tacosID {
+		t.Errorf("tacos product recipes = %+v, want Tacos only", got)
 	}
 	// The cart buys each product in its own amount.
 	if len(p.Links) != 1 || p.Links[0].URL != "https://www.walmart.com/sc/cart/addToCart?items=200000001,200000002" {
@@ -176,6 +179,18 @@ func TestBuildProposalRecipeProduct(t *testing.T) {
 	p, _ = buildProposal(w, Settings{}, salsaList(t), salsaPrefs(mild, chiliOwn), MatchInput{})
 	if len(p.Lines) != 2 || p.Lines[0].IngredientKey != tacosKey || p.Lines[1].IngredientKey != RecipeProductKey(salsaID, chiliID) {
 		t.Errorf("both own = %+v", p.Lines)
+	}
+	for _, l := range p.Lines {
+		if r := l.ForRecipe(); len(l.ProductRecipes) != 1 || r == nil || l.ProductRecipes[0].ID != r.ID {
+			t.Errorf("%s product recipes = %+v, want its own meal only", l.IngredientKey, l.ProductRecipes)
+		}
+	}
+
+	// The same product as the usual one doesn't split, so the line still
+	// offers both meals.
+	p, _ = buildProposal(w, Settings{}, salsaList(t), salsaPrefs(same), MatchInput{})
+	if got := p.Lines[0].ProductRecipes; len(got) != 2 {
+		t.Errorf("unsplit product recipes = %+v, want both meals", got)
 	}
 
 	// A recipe that isn't planned this week changes nothing.
