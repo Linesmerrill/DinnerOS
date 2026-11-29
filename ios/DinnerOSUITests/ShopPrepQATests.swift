@@ -87,21 +87,28 @@ final class ShopPrepQATests: XCTestCase {
         // shows both whole (Hark's build 123 review, round 2, item 9: the upright iPad's shots
         // had scrolled the freeze card away). Where they can't both fit, the card comes up under
         // the week bar on its own.
+        // The freeze card's title ("2 bags to freeze"): the card's own element starts below it.
+        let title = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' to freeze'")).firstMatch
+        let importPrices = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Import Prices'")).firstMatch
         for next in cards {
             let screen = "Shop › Freeze card › \(next.shot)"
             guard next.top.exists, let last = next.rows.last?.1 else {
                 fades.append("\(screen): it isn’t on the Shop screen")
                 continue
             }
-            if Self.fitsWith(card, through: last, in: app) {
-                Self.bringJustUnderTopBars(card, in: app)
+            // The whole card, down to its last row.
+            let end = next.shot == "order" || !importPrices.exists ? last : importPrices
+            if Self.fitsWith(title, through: end, in: app) {
+                Self.bringJustUnderTopBars(title, in: app)
                 print("QA-INFO: \(screen): the freeze card and the card fit together")
             } else {
                 FadeQAChecks.bringUnderTopBars(next.top, in: app)
                 print("QA-INFO: \(screen): the freeze card and the card don’t fit together")
             }
             let shot = capture(app)
-            if Self.fitsWith(card, through: last, in: app) {
+            if Self.fitsWith(title, through: end, in: app) {
+                fades += FadeQAChecks.checkClear(
+                    title, what: "the freeze card’s title", in: app, screen: screen, image: shot.image)
                 fades += FadeQAChecks.checkClear(
                     card, what: "the freeze card", in: app, screen: screen, image: shot.image)
             }
@@ -118,9 +125,12 @@ final class ShopPrepQATests: XCTestCase {
         app.terminate()
     }
 
-    /// Drags the list, up or back down, until `element`'s top rests 8 points under what covers
-    /// the top of the screen. A short drag can carry the list on past it (the iPad in landscape
-    /// once left the freeze card under the week bar), so it checks and comes back.
+    /// The room a card leaves above its title and below its last row, with a little to spare.
+    static let cardPadding: CGFloat = 36
+
+    /// Drags the list, up or back down, until the card titled `element` rests 8 points under
+    /// what covers the top of the screen. A short drag can carry the list on past it (the iPad
+    /// in landscape once left the freeze card under the week bar), so it checks and comes back.
     @MainActor
     static func bringJustUnderTopBars(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<4 {
@@ -128,7 +138,7 @@ final class ShopPrepQATests: XCTestCase {
             let screen = app.frame
             let covers = FadeQAChecks.covers(app) ?? []
             let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
-            let distance = element.frame.minY - (top + 8)
+            let distance = element.frame.minY - (top + 8 + cardPadding)
             guard abs(distance) > 6 else { return }
             let before = element.frame.minY
             MenuQAChecks.dragList(app, by: max(min(distance, 300), -300))
@@ -138,7 +148,7 @@ final class ShopPrepQATests: XCTestCase {
         }
     }
 
-    /// Whether `first`, from its top, down to `last`'s bottom, fits between what covers the top
+    /// Whether the card titled `first`, down to `last`'s bottom, fits between what covers the top
     /// of the screen (the week bar) and what covers the bottom (the Walmart note, its fade).
     @MainActor
     static func fitsWith(_ first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) -> Bool {
@@ -147,7 +157,7 @@ final class ShopPrepQATests: XCTestCase {
         let covers = FadeQAChecks.covers(app) ?? []
         let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
         let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
-        return last.frame.maxY - first.frame.minY + 8 + 16 <= bottom - top
+        return last.frame.maxY - first.frame.minY + 2 * cardPadding + 8 + 16 <= bottom - top
     }
 
     private var mode: String { ProcessInfo.processInfo.environment["QA_MODE"] ?? "light" }
