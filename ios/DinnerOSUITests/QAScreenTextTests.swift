@@ -57,6 +57,27 @@ final class QAScreenTextTests: XCTestCase {
         XCTAssertEqual(MenuQAChecks.lineUpProblems(uneven, screen: "Menu").count, 1)
     }
 
+    /// A card with a suggestion is taller by the row alone; its neighbour keeps no room for it
+    /// (Hark, build 123), and the check measures both without the row.
+    func testASuggestionRowIsLeftOutOfTheLineUp() {
+        typealias Card = MenuQAChecks.LinedUpCard
+        let row = CGRect(x: 20, y: 820, width: 380, height: 100)
+        let pasta = Card(
+            name: "Pasta", frame: CGRect(x: 20, y: 300, width: 380, height: 630),
+            outcome: CGRect(x: 20, y: 910, width: 120, height: 20)
+        ).withoutSuggestion(row)
+        let thai = Card(
+            name: "Thai", frame: CGRect(x: 412, y: 300, width: 380, height: 520),
+            outcome: CGRect(x: 412, y: 800, width: 120, height: 20)
+        ).withoutSuggestion(nil)
+        XCTAssertEqual(pasta.frame.height, 520)
+        XCTAssertEqual(pasta.outcome?.minY, 800)
+        XCTAssertEqual(MenuQAChecks.lineUpProblems([pasta, thai], screen: "Menu"), [])
+        // Without leaving the row out, the cards don't line up.
+        let raw = Card(name: "Pasta", frame: CGRect(x: 20, y: 300, width: 380, height: 630), outcome: nil)
+        XCTAssertEqual(MenuQAChecks.lineUpProblems([raw, thai], screen: "Menu").count, 1)
+    }
+
     /// Build 123 review, item 7: the search result's add button 200 points in from the edge of an
     /// iPad in portrait; at the 20-point margin it passes.
     func testSearchAddButtonAtTheMargin() {

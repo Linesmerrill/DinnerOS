@@ -56,20 +56,6 @@ struct MealCardPairingTests {
         #expect(MealCardPairing.shown([]) == nil)
     }
 
-    /// The other cards keep the row's room when one card shows a suggestion, so the week's cards
-    /// stay one height; with no suggestion nothing is held.
-    @Test func cardsKeepRoomOnlyWhenOneShowsASuggestion() {
-        typealias Meal = MealCardRows.Meal
-        let none = [Meal(outcome: nil, nightHasPassed: false, canRate: true)]
-        #expect(!MealCardRows.of(none).holdsPairing)
-        let one = [
-            Meal(outcome: nil, nightHasPassed: false, canRate: true, offersPairing: true),
-            Meal(outcome: nil, nightHasPassed: false, canRate: true),
-        ]
-        #expect(MealCardRows.of(one).holdsPairing)
-        #expect(!MealCardRows.none.holdsPairing)
-    }
-
     @Test func theMealIsNamedWithItsDay() {
         #expect(MealCardPairing.withMeal(name: "Chili", day: nil) == "with Chili")
         #expect(MealCardPairing.withMeal(name: "Chili", day: PlanDay.mon) == "with Chili on Monday")

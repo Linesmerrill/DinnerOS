@@ -9,8 +9,8 @@ import SwiftUI
 /// meal has no card on screen (`MealCardPairing.unplaced`).
 ///
 /// A card shows one suggestion, the first; once it's added or turned down, the next one shows.
-/// Every line is one line long, so a neighbour without a suggestion keeps the same room
-/// (`Space`) and the week's cards stay one height (`MealCardRows.holdsPairing`).
+/// A neighbour without one keeps no room for it: held room left an empty band under its servings
+/// control (Hark, build 123, the iPad upright), so that card simply ends at its last row.
 struct MealCardPairingRow: View {
     let entry: PlanEntry
     let pairing: Pairing
@@ -58,21 +58,9 @@ struct MealCardPairingRow: View {
             }
         }
     }
-
-    /// The same room, empty, on a card with no suggestion beside one that has it.
-    struct Space: View {
-        var body: some View {
-            MealCardPairingLayout(
-                prompt: "Add Garlic Bread?", reason: "You usually have it with pasta", isBusy: false,
-                add: {}, notThisWeek: {}
-            )
-            .hidden()
-            .accessibilityHidden(true)
-        }
-    }
 }
 
-/// The row's look, shared by the row and the room it keeps on other cards.
+/// The row's look.
 private struct MealCardPairingLayout: View {
     let prompt: String
     let reason: String?
@@ -108,7 +96,8 @@ private struct MealCardPairingLayout: View {
         }
         .padding(DS.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.tint.opacity(0.08), in: .rect(cornerRadius: DS.Radius.medium))
+        // The standard card surface: a faint tint was nearly the page's color in dark mode (Hark).
+        .background(DS.Colors.surface, in: .rect(cornerRadius: DS.Radius.medium))
     }
 
     @ViewBuilder

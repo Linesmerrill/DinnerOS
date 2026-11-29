@@ -120,7 +120,10 @@ enum MenuQAChecks {
                     name: cardName(card.label.isEmpty ? card.identifier : card.label),
                     frame: firstDescendant(of: card, identifier: cardFrameMarker)?.frame ?? card.frame,
                     outcome: outcomeControl(in: card)?.frame,
-                    stars: firstDescendant(of: card, identifier: ratingRow)?.frame)
+                    stars: firstDescendant(of: card, identifier: ratingRow)?.frame
+                ).withoutSuggestion(
+                    (firstDescendant(of: card, identifier: suggestionIDs[0])
+                        ?? firstDescendant(of: card, identifier: suggestionIDs[1]))?.frame)
             }, screen: screen)
     }
 
@@ -131,7 +134,26 @@ enum MenuQAChecks {
         var frame: CGRect
         var outcome: CGRect?
         var stars: CGRect?
+
+        /// The card as if it had no suggestion row: only the card that goes with a suggestion
+        /// shows one, and its neighbours keep no room for it (Hark, build 123: held room was an
+        /// empty band under their servings control). What's below the row moves up by its height.
+        func withoutSuggestion(_ row: CGRect?) -> LinedUpCard {
+            guard let row, !row.isEmpty else { return self }
+            let taken = row.height + MenuQAChecks.cardRowSpacing
+            var card = self
+            card.frame.size.height -= taken
+            if let outcome, outcome.minY >= row.maxY {
+                card.outcome = outcome.offsetBy(dx: 0, dy: -taken)
+            }
+            return card
+        }
     }
+
+    /// A suggestion on a meal card (`MealCardPairingRow` in the app): a companion's, any other.
+    static let suggestionIDs = ["CompanionSuggestion", "PairingSuggestion"]
+    /// The space between a meal card's rows (`DS.Space.sm`).
+    static let cardRowSpacing: CGFloat = 10
 
     /// How far cards may differ, in points: rounding, not a missing row.
     static let lineUpTolerance: CGFloat = 2

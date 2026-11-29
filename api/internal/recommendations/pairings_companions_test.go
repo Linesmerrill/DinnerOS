@@ -97,7 +97,7 @@ func TestCompanionSuggestedWithMealsOfItsCuisine(t *testing.T) {
 		p.Frequency != PairingSuggest || p.CompanionID != cChips || p.Standalone {
 		t.Errorf("chips pairing = %+v", p)
 	}
-	if want := "Goes with Mexican meals"; p.Reason != want {
+	if want := "Goes with Beef Tacos"; p.Reason != want {
 		t.Errorf("reason = %q, want %q", p.Reason, want)
 	}
 	if got := pairingKeys(mealFor(t, v, pasta.ID).Pairings); slices.Contains(got, "companion:"+cChips) {
@@ -368,5 +368,43 @@ func TestCompanionHints(t *testing.T) {
 	}
 	if h := got[1]; h.RecipeID != rRolls || len(h.Cuisines)+len(h.MealCategories) != 0 {
 		t.Errorf("rolls hint = %+v", h)
+	}
+}
+
+// A companion the meal's own ingredients already include is never suggested
+// with it (Hark, build 123: Shaved Parmesan with a pasta that has Parmesan);
+// one they only share a word with still is.
+func TestCoveredByMeal(t *testing.T) {
+	pasta := recipes.Recipe{Name: "Chicken Penne al Limone", Ingredients: []recipes.RecipeIngredient{
+		{Name: "Penne pasta"}, {Name: "Parmesan cheese"}, {Name: "Garlic"}, {Name: "Lemons"},
+	}}
+	for _, tc := range []struct {
+		companion companions.Companion
+		covered   bool
+	}{
+		{companions.Companion{Name: "Shaved Parmesan"}, true},
+		{companions.Companion{Name: "Parmesan", StoreItem: "Grated Parmesan"}, true},
+		{companions.Companion{Name: "Lemon"}, true},
+		{companions.Companion{Name: "Garlic Bread"}, false},
+		{companions.Companion{Name: "Side salad"}, false},
+		{companions.Companion{Name: "Tortilla Chips"}, false},
+		{companions.Companion{Name: "Cheese"}, true},
+		{companions.Companion{Name: "Shaved"}, false},
+	} {
+		if got := coveredByMeal(tc.companion, pasta); got != tc.covered {
+			t.Errorf("%q covered = %v, want %v", tc.companion.Name, got, tc.covered)
+		}
+	}
+}
+
+// The reason names the meal the suggestion sits on.
+func TestCompanionReasonNamesTheMeal(t *testing.T) {
+	main := recipes.Recipe{ID: "r1", Name: "Chicken Penne al Limone"}
+	c := companions.Companion{Cuisines: []string{"italian"}}
+	if got := companionMatch(c, main, mealFacts{cuisines: []string{"italian"}}); got != "Goes with Chicken Penne al Limone" {
+		t.Errorf("reason = %q", got)
+	}
+	if got := companionMatch(c, main, mealFacts{cuisines: []string{"thai"}}); got != "" {
+		t.Errorf("a Thai meal matched: %q", got)
 	}
 }

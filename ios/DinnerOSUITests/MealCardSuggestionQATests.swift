@@ -24,7 +24,9 @@ final class MealCardSuggestionQATests: XCTestCase {
         let photos = "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/image/"
         let pasta = "Chicken Penne al Limone"
         let thai = "Thai Basil Chicken"
-        let companion = "Shaved Parmesan"
+        // Not one of the pasta's own ingredients: a companion the meal already has isn't offered
+        // (Hark, build 123: Shaved Parmesan with a pasta that has Parmesan).
+        let companion = "Caesar Salad Kit"
         let entries = EntryIDs()
         let own = try ownHousehold("mealcardsuggest", recipe: "", name: "Our Kitchen") { own in
             // An imported recipe is Italian; the typed one is Thai, so only the pasta gets it.
@@ -72,6 +74,18 @@ final class MealCardSuggestionQATests: XCTestCase {
         }
         problems += MenuQAChecks.checkMealCardsLineUp(app, screen: screen)
         problems += MenuQAChecks.checkNoBlankBandUnderMeals(app, screen: screen)
+        // The Thai card ends at its servings control: no room kept for the pasta's suggestion
+        // (Hark, build 123: a 210-point empty band on the upright iPad).
+        let thaiFrame = thaiCard.descendants(matching: .any)[MenuQAChecks.cardFrameMarker].firstMatch
+        let thaiServes = thaiCard.buttons["More servings"].firstMatch
+        if thaiFrame.exists, thaiServes.exists, thaiFrame.frame.maxY - thaiServes.frame.maxY > 12 {
+            let gap = Int(thaiFrame.frame.maxY - thaiServes.frame.maxY)
+            problems.append("\(screen): \(gap) points of empty card under \(thai)’s servings control")
+        }
+        // The reason names the meal.
+        if !suggestion.staticTexts["Goes with \(pasta)"].exists {
+            problems.append("\(screen): the suggestion doesn’t say it goes with \(pasta)")
+        }
         // The row whole above the tab bar: on a small iPhone the card is taller than the screen.
         bringWhole(suggestion, in: app)
         snap(app, "Menu › A suggestion on its meal’s card (\(mode))")

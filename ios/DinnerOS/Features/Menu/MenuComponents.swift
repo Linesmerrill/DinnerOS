@@ -273,10 +273,12 @@ struct AddOnLabel: View {
     var body: some View {
         Text("Add-on")
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(Color(.systemBackground))
             .padding(.horizontal, DS.Space.xs)
             .padding(.vertical, DS.Space.hairline)
-            .background(.quaternary, in: .capsule)
+            // Solid, so it reads on any photo: grey text on a see-through pill over the garlic
+            // bread was under 4.5:1 (Hark, build 123).
+            .background(Color(.label), in: .capsule)
     }
 }
 
