@@ -51,9 +51,26 @@ nonisolated struct SameItemChoice: Decodable, Hashable, Sendable, Identifiable {
     let key: String
     let name: String
     let source: Source
-    /// Where it was found, shown under the name: "On this week's list", "From a past week", or
-    /// "In your pantry". The API words it.
+    /// Where it was found, shown under the name: "On this week's list", "On the list Nov 15–21"
+    /// (a past week's, naming the week), or "In your pantry". The API words it.
     let detail: String
+
+    /// The picker's title, which the menu row that opens it matches ("Same As Another Item…").
+    static let pickerTitle = String(localized: "Same As Another Item")
+
+    /// Under the picker's choices: true whether the choice is bought or is in the pantry (Hark's
+    /// build 123 review: "You'll buy it once, with that item's product" wasn't, for the pantry).
+    static func footer(for name: String) -> String {
+        String(localized: "Pick what \(name) is the same as. From now on, they count as one item.")
+    }
+
+    /// What picking this choice does for `name`, for VoiceOver.
+    func hint(for name: String) -> String {
+        switch source {
+        case .thisWeek, .pastWeek: String(localized: "Buys \(name) as \(self.name)")
+        case .pantry: String(localized: "Uses the \(self.name) in your pantry for \(name)")
+        }
+    }
 
     var id: String { key }
 
@@ -99,15 +116,18 @@ nonisolated struct SameItemChoice: Decodable, Hashable, Sendable, Identifiable {
                 case .pastWeek: []
                 case .pantry: pantryItems
                 }
-            let detail = fromAPI.first?.detail
-            let group = (fromAPI.map { (key: $0.key, name: $0.name) } + local)
+            // Each of the API's keeps its own line (a past week's names its week); the app's own
+            // take the source's.
+            let group =
+                (fromAPI.map { (key: $0.key, name: $0.name, detail: Optional($0.detail)) }
+                + local.map { (key: $0.key, name: $0.name, detail: String?.none) })
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             for item in group where !item.key.isEmpty && !item.name.isEmpty {
                 let folded = Self.folded(item.name)
                 guard !seen.contains(item.key), !names.contains(folded) else { continue }
                 seen.insert(item.key)
                 names.insert(folded)
-                out.append(SameItemChoice(key: item.key, name: item.name, source: source, detail: detail))
+                out.append(SameItemChoice(key: item.key, name: item.name, source: source, detail: item.detail))
             }
         }
         return out

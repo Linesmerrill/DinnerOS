@@ -40,6 +40,10 @@ ALL="large-light large-dark small-light small-dark ipadL-light ipadL-dark ipadP-
 CONFIGS=${CONFIGS:-$ALL}
 TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds UnsplashPhotoQATests AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests StartCookingQATests"}
 STALL=${STALL:-600}
+# QA_API_PORT: the API the tests (other than the 8083 ones) use, 8082 unless set. Another port
+# (an API built from a branch, on its own database) skips the shared household's setup (seeded
+# codes, tidy, pantry, Menu): only tests in households of their own belong on it.
+MAIN_PORT=${QA_API_PORT:-8082}
 # Tests to run on a second simulator per config, "QA matrix <config> 2", at the same time as the
 # first. Off by default: on this Mac (build 118) 17 simulators ran 40 to 70% slower each and
 # filled the disk. Set it (space-separated, with a space at each end) on a bigger machine.
@@ -110,7 +114,7 @@ build() {
 # Runs one test on one simulator, killing it after $STALL seconds without output.
 run_test() {
     local config=$1 id=$2 test=$3 attempt=$4
-    local mode=${config#*-} orientation=portrait port=8082 search=off
+    local mode=${config#*-} orientation=portrait port=$MAIN_PORT search=off
     case $config in ipadL-*) orientation=landscape ;; esac
     # Where Start Cooking belongs: the bottom bar on iPad and the Duo's cover screen (build 119).
     local cook=top
@@ -278,7 +282,7 @@ run_config() {
     ipad*)
         local flag="$HOME/Library/Developer/CoreSimulator/Devices/$id/data/.qa-full-screen-apps"
         if [ -z "${PLAN_ONLY:-}" ] && [ ! -f "$flag" ]; then
-            full_screen_apps "$id" "$(ls "$OUT"/dd-8082/Build/Products/*.xctestrun | head -1)" && touch "$flag"
+            full_screen_apps "$id" "$(ls "$OUT"/dd-$MAIN_PORT/Build/Products/*.xctestrun | head -1)" && touch "$flag"
         fi ;;
     esac
     # No "Slide to type" tip over the keyboard in screenshots (build 121).
@@ -341,6 +345,7 @@ seed_offer_codes() {
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"count":200}' ||
         { echo "couldn't seed free month codes on $port: is that API running with developer sign-in on?"; exit 1; }
 }
+if [ "$MAIN_PORT" = 8082 ]; then
 seed_offer_codes 8082
 [ $need8083 = yes ] && seed_offer_codes 8083
 # One steady household for the screenshots (build 122): clear what older runs left in the shared
@@ -353,7 +358,8 @@ seed_offer_codes 8082
 # add-on card to find (build 123).
 "$ROOT/scripts/qa-starter-library.sh" http://localhost:8082 menu >>"$OUT/summary.txt" ||
     { echo "couldn't set up the test household's Menu on 8082"; exit 1; }
-build 8082 &
+fi
+build "$MAIN_PORT" &
 [ $need8083 = yes ] && build 8083 &
 wait
 echo "built in $(($(date +%s) - start))s" >>"$OUT/summary.txt"

@@ -3,7 +3,7 @@ import Testing
 
 @testable import DinnerOS
 
-/// "Same as Another Item…" on the Shop tab: what can be picked, what a merged line says, and
+/// "Same As Another Item…" on the Shop tab: what can be picked, what a merged line says, and
 /// what the app sends.
 struct SameItemsTests {
     private func with(_ json: String, _ fields: String) -> String {
@@ -26,9 +26,11 @@ struct SameItemsTests {
 
         let chipotle = try #require(proposal.lines.first)
         #expect(chipotle.alsoCalled == [SameItemName(linkID: "link-1", name: "Chipotle Powder")])
-        #expect(ShopMealText.alsoCalled(chipotle.alsoCalled) == "Also called Chipotle Powder")
+        // "Also covers", not "Also called": they're different things bought as one (Hark's build 123
+        // review).
+        #expect(ShopMealText.alsoCalled(chipotle.alsoCalled) == "Also covers Chipotle Powder")
         let garlic = try #require(proposal.excluded.first)
-        #expect(ShopMealText.alsoCalled(garlic.alsoCalled) == "Also called Fine Garlic Powder and Granulated Garlic")
+        #expect(ShopMealText.alsoCalled(garlic.alsoCalled) == "Also covers Fine Garlic Powder and Granulated Garlic")
         #expect(ShopMealText.alsoCalled([]) == nil)
 
         // Every row under a meal carries them, so its menu can undo each one.
@@ -45,7 +47,7 @@ struct SameItemsTests {
             """#
         let item = try JSONDecoder().decode(GroceryItem.self, from: Data(json.utf8))
         #expect(item.alsoCalled == [SameItemName(linkID: "link-1", name: "Chipotle Powder")])
-        #expect(item.alsoCalledText == "Also called Chipotle Powder")
+        #expect(item.alsoCalledText == "Also covers Chipotle Powder")
 
         // An older server sends none.
         let old = #"""
@@ -104,14 +106,14 @@ struct SameItemsTests {
         let json = #"""
             {"items":[
               {"key":"i-wwv","name":"White Wine Vinegar","source":"thisWeek","detail":"On this week’s list"},
-              {"key":"i-rwv","name":"Rice Wine Vinegar","source":"pastWeek","detail":"From a past week"},
+              {"key":"i-rwv","name":"Rice Wine Vinegar","source":"pastWeek","detail":"On the list Nov 15–21"},
               {"key":"name:fish sauce","name":"Fish Sauce","source":"pantry","detail":""},
               {"key":"i-new","name":"Gochujang","source":"somethingNew"}
             ]}
             """#
         let items = try JSONDecoder().decode(SameItemChoiceList.self, from: Data(json.utf8)).items
         #expect(items.map(\.source) == [.thisWeek, .pastWeek, .pantry, .pastWeek])
-        #expect(items[1].detail == "From a past week")
+        #expect(items[1].detail == "On the list Nov 15–21")
         // No line from the API: the app's own words, for where it was found.
         #expect(items[2].detail == "In your pantry")
         #expect(items[3].detail == "From a past week")
@@ -122,8 +124,8 @@ struct SameItemsTests {
     @Test func choicesIncludePastWeeksBetweenTheListAndThePantry() {
         let offered = [
             SameItemChoice(key: "i-garlic", name: "Garlic", source: .thisWeek, detail: "On this week’s list"),
-            SameItemChoice(key: "i-rwv", name: "Rice Wine Vinegar", source: .pastWeek, detail: "From a past week"),
-            SameItemChoice(key: "name:bok choy", name: "Bok Choy", source: .pastWeek, detail: "From a past week"),
+            SameItemChoice(key: "i-rwv", name: "Rice Wine Vinegar", source: .pastWeek, detail: "On the list Nov 15–21"),
+            SameItemChoice(key: "name:bok choy", name: "Bok Choy", source: .pastWeek, detail: "On the list Oct 25–31"),
             // On this week's list here too, under another key.
             SameItemChoice(key: "name:onion", name: "onion", source: .pastWeek, detail: "From a past week"),
             SameItemChoice(key: "name:fish sauce", name: "Fish Sauce", source: .pantry, detail: "In your pantry"),
@@ -135,10 +137,11 @@ struct SameItemsTests {
             offered: offered)
         #expect(
             choices.map(\.name) == ["Garlic", "Onion", "Bok Choy", "Rice Wine Vinegar", "Cumin", "Fish Sauce"])
+        // Each past week's item names its own week (Hark's build 123 review).
         #expect(
             choices.map(\.detail) == [
-                "On this week’s list", "On this week’s list", "From a past week", "From a past week", "In your pantry",
-                "In your pantry",
+                "On this week’s list", "On this week’s list", "On the list Oct 25–31", "On the list Nov 15–21",
+                "In your pantry", "In your pantry",
             ])
         #expect(SameItemChoice.filter(choices, by: "rice").map(\.key) == ["i-rwv"])
         #expect(SameItemChoice.filter(choices, by: "fish").map(\.source) == [.pantry])
@@ -148,6 +151,45 @@ struct SameItemsTests {
             for: "name:white wine vinegar", name: "White Wine Vinegar", listItems: [(key: "i-onion", name: "Onion")],
             pantryItems: [(key: "i-rwv", name: "Rice Wine Vinegar")])
         #expect(offline.map(\.detail) == ["On this week’s list", "In your pantry"])
+    }
+
+    /// The picker's words: its title matches the menu row that opens it, and its footer and each
+    /// choice's hint are true for a pantry item too (Hark's build 123 review: "You'll buy it once,
+    /// with that item's product" wasn't).
+    @Test func thePickerSaysWhatPickingDoes() {
+        #expect(SameItemChoice.pickerTitle == "Same As Another Item")
+        #expect(ShopRemoveOptions.sameAsTitle == "Same As Another Item…")
+        #expect(
+            SameItemChoice.footer(for: "White Wine Vinegar")
+                == "Pick what White Wine Vinegar is the same as. From now on, they count as one item.")
+        #expect(!SameItemChoice.footer(for: "White Wine Vinegar").contains("buy"))
+        let past = SameItemChoice(key: "i-rwv", name: "Rice Wine Vinegar", source: .pastWeek)
+        let pantry = SameItemChoice(key: "name:fish sauce", name: "Fish Sauce", source: .pantry)
+        #expect(past.hint(for: "White Wine Vinegar") == "Buys White Wine Vinegar as Rice Wine Vinegar")
+        #expect(pantry.hint(for: "White Wine Vinegar") == "Uses the Fish Sauce in your pantry for White Wine Vinegar")
+    }
+
+    /// The Shop tab's menu rows say Same As Another Item… and keep each other name's undo.
+    @Test func theRemoveMenuRowsForALine() {
+        var options = ShopRemoveOptions(
+            name: "Garlic Powder", mealName: "Chili", justThisMeal: {}, thisWeek: {}, always: {})
+        options.alwaysHave = {}
+        options.sameAs = {}
+        options.alsoCalled = [SameItemName(linkID: "link-2", name: "Fine Garlic Powder")]
+        options.notTheSame = { _ in }
+        let items = options.menuItems
+        #expect(
+            items.map(\.title) == [
+                "Same As Another Item…", "Fine Garlic Powder Isn’t the Same", "Have It This Week", "Always Have It",
+                "Just for Chili", "Every Recipe",
+            ])
+        #expect(items.map(\.group) == ["", nil, "Already Have It", nil, "Skip It in the Recipe", nil])
+        #expect(Set(items.map(\.id)).count == items.count)
+
+        var added = ShopRemoveOptions(name: "Paper Towels", mealName: nil, justThisMeal: nil, thisWeek: {}, always: {})
+        added.removeFromList = {}
+        #expect(added.menuItems.map(\.title) == ["Remove from List"])
+        #expect(added.menuItems.first?.isDestructive == true)
     }
 
     @Test func linkingSendsTheItemAndWhatItsTheSameAs() throws {
@@ -170,7 +212,7 @@ struct SameItemsTests {
             (
                 200,
                 Data(
-                    #"{"items":[{"key":"i-rwv","name":"Rice Wine Vinegar","source":"pastWeek","detail":"From a past week"}]}"#
+                    #"{"items":[{"key":"i-rwv","name":"Rice Wine Vinegar","source":"pastWeek","detail":"On the list Nov 15–21"}]}"#
                         .utf8)
             )
         }

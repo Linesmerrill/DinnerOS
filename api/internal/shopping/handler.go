@@ -459,8 +459,10 @@ type ProductChoicesResponse struct {
 	// IngredientKey is the ingredient's own key: saving under it with
 	// everyRecipe changes the product every recipe uses.
 	IngredientKey string `json:"ingredientKey"`
-	// Recipes are the meals this week that can each have their own product,
-	// in plan order, each with the key to save under; never null.
+	// Recipes are the meals this line's product can be changed for alone, in
+	// plan order, each with the key to save under; never null. A meal's own
+	// line lists that meal only, and the usual line the meals without a line
+	// of their own.
 	Recipes []RecipeProductChoiceResponse `json:"recipes"`
 	// ForRecipe is the meal this line's product was chosen for, or null on
 	// the household's usual product.

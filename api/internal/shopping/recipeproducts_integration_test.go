@@ -137,15 +137,23 @@ func TestIntegrationRecipeProducts(t *testing.T) {
 	}
 	choices := byKey[chiliKey]["productChoices"].(map[string]any)
 	if choices["ingredientKey"] != beef || choices["note"] != "Just for Beef Chili" ||
-		choices["forRecipe"].(map[string]any)["name"] != "Beef Chili" || len(choices["recipes"].([]any)) != 2 {
+		choices["forRecipe"].(map[string]any)["name"] != "Beef Chili" || len(choices["recipes"].([]any)) != 1 {
 		t.Errorf("chili choices = %v", choices)
 	}
+	// The chili's own line offers the chili alone (Hark's build 123 review).
 	first := choices["recipes"].([]any)[0].(map[string]any)
-	if first["key"] != RecipeProductKey(beef, first["recipeId"].(string)) {
+	if first["key"] != chiliKey || first["recipeId"] != chili || first["recipeName"] != "Beef Chili" {
 		t.Errorf("recipe choice = %v", first)
 	}
-	if usualChoices := byKey[beef]["productChoices"].(map[string]any); usualChoices["forRecipe"] != nil || usualChoices["note"] != nil {
+	usualChoices := byKey[beef]["productChoices"].(map[string]any)
+	if usualChoices["forRecipe"] != nil || usualChoices["note"] != nil {
 		t.Errorf("usual choices = %v", usualChoices)
+	}
+	// The usual line offers the meals still on it, not the chili.
+	for _, r := range usualChoices["recipes"].([]any) {
+		if r.(map[string]any)["recipeId"] == chili {
+			t.Errorf("usual line offers the chili, which has its own line: %v", usualChoices)
+		}
 	}
 	code, body = do(http.MethodGet, "/shopping/walmart/preferences/"+url.PathEscape(chiliKey), "")
 	if code != http.StatusOK || body["recipeId"] != chili || body["recipeName"] != "Beef Chili" || body["note"] != "Just for Beef Chili" {

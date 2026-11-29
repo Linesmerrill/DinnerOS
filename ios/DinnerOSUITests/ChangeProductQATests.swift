@@ -5,6 +5,11 @@ import XCTest
 /// tacos splits the row, one under each meal with the product it buys, and Every Recipe brings it
 /// back to one product for both. Products come from the app's stand-in for Walmart
 /// (`QA_FAKE_WALMART`), so nothing reaches Walmart.
+///
+/// Hark's build 123 review: each line's menu offers only the meals it's bought for and checks the
+/// choice in effect; the menu is an opaque card that fits or scrolls on every screen; and each
+/// Salsa shot is about its own row, just under the week bar and whole (three more dinners after
+/// the bowls give even an upright iPad's list room to scroll that far).
 final class ChangeProductQATests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -31,6 +36,12 @@ final class ChangeProductQATests: XCTestCase {
                 steps: ["Cook the rice.", "Top the rice with beans and salsa."], cuisine: "Mexican")
             try await own.plan(tacosID, weeksAhead: 0)
             try await own.plan(bowlsID, weeksAhead: 0)
+            // The rest of a real week, after the bowls, so the bowls' row can scroll to the top.
+            for (name, items) in Self.restOfTheWeek {
+                let id = try await own.addRecipe(
+                    name, ingredients: items, steps: ["Prep everything.", "Cook and serve."], cuisine: "American")
+                try await own.plan(id, weeksAhead: 0)
+            }
             let salsa = try await own.groceryItems(weeksAhead: 0).first { $0.name == "Salsa" }
             let key = try XCTUnwrap(salsa?.key, "Salsa isn’t on the grocery list")
             try await own.chooseWalmartProduct(
@@ -54,6 +65,11 @@ final class ChangeProductQATests: XCTestCase {
         XCTAssertTrue(app.buttons["Just for \(bowls)"].exists, "The menu has no Just for \(bowls)")
         XCTAssertTrue(app.buttons["Every Recipe"].exists, "The menu has no Every Recipe")
         XCTAssertFalse(app.buttons["Use the Usual Product"].exists, "The usual product offers to go back to itself")
+        // The usual product is every recipe's: that row is checked, and no meal's is.
+        XCTAssertEqual(checked("Every Recipe", in: app).count, 1, "Every Recipe isn’t checked on the usual product")
+        XCTAssertEqual(checked("Just for \(tacos)", in: app).count, 0, "Just for \(tacos) is checked on the usual")
+        XCTAssertEqual(checked("Just for \(bowls)", in: app).count, 0, "Just for \(bowls) is checked on the usual")
+        assertMenuFits(in: app, menu: "the usual product’s menu")
         snap(app, "Shop › Change Product menu (\(mode))")
 
         // Just for the tacos: the row splits, each meal with its own product.
@@ -73,29 +89,66 @@ final class ChangeProductQATests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any).containing(label: usual).firstMatch.exists,
             "No row shows \(usual) for \(bowls)")
-        // Both meals' Salsa rows on screen: the second one is the one that has to show up.
-        showWhole(options.element(boundBy: 1), in: app)
-        snap(app, "Shop › Salsa just for \(tacos) (\(mode))")
-        // The bowls' row keeps the usual product: on a phone it's a screen further down.
-        // Only where the bowls' row isn't whole already (a phone). By the bowls' heading: once the
-        // tacos' row scrolls away, "the second Salsa row" is gone.
-        let bowlsRow = options.element(boundBy: 1)
-        let bar = app.buttons["Open in Walmart"].firstMatch
-        let clear = bar.exists ? bar.frame.minY - 40 : app.frame.maxY * 0.7
-        if !bowlsRow.exists || bowlsRow.frame.minY + 100 > clear {
-            bringToTop(app.staticTexts[bowls].firstMatch, in: app, margin: 12)
+        // Each meal's shot is about its own row: just under the week bar, whole, saying what it
+        // buys (Hark's build 123 review: the two shots were one picture on a large iPhone and an
+        // iPad, with the tacos' row under the week bar).
+        var fades: [String] = []
+        for _ in 0..<6 { scrollBack(app) }
+        for (product, meal) in [(mild, tacos), (usual, bowls)] {
+            let row = salsaRow(buying: product, in: app)
+            let screen = "Shop › Salsa \(meal == tacos ? "just for \(tacos)" : "for \(bowls)")"
+            reveal(row, in: app, maxSwipes: 10)
+            bringToTop(row, in: app, margin: 12)
+            XCTAssertTrue(row.exists, "\(screen): its Salsa row left the screen")
+            if meal == tacos {
+                XCTAssertTrue(row.label.contains("Just for \(tacos)"), "The tacos’ row: \(row.label)")
+            } else {
+                XCTAssertFalse(row.label.contains("Just for"), "The bowls’ row says it’s just for a meal: \(row.label)")
+            }
+            let shot = capture(app)
+            fades += FadeQAChecks.checkClear(
+                row, what: "\(meal)’s Salsa row", in: app, screen: screen, image: shot.image)
+            if let stepper = stepper(under: row, in: app) {
+                fades += FadeQAChecks.checkClear(
+                    stepper, what: "\(meal)’s Salsa count", in: app, screen: screen, image: shot.image)
+            } else {
+                fades.append("\(screen): no count under \(meal)’s Salsa row")
+            }
+            // Its own row is the first Salsa row on the screen, so this shot isn't the other's.
+            // Below the week bar: a row scrolled up under it isn't in the picture.
+            let top =
+                (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < app.frame.midY }.map(\.frame.maxY).max()
+                ?? app.frame.minY
+            let salsaRows = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label BEGINSWITH 'Salsa,'")
+            ).allElementsBoundByIndex.filter {
+                $0.exists && !$0.frame.isEmpty && $0.label != row.label && $0.frame.maxY > top + 4
+                    && $0.frame.minY < row.frame.minY
+            }
+            XCTAssertTrue(
+                salsaRows.isEmpty, "\(screen): another Salsa row is above \(meal)’s: \(salsaRows.map(\.label))")
+            keep(shot, "\(screen) (\(mode))")
         }
-        snap(app, "Shop › Salsa for \(bowls) (\(mode))")
-        for _ in 0..<3 { scrollBack(app) }
+        XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
+        for _ in 0..<6 { scrollBack(app) }
 
-        // The tacos' own row can go back, and offers both meals and every recipe again.
-        let tacosRow = options.element(boundBy: 0)
-        reveal(tacosRow, in: app)
-        tacosRow.tap()
+        // The tacos' own row: just for the tacos (checked) or every recipe, never the bowls,
+        // which have a row of their own; and it can go back to the usual product.
+        let tacosOptions = options.firstMatch
+        reveal(tacosOptions, in: app)
+        XCTAssertTrue(
+            salsaRow(buying: mild, in: app).frame.minY < bowlsRowTop(in: app),
+            "The first Salsa row isn’t the tacos’")
+        tacosOptions.tap()
         let every = app.buttons["Every Recipe"].firstMatch
         XCTAssertTrue(every.waitForExistence(timeout: 5), "The tacos’ row has no Every Recipe")
         XCTAssertTrue(app.buttons["Use the Usual Product"].exists, "The tacos’ own product can’t go back")
-        XCTAssertTrue(app.buttons["Just for \(bowls)"].exists, "The tacos’ row has no Just for \(bowls)")
+        XCTAssertFalse(
+            app.buttons["Just for \(bowls)"].exists, "The tacos’ row offers Just for \(bowls), which has its own row")
+        XCTAssertEqual(
+            checked("Just for \(tacos)", in: app).count, 1, "Just for \(tacos) isn’t checked on the tacos’ own product")
+        XCTAssertEqual(checked("Every Recipe", in: app).count, 0, "Every Recipe is checked on the tacos’ own product")
+        assertMenuFits(in: app, menu: "the tacos’ own menu")
         snap(app, "Shop › Change Product menu on a meal’s own product (\(mode))")
 
         // Every Recipe: one product for both meals, one row again.
@@ -111,6 +164,86 @@ final class ChangeProductQATests: XCTestCase {
     }
 
     private var mode: String { ProcessInfo.processInfo.environment["QA_MODE"] ?? "light" }
+
+    /// Three more dinners after the bowls, none with Salsa.
+    private static let restOfTheWeek: [(String, [(String, String, String?)])] = [
+        (
+            "Sheet Pan Sausage and Peppers",
+            [
+                ("Italian sausage", "1", "lb"), ("Bell peppers", "3", nil), ("Yellow onion", "1", nil),
+                ("Olive oil", "2", "tbsp"),
+            ]
+        ),
+        (
+            "Lemon Garlic Salmon",
+            [("Salmon fillets", "4", nil), ("Lemon", "1", nil), ("Garlic", "3", "clove"), ("Asparagus", "1", "lb")]
+        ),
+        (
+            "Mushroom Risotto",
+            [
+                ("Arborio rice", "1", "cup"), ("Cremini mushrooms", "8", "oz"), ("Parmesan", "2", "oz"),
+                ("Vegetable broth", "4", "cup"),
+            ]
+        ),
+    ]
+
+    /// The Salsa row that buys `product`: its name, product and notes, read as one.
+    @MainActor
+    private func salsaRow(buying product: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH 'Salsa,' AND label CONTAINS %@", product)
+        ).firstMatch
+    }
+
+    /// Where the bowls' Salsa row starts, or the bottom of the screen when it's further down.
+    @MainActor
+    private func bowlsRowTop(in app: XCUIApplication) -> CGFloat {
+        let row = salsaRow(buying: usual, in: app)
+        return row.exists ? row.frame.minY : app.frame.maxY
+    }
+
+    /// The package count under a row's text.
+    @MainActor
+    private func stepper(under row: XCUIElement, in app: XCUIApplication) -> XCUIElement? {
+        let bottom = row.frame.maxY
+        return app.steppers.allElementsBoundByIndex.first {
+            $0.exists && $0.frame.minY > bottom - 8 && $0.frame.minY < bottom + 60
+        }
+    }
+
+    /// The menu's rows titled `title` that are checked.
+    @MainActor
+    private func checked(_ title: String, in app: XCUIApplication) -> [XCUIElement] {
+        app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", title)).allElementsBoundByIndex
+    }
+
+    /// Every row of the open menu can be reached: Change Product's rows are on the screen, and
+    /// the last row (Skip It › Every Recipe) is too, or comes into view by scrolling the card
+    /// (Hark's build 123 review: the menu cut Every Recipe off on a small iPhone and an iPad on
+    /// its side).
+    @MainActor
+    private func assertMenuFits(in app: XCUIApplication, menu: String) {
+        let screen = app.frame
+        let rows = app.buttons.matching(NSPredicate(format: "label == 'Every Recipe'"))
+        let change = rows.element(boundBy: 0)
+        XCTAssertTrue(change.exists && change.isHittable, "\(menu): Change Product’s Every Recipe can’t be tapped")
+        XCTAssertTrue(screen.contains(change.frame), "\(menu): Every Recipe is off the screen at \(change.frame)")
+        let last = rows.element(boundBy: 1)
+        XCTAssertTrue(last.exists, "\(menu): no Skip It in the Recipe › Every Recipe")
+        for _ in 0..<4 where !(last.isHittable && screen.contains(last.frame)) {
+            let start = change.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)))
+            sleep(1)
+        }
+        XCTAssertTrue(
+            last.isHittable && screen.contains(last.frame), "\(menu): Skip It › Every Recipe can’t be reached")
+        // Back to the top of the card for the shot.
+        for _ in 0..<4 where !(change.isHittable && screen.contains(change.frame)) {
+            let start = last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)))
+            sleep(1)
+        }
+    }
 
     /// Picks `product` on the stand-in Walmart page and uses it; the chooser closes on its own.
     @MainActor

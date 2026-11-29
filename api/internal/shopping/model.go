@@ -390,10 +390,11 @@ type LineSource struct {
 	// Added is true for an item a member added by hand and no meal needs:
 	// its amount is a count of packages (usuals.go).
 	Added bool
-	// ProductRecipes are the planned meals that can each have their own
-	// product for this ingredient ("Just for Tacos"), in plan order: every
-	// recipe with its own share of the item, before any split
-	// (recipeproducts.go). Not stored.
+	// ProductRecipes are the planned meals this line's product can be
+	// changed for alone ("Just for Tacos"), in plan order: on a meal's own
+	// line that meal, and on the usual line every recipe with its own share
+	// of the item that has no line of its own (recipeproducts.go). Not
+	// stored.
 	ProductRecipes []RecipeRef
 }
 

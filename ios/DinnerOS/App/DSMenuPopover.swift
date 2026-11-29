@@ -23,9 +23,14 @@ struct DSMenuItem: Identifiable {
     /// Starts a new group under a line, with this heading over it ("Autopilot"), or with no
     /// heading when it's empty.
     var group: String?
+    /// The choice in effect, shown with a checkmark, like a system menu's selected row.
+    var isChecked = false
+    /// Tells apart two rows with one title in different groups ("Every Recipe" under Change
+    /// Product and under Skip It in the Recipe).
+    var identity: String?
     let action: () -> Void
 
-    var id: String { title }
+    var id: String { identity ?? title }
 
     var isDestructive: Bool { role == .destructive }
 }
@@ -65,6 +70,21 @@ nonisolated enum DSMenuPlacement {
     /// menu (the Menu's week menu on the iPhone Duo's cover screen) scrolls inside the card.
     static func maxHeight(top: CGFloat, containerHeight: CGFloat, bottomInset: CGFloat) -> CGFloat {
         max(DS.Size.tapTarget, containerHeight - bottomInset - top - DS.Space.s)
+    }
+
+    /// Whether a menu that may flip (a list row's) opens above its button: when the button is in
+    /// the lower half of the room between the safe area's edges, where there's more room above.
+    /// A row near the bottom of a small iPhone had room under it for two of its choices.
+    static func opensUpward(anchor: CGRect, containerHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat)
+        -> Bool
+    {
+        guard anchor.height > 0 else { return false }
+        return anchor.midY > (topInset + containerHeight - bottomInset) / 2
+    }
+
+    /// An upward card's tallest: from just above its button to the top of the safe area.
+    static func maxHeightAbove(anchor: CGRect, topInset: CGFloat) -> CGFloat {
+        max(DS.Size.tapTarget, anchor.minY - topInset - 2 * DS.Space.s)
     }
 }
 
@@ -107,9 +127,12 @@ extension DSMenuButton where Label == Image {
 extension View {
     /// The card for a `DSMenuButton`, drawn over this view (put it on the screen's root, after
     /// any pinned bars, so a tap anywhere outside the card closes it).
-    func dsMenuPopover(isPresented: Binding<Bool>, anchor: CGRect, items: [DSMenuItem]) -> some View {
+    /// `flips`: opens above the button when it's low on the screen (a list row's menu).
+    func dsMenuPopover(isPresented: Binding<Bool>, anchor: CGRect, items: [DSMenuItem], flips: Bool = false)
+        -> some View
+    {
         overlay {
-            DSMenuLayer(isPresented: isPresented, anchor: anchor, items: items)
+            DSMenuLayer(isPresented: isPresented, anchor: anchor, items: items, flips: flips)
         }
     }
 }
@@ -118,6 +141,7 @@ private struct DSMenuLayer: View {
     @Binding var isPresented: Bool
     let anchor: CGRect
     let items: [DSMenuItem]
+    var flips = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -127,6 +151,11 @@ private struct DSMenuLayer: View {
             let trailing = DSMenuPlacement.trailingEdge(
                 anchor: local, containerWidth: proxy.size.width, trailingInset: insets.trailing)
             let top = DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
+            let upward =
+                flips
+                && DSMenuPlacement.opensUpward(
+                    anchor: local, containerHeight: proxy.size.height, topInset: insets.top,
+                    bottomInset: insets.bottom)
             ZStack(alignment: .topLeading) {
                 if isPresented {
                     // A tap anywhere else closes it, as with the system menu.
@@ -137,15 +166,21 @@ private struct DSMenuLayer: View {
                         .accessibilityHidden(true)
                     DSMenuCard(
                         items: items,
-                        maxHeight: DSMenuPlacement.maxHeight(
-                            top: top, containerHeight: proxy.size.height, bottomInset: insets.bottom)
+                        maxHeight: upward
+                            ? DSMenuPlacement.maxHeightAbove(anchor: local, topInset: insets.top)
+                            : DSMenuPlacement.maxHeight(
+                                top: top, containerHeight: proxy.size.height, bottomInset: insets.bottom)
                     ) { isPresented = false }
                     .frame(
                         maxWidth: DSMenuPlacement.maxWidth(trailingEdge: trailing, leadingInset: insets.leading),
                         alignment: .trailing
                     )
-                    .frame(width: trailing, alignment: .trailing)
-                    .offset(y: top)
+                    // Above the button, its bottom edge just over it; else under the button.
+                    .frame(
+                        width: trailing, height: upward ? max(0, local.minY - DS.Space.s) : nil,
+                        alignment: upward ? .bottomTrailing : .trailing
+                    )
+                    .offset(y: upward ? 0 : top)
                     // Gone at once on closing, so the row tapped can't be found again
                     // (or tapped) while whatever it opened comes up.
                     .transition(
@@ -220,7 +255,16 @@ private struct DSMenuCard: View {
                     item.action()
                 } label: {
                     DSIconRow(systemImage: item.systemImage, tint: tint(item)) {
-                        Text(item.title).foregroundStyle(tint(item))
+                        HStack(spacing: DS.Space.m) {
+                            Text(item.title).foregroundStyle(tint(item))
+                            if item.isChecked {
+                                Spacer(minLength: 0)
+                                Image(systemName: "checkmark")
+                                    .font(DS.Typography.body.weight(.semibold))
+                                    .foregroundStyle(DS.Colors.accent)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                     }
                     .font(DS.Typography.body)
                     .padding(.horizontal, DS.Space.l)
@@ -229,6 +273,7 @@ private struct DSMenuCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(item.isDisabled)
+                .accessibilityAddTraits(item.isChecked ? .isSelected : [])
             }
         }
         .padding(.vertical, DS.Space.xxs)

@@ -231,6 +231,8 @@ private struct ShopWeekList: View {
     @State private var showsNotIncluded = false
     /// The item being linked to another, while the picker is open.
     @State private var sameItemTarget: SameItemTarget?
+    /// A line's menu, while it's open: its rows and where its button is.
+    @State private var rowMenu: ShopRowMenu?
     @State private var isRequestingStore = false
     @State private var showsLeftOut = false
     /// Lines with a leave-out or put-back in flight, by row ID.
@@ -382,6 +384,12 @@ private struct ShopWeekList: View {
                 ShopHandoffBar(proposal: proposal)
             }
         }
+        // A line's menu, over the list and the Open in Walmart bar. It opens above a line low on
+        // the screen, and scrolls when it's taller than the room it has, so every row of it can
+        // be reached on a small iPhone and an iPad on its side (Hark's build 123 review).
+        .dsMenuPopover(
+            isPresented: Binding(get: { rowMenu != nil }, set: { if !$0 { rowMenu = nil } }),
+            anchor: rowMenu?.anchor ?? .zero, items: rowMenu?.items ?? [], flips: true)
     }
 
     @ViewBuilder
@@ -543,7 +551,9 @@ private struct ShopWeekList: View {
                     changeProductFor: {
                         walmartChoices = WalmartChoices(items: [WalmartChooser.Item(line: line, option: $0)])
                     },
-                    useUsualProduct: { useUsualProduct(line, rowID: row.id) })
+                    useUsualProduct: { useUsualProduct(line, rowID: row.id) },
+                    ownLines: ownLineKeys,
+                    openMenu: { rowMenu = ShopRowMenu(anchor: $0, items: $1) })
             case .line(let line):
                 SharedLineRow(
                     row: row, detail: ShopMealText.boughtWith(row, packages: shopping.packages(for: line)),
@@ -577,6 +587,12 @@ private struct ShopWeekList: View {
             }
         }
         .padding(.leading, inComponent ? 12 : 0)
+    }
+
+    /// The keys of the week's lines, so a usual line doesn't offer a meal that has its own.
+    private var ownLineKeys: Set<String> {
+        guard let proposal = shopping.proposal else { return [] }
+        return Set(proposal.lines.map(\.ingredientKey) + proposal.excluded.map(\.ingredientKey))
     }
 
     /// "Remove": off the list (have it this week, always have it) or out of the recipe (this meal,
@@ -891,7 +907,7 @@ struct NeedsProductRow: View {
     /// The name and amount.
     private var head: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name)
+            Text(RecipeFormat.displayName(line.name))
             if !line.quantityText.isEmpty {
                 Text(line.quantityText)
                     .font(.subheadline)
@@ -905,7 +921,7 @@ struct NeedsProductRow: View {
     private var lineLimitedHead: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
             LineLimitedWidth(maxLines: ShopRowLayout.maxLinesBesideButton) {
-                Text(line.name)
+                Text(RecipeFormat.displayName(line.name))
             }
             if !line.quantityText.isEmpty {
                 LineLimitedWidth(maxLines: ShopRowLayout.maxLinesBesideButton) {
@@ -971,7 +987,7 @@ private struct NeedsDecisionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                Text(line.name)
+                Text(RecipeFormat.displayName(line.name))
                     .font(.headline)
                 if let product = line.product {
                     Text(product.displayName)
@@ -1034,9 +1050,16 @@ private struct ReadyLineRow: View {
     var mealNote: String? = nil
     /// Ways to take it off the list; `nil` when this member can't.
     var remove: ShopRemoveOptions? = nil
-    /// Change Product for one meal or every recipe (`ProductChangeMenuItems`).
+    /// Change Product for one meal or every recipe (`ProductChangeMenu`).
     var changeProductFor: ((ProductChangeOptions.Option) -> Void)? = nil
     var useUsualProduct: (() -> Void)? = nil
+    /// The keys of the list's other lines, so a meal with a line of its own isn't offered here.
+    var ownLines: Set<String> = []
+    /// Opens the line's menu as an opaque card under (or over) its button (`DSMenuPopover`).
+    let openMenu: (CGRect, [DSMenuItem]) -> Void
+
+    /// Where the menu button is, in the window, for the card to open from.
+    @State private var menuAnchor: CGRect = .zero
 
     /// The warning's fix, when this member can make it.
     private var fix: ShoppingPackageSizeFix? {
@@ -1059,34 +1082,53 @@ private struct ReadyLineRow: View {
         return String(localized: "Changed from \(line.packages)")
     }
 
+    /// The menu's rows: the package-size fix, Change Product, then the ways to take it off.
+    private var menuItems: [DSMenuItem] {
+        var items: [DSMenuItem] = []
+        if canEdit, !listPage {
+            if let fix {
+                items.append(DSMenuItem(title: fix.title, systemImage: "ruler") { fixPackageSize(fix) })
+            }
+            if let options = ProductChangeOptions(choices: line.productChoices, ownLines: ownLines),
+                let changeProductFor
+            {
+                items += ProductChangeMenu.items(options, choose: changeProductFor, useUsual: useUsualProduct)
+            } else {
+                items.append(
+                    DSMenuItem(
+                        title: String(localized: "Change Product"), systemImage: "arrow.triangle.2.circlepath",
+                        action: changeProduct))
+            }
+        }
+        if let remove {
+            var more = remove.menuItems
+            if !items.isEmpty, more[0].group == nil { more[0].group = "" }
+            items += more
+        }
+        return items
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                 details
                 Spacer(minLength: 0)
                 if (canEdit && !listPage) || remove != nil {
-                    Menu {
-                        if canEdit, !listPage {
-                            if let fix {
-                                Button(fix.title, systemImage: "ruler") { fixPackageSize(fix) }
-                            }
-                            if let options = ProductChangeOptions(choices: line.productChoices), let changeProductFor {
-                                ProductChangeMenuItems(
-                                    options: options, choose: changeProductFor, useUsual: useUsualProduct)
-                            } else {
-                                Button(
-                                    "Change Product", systemImage: "arrow.triangle.2.circlepath",
-                                    action: changeProduct)
-                            }
-                        }
-                        if let remove {
-                            ShopRemoveMenuItems(options: remove)
-                        }
+                    // An opaque card, not the system menu: its glass let the green Open in Walmart
+                    // button show through, so a row looked selected (Hark's build 123 review).
+                    Button {
+                        openMenu(menuAnchor, menuItems)
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .imageScale(.large)
                             .frame(minWidth: 44, minHeight: 44)
+                            .onGeometryChange(for: CGRect.self) {
+                                $0.frame(in: .global)
+                            } action: { frame in
+                                if frame != menuAnchor { menuAnchor = frame }
+                            }
                     }
+                    .buttonStyle(.borderless)
                     .accessibilityLabel("Options for \(line.name)")
                 }
             }
@@ -1170,7 +1212,7 @@ private struct ReadyLineRow: View {
 
     private var detailsText: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name)
+            Text(RecipeFormat.displayName(line.name))
                 .font(.headline)
             if !productText.isEmpty {
                 Text(productText)
@@ -1219,7 +1261,7 @@ private struct SharedLineRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                Text(row.name)
+                Text(RecipeFormat.displayName(row.name))
                 if !row.quantityText.isEmpty {
                     Text(row.quantityText)
                         .font(.subheadline)
@@ -1253,7 +1295,7 @@ private struct LeftOutShopRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                Text(row.name)
+                Text(RecipeFormat.displayName(row.name))
                     .strikethrough()
                     .foregroundStyle(.secondary)
                 if !row.quantityText.isEmpty {
@@ -1407,6 +1449,56 @@ struct ShopRemoveOptions {
     /// Other names this item goes by, each of which can be made its own item again.
     var alsoCalled: [SameItemName] = []
     var notTheSame: ((SameItemName) -> Void)? = nil
+
+    /// The menu row that opens the Same As picker; the picker's title says the same.
+    static let sameAsTitle = String(localized: "Same As Another Item…")
+
+    /// The same rows as `ShopRemoveMenuItems`, for a line's opaque menu card (`DSMenuPopover`).
+    var menuItems: [DSMenuItem] {
+        if let removeFromList {
+            return [
+                DSMenuItem(
+                    title: String(localized: "Remove from List"), systemImage: "trash", role: .destructive,
+                    group: "", action: removeFromList)
+            ]
+        }
+        var linked: [DSMenuItem] = []
+        if let sameAs {
+            linked.append(DSMenuItem(title: Self.sameAsTitle, systemImage: "link", action: sameAs))
+        }
+        if let notTheSame {
+            for other in alsoCalled {
+                linked.append(
+                    DSMenuItem(
+                        title: String(localized: "\(other.name) Isn’t the Same"), systemImage: "arrow.uturn.backward",
+                        identity: "same|\(other.linkID)"
+                    ) { notTheSame(other) })
+            }
+        }
+        if !linked.isEmpty { linked[0].group = "" }
+        var have = [
+            DSMenuItem(
+                title: String(localized: "Have It This Week"), systemImage: "checkmark.circle",
+                group: String(localized: "Already Have It"), action: thisWeek)
+        ]
+        if let alwaysHave {
+            have.append(
+                DSMenuItem(title: String(localized: "Always Have It"), systemImage: "cabinet", action: alwaysHave))
+        }
+        var skip: [DSMenuItem] = []
+        if let justThisMeal, let mealName {
+            skip.append(
+                DSMenuItem(
+                    title: String(localized: "Just for \(mealName)"), systemImage: "fork.knife",
+                    identity: "skip|meal", action: justThisMeal))
+        }
+        skip.append(
+            DSMenuItem(
+                title: String(localized: "Every Recipe"), systemImage: "nosign", identity: "skip|every", action: always)
+        )
+        skip[0].group = String(localized: "Skip It in the Recipe")
+        return linked + have + skip
+    }
 }
 
 private struct ShopRemoveMenuItems: View {
@@ -1425,7 +1517,7 @@ private struct ShopRemoveMenuItems: View {
         if options.sameAs != nil || !options.alsoCalled.isEmpty {
             Section {
                 if let sameAs = options.sameAs {
-                    Button("Same as Another Item…", systemImage: "link", action: sameAs)
+                    Button(ShopRemoveOptions.sameAsTitle, systemImage: "link", action: sameAs)
                 }
                 if let notTheSame = options.notTheSame {
                     ForEach(options.alsoCalled, id: \.linkID) { other in
@@ -1557,7 +1649,7 @@ private struct InCartLineRow: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                    Text(line.name)
+                    Text(RecipeFormat.displayName(line.name))
                         .font(.headline)
                     Text(listPage ? line.quantityText : line.product.displayName)
                         .font(.subheadline)
@@ -1609,7 +1701,7 @@ private struct OtherInCartRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name.isEmpty ? line.product.displayName : line.name)
+            Text(line.name.isEmpty ? line.product.displayName : RecipeFormat.displayName(line.name))
             Text(line.product.displayName)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1668,7 +1760,7 @@ private struct ExcludedLineRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name.isEmpty ? line.ingredientKey : line.name)
+            Text(line.name.isEmpty ? line.ingredientKey : RecipeFormat.displayName(line.name))
             Text(line.text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -2172,13 +2264,19 @@ private struct ShopTripStorePicker: View {
     .environment(ShopPreviewData.store(session: session, configured: false))
 }
 
+/// A Shop line's open menu: its rows, and its button's frame in the window.
+struct ShopRowMenu {
+    let anchor: CGRect
+    let items: [DSMenuItem]
+}
+
 /// The lines handed to Choose in Walmart.
 struct WalmartChoices: Identifiable {
     let id = UUID()
     let items: [WalmartChooser.Item]
 }
 
-/// The item "Same as Another Item…" was opened for.
+/// The item "Same As Another Item…" was opened for.
 struct SameItemTarget: Identifiable, Hashable {
     let key: String
     let name: String
@@ -2225,10 +2323,10 @@ private struct SameItemSheet: View {
                             }
                             .contentShape(.rect)
                         }
-                        .accessibilityHint("Buys \(target.name) as \(choice.name)")
+                        .accessibilityHint(choice.hint(for: target.name))
                     }
                 } footer: {
-                    Text("Pick the item \(target.name) is the same as. You’ll buy it once, with that item’s product.")
+                    Text(SameItemChoice.footer(for: target.name))
                 }
             }
             .overlay {
@@ -2251,7 +2349,7 @@ private struct SameItemSheet: View {
                 isLoading = false
             }
             .searchable(text: $query, prompt: "Search")
-            .navigationTitle("Same As…")
+            .navigationTitle(SameItemChoice.pickerTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

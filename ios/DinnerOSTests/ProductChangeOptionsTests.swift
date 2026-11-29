@@ -83,6 +83,41 @@ struct ProductChangeOptionsTests {
         #expect(ProductChangeOptions(choices: tacos.productChoices)?.usualKey == "i-beef@r-tacos")
     }
 
+    /// Hark's build 123 review: a meal's own line offers only that meal, checked, and Every Recipe;
+    /// the usual line checks Every Recipe and never offers a meal that has a line of its own, even
+    /// from a server that sent every meal.
+    @Test func eachLineOffersItsOwnMealsAndChecksItsChoice() throws {
+        let proposal = try splitProposal()
+        let usual = try #require(proposal.lines.first)
+        let tacos = try #require(proposal.lines.last)
+        let lines = Set(proposal.lines.map(\.ingredientKey))
+
+        let own = try #require(ProductChangeOptions(choices: tacos.productChoices, ownLines: lines))
+        #expect(own.justFor.map(\.title) == ["Just for Beef Tacos"])
+        #expect(own.justFor.map(\.isActive) == [true])
+        #expect(!own.everyRecipe.isActive)
+        #expect(own.usualKey == "i-beef@r-tacos")
+        let ownItems = ProductChangeMenu.items(own, choose: { _ in }, useUsual: {})
+        #expect(ownItems.map(\.title) == ["Just for Beef Tacos", "Every Recipe", "Use the Usual Product"])
+        #expect(ownItems.map(\.isChecked) == [true, false, false])
+        #expect(ownItems.first?.group == "Change Product")
+
+        let shared = try #require(ProductChangeOptions(choices: usual.productChoices, ownLines: lines))
+        #expect(shared.justFor.map(\.title) == ["Just for Chili"])
+        #expect(shared.everyRecipe.isActive)
+        #expect(shared.justFor.allSatisfy { !$0.isActive })
+        let sharedItems = ProductChangeMenu.items(shared, choose: { _ in }, useUsual: {})
+        // The usual product has nothing to go back to.
+        #expect(sharedItems.map(\.title) == ["Just for Chili", "Every Recipe"])
+        #expect(sharedItems.map(\.isChecked) == [false, true])
+        // Different ids from Skip It in the Recipe's "Every Recipe" and "Just for" rows.
+        #expect(sharedItems.allSatisfy { $0.id.hasPrefix("change|") })
+
+        // A line no meal has its own product for offers every meal.
+        let unsplit = try #require(ProductChangeOptions(choices: usual.productChoices, ownLines: ["i-beef"]))
+        #expect(unsplit.justFor.map(\.title) == ["Just for Beef Tacos", "Just for Chili"])
+    }
+
     @Test func anOlderServerOrAnAddedItemKeepsThePlainChangeProduct() throws {
         let old = try proposal([
             ShoppingFixtures.lineJSON(

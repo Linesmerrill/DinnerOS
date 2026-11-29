@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/grocery"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
@@ -69,6 +70,18 @@ func TestListedItemsCoverPastWeeks(t *testing.T) {
 	}
 	if past[0].Name != "Rice Wine Vinegar" || past[1].Name != "Baby Bok Choy" || past[2].Name != "Chicken Breast" {
 		t.Errorf("past names = %+v", past)
+	}
+	// Each past item says which week's list it was on (Hark's build 123
+	// review): the stir fry's week starts Monday Aug 31, the salad's Aug 10.
+	// This week's items need no date.
+	stirFry, salad := time.Date(2026, time.August, 31, 0, 0, 0, 0, time.UTC), time.Date(2026, time.August, 10, 0, 0, 0, 0, time.UTC)
+	if !past[0].Start.Equal(stirFry) || !past[1].Start.Equal(stirFry) || !past[2].Start.Equal(salad) {
+		t.Errorf("past weeks = %v %v %v; want %v %v %v", past[0].Start, past[1].Start, past[2].Start, stirFry, stirFry, salad)
+	}
+	for _, it := range thisWeek {
+		if !it.Start.IsZero() {
+			t.Errorf("this week's %s has a week %v", it.Key, it.Start)
+		}
 	}
 
 	// Three weeks back reaches the stir fry but not the salad.
@@ -145,5 +158,19 @@ func TestIntegrationListedItemsReadPastPlans(t *testing.T) {
 	}
 	if want := []string{ingRiceVinegar, "name:baby bok choy", ingChicken}; !slices.Equal(listedKeys(past), want) {
 		t.Errorf("past = %v; want %v", listedKeys(past), want)
+	}
+}
+
+// A past item's week starts on the household's own first day: Sunday-first
+// 2026-W36 is Aug 30 to Sep 5.
+func TestListedItemsWeekStartsOnTheHouseholdsDay(t *testing.T) {
+	svc := listedItemsFixture(t, newMemoryStore())
+	svc.WithWeekStart(&fakeWeekStart{day: "sun"})
+	_, past, err := svc.ListedItems(context.Background(), hhAda, testWeek, 12)
+	if err != nil || len(past) == 0 {
+		t.Fatalf("ListedItems() = %v, %v", past, err)
+	}
+	if want := time.Date(2026, time.August, 30, 0, 0, 0, 0, time.UTC); !past[0].Start.Equal(want) {
+		t.Errorf("Sunday-first week = %v; want %v", past[0].Start, want)
 	}
 }

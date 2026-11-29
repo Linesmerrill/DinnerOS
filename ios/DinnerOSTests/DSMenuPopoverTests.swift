@@ -68,6 +68,30 @@ struct DSMenuPopoverTests {
         past.group = ""
         #expect(past.group == "")
     }
+
+    /// A Shop line's menu opens above a line low on the screen, where there's more room, and
+    /// scrolls inside what's above it: on a small iPhone the menu under a low line cut off Every
+    /// Recipe (Hark's build 123 review).
+    @Test func aRowsMenuOpensAboveALowRow() {
+        // iPhone SE: 667 points, 20 at the top, the tab bar's 49 at the bottom.
+        let low = CGRect(x: 300, y: 480, width: 44, height: 44)
+        let high = CGRect(x: 300, y: 140, width: 44, height: 44)
+        #expect(DSMenuPlacement.opensUpward(anchor: low, containerHeight: 667, topInset: 20, bottomInset: 49))
+        #expect(!DSMenuPlacement.opensUpward(anchor: high, containerHeight: 667, topInset: 20, bottomInset: 49))
+        #expect(!DSMenuPlacement.opensUpward(anchor: .zero, containerHeight: 667, topInset: 20, bottomInset: 49))
+        #expect(DSMenuPlacement.maxHeightAbove(anchor: low, topInset: 20) == 480 - 20 - 2 * DS.Space.s)
+        #expect(
+            DSMenuPlacement.maxHeightAbove(anchor: CGRect(x: 0, y: 30, width: 44, height: 44), topInset: 20)
+                == DS.Size.tapTarget)
+    }
+
+    /// A checked row is the choice in effect; two rows with one title tell themselves apart.
+    @Test func aCheckedRowAndTwoRowsWithOneTitle() {
+        let change = DSMenuItem(title: "Every Recipe", systemImage: "x", isChecked: true, identity: "change|every") {}
+        let skip = DSMenuItem(title: "Every Recipe", systemImage: "nosign", identity: "skip|every") {}
+        #expect(change.isChecked && !skip.isChecked)
+        #expect(change.id != skip.id)
+    }
 }
 
 /// The solid band under the tab bar goes where the bar is (Hark's review item 10, build 122).

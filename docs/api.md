@@ -1470,8 +1470,9 @@ item again on the next list built.
 name, source, detail}]}`: what the Same As picker offers for that week's Shop
 tab (Merrill, Nov 29). `source` is `thisWeek` (the week's list), `pastWeek`
 (the lists of the 12 weeks before it), or `pantry`, in that order, and `detail`
-is the line the app shows under the name ("On this week’s list", "From a past
-week", "In your pantry"). Lists are read before the pantry and skips, under the
+is the line the app shows under the name ("On this week’s list", "On the list
+Nov 15–21" for a past week's item, naming the newest of the household's weeks
+whose list had it, or "In your pantry"). Lists are read before the pantry and skips, under the
 names they'd be bought by now (a linked name is its kept item). Each key and
 each normalized name shows once, under the first source that has it, so an item
 on this week's list is always this week's; within a source, items are in name
@@ -2177,7 +2178,9 @@ product. `PUT` on the plain key with `"everyRecipe": true` makes it the
 product for every recipe and removes the ingredient's per-recipe products.
 Every match line and exclusion carries `productChoices`: `{ingredientKey}`
 (the plain key), `recipes` (`[{recipeId, recipeName, key}]`, the meals this
-week that can each have their own product, in plan order), `forRecipe`
+line's product can be changed for alone, in plan order: on a recipe's own line
+that recipe only, on the usual line the meals without a line of their own),
+`forRecipe`
 (`{id, name}` on a recipe's own line, else `null`), and `note` ("Just for
 Tacos", else `null`). Checked-off and left-out keys, and what was ordered,
 apply to the ingredient's per-recipe lines too; a confirmed purchase reports

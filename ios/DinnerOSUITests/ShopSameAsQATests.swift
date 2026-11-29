@@ -4,6 +4,10 @@ import XCTest
 /// list can be the same as the Rice Wine Vinegar an earlier week's list had. The picker shows
 /// this week's items, past weeks' and the pantry's, each saying where it's from; search finds the
 /// past week's item; picking it makes this week's line that item, and later weeks buy it too.
+///
+/// Hark's build 123 review: the merged line says it "Also covers" the other name (they aren't
+/// one product by two names), a past week's item names its week, the menu row and the picker's
+/// title say the same thing, and the merged line's shot shows the whole row on every screen.
 final class ShopSameAsQATests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -42,13 +46,22 @@ final class ShopSameAsQATests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 30), "No White Wine Vinegar on Shop")
         reveal(options, in: app)
         options.tap()
-        let sameAs = app.buttons["Same as Another Item…"].firstMatch
-        XCTAssertTrue(sameAs.waitForExistence(timeout: 5), "No Same as Another Item… for White Wine Vinegar")
+        let sameAs = app.buttons["Same As Another Item…"].firstMatch
+        XCTAssertTrue(sameAs.waitForExistence(timeout: 5), "No Same As Another Item… for White Wine Vinegar")
         sameAs.tap()
+        XCTAssertTrue(
+            app.navigationBars["Same As Another Item"].firstMatch.waitForExistence(timeout: 10)
+                || app.staticTexts["Same As Another Item"].firstMatch.exists,
+            "The picker’s title isn’t Same As Another Item")
 
-        // Every kind of choice, each saying where it's from.
-        let past = app.staticTexts["From a past week"].firstMatch
-        XCTAssertTrue(past.waitForExistence(timeout: 20), "The picker shows nothing from a past week")
+        // Every kind of choice, each saying where it's from: a past week's names its week.
+        let past = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", Self.pastWeekPattern)).firstMatch
+        XCTAssertTrue(past.waitForExistence(timeout: 20), "The picker shows nothing from a past week, by its week")
+        XCTAssertFalse(app.staticTexts["From a past week"].exists, "A past week’s item doesn’t name its week")
+        XCTAssertTrue(
+            app.staticTexts["Pick what White Wine Vinegar is the same as. From now on, they count as one item."]
+                .firstMatch.exists,
+            "The picker’s footer isn’t true for every kind of choice")
         XCTAssertTrue(
             app.staticTexts["On this week’s list"].firstMatch.exists, "The picker shows nothing from this week")
         let pantry = app.staticTexts["In your pantry"].firstMatch
@@ -72,24 +85,35 @@ final class ShopSameAsQATests: XCTestCase {
         search.typeText("rice wine")
         let rice = choice("Rice Wine Vinegar", in: app)
         XCTAssertTrue(rice.waitForExistence(timeout: 5), "Search didn’t find Rice Wine Vinegar")
-        XCTAssertTrue(
-            rice.label.contains("From a past week"),
-            "Rice Wine Vinegar doesn’t say it’s from a past week: \(rice.label)")
+        XCTAssertNotNil(
+            rice.label.range(of: Self.pastWeekPattern.dropFirst().dropLast(), options: .regularExpression),
+            "Rice Wine Vinegar doesn’t say which week’s list it was on: \(rice.label)")
         XCTAssertFalse(choice("Udon Noodles", in: app).exists, "Search for rice wine still shows Udon Noodles")
         snap(app, "Shop › Same As › Search finds last week’s item (\(mode))")
         rice.tap()
 
-        // This week's line is Rice Wine Vinegar now, and says what else it's called.
+        // This week's line is Rice Wine Vinegar now, and says it covers White Wine Vinegar too.
         let merged = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS 'Also called White Wine Vinegar'")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS 'Also covers White Wine Vinegar'")).firstMatch
         XCTAssertTrue(
-            merged.waitForExistence(timeout: 20), "Shop doesn’t say Rice Wine Vinegar is also White Wine Vinegar")
-        XCTAssertTrue(
-            app.buttons["Remove Rice Wine Vinegar"].firstMatch.waitForExistence(timeout: 5),
-            "This week’s line isn’t Rice Wine Vinegar")
+            merged.waitForExistence(timeout: 20), "Shop doesn’t say Rice Wine Vinegar also covers White Wine Vinegar")
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Also called'")).firstMatch
+                .exists, "Shop still says Also called")
+        let remove = app.buttons["Remove Rice Wine Vinegar"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "This week’s line isn’t Rice Wine Vinegar")
         XCTAssertFalse(app.buttons["Remove White Wine Vinegar"].exists, "White Wine Vinegar is still its own line")
+        // The whole row, just under the week bar: on the Duo it rested under the bar.
         reveal(merged, in: app)
-        snap(app, "Shop › White Wine Vinegar bought as Rice Wine Vinegar (\(mode))")
+        bringToTop(merged, in: app, margin: 12)
+        bringWhole(remove, in: app)
+        let screen = "Shop › White Wine Vinegar bought as Rice Wine Vinegar"
+        let shot = capture(app)
+        let fades =
+            FadeQAChecks.checkClear(merged, what: "Rice Wine Vinegar’s row", in: app, screen: screen, image: shot.image)
+            + FadeQAChecks.checkClear(remove, what: "its Remove button", in: app, screen: screen, image: shot.image)
+        XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
+        keep(shot, "\(screen) (\(mode))")
 
         // Later weeks buy it as Rice Wine Vinegar too.
         let nextWeek = try groceryNames(own, weeksAhead: 1)
@@ -97,6 +121,10 @@ final class ShopSameAsQATests: XCTestCase {
         XCTAssertFalse(nextWeek.contains("White Wine Vinegar"), "Next week still buys White Wine Vinegar: \(nextWeek)")
         app.terminate()
     }
+
+    /// What a past week's item says under its name: "On the list Nov 15–21", "On the list Nov
+    /// 29–Dec 5".
+    private static let pastWeekPattern = "^On the list [A-Z][a-z]{2} [0-9]{1,2}–([A-Z][a-z]{2} )?[0-9]{1,2}$"
 
     /// A row of the picker: a button whose label starts with the item's name.
     @MainActor

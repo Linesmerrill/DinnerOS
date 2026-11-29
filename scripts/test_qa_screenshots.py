@@ -132,10 +132,12 @@ class CoverageTest(unittest.TestCase):
         self.assertIsNone(qa_shot_compare.allowed_name("ipadL-light/pantry.png", "ipadL-light/pantry-scrolled-to-butter.png"))
         self.assertIsNone(qa_shot_compare.allowed_name("ipadP-dark/shop-scrolled-to-flour.png", "ipadP-dark/shop.png"))
         self.assertIsNone(qa_shot_compare.allowed_name("a/pantry.png", "a/shop-scrolled-to-flour.png"))
-        self.assertEqual(
+        # Each Salsa shot is about its own row, so the two must differ everywhere (Hark's build
+        # 123 review: they were one picture on a large iPhone and an iPad).
+        self.assertIsNone(
             qa_shot_compare.allowed_name("ipadL-dark/shop-salsa-for-burrito-bowls.png",
-                                         "ipadL-dark/shop-salsa-just-for-chicken-tacos.png"),
-            "Both meals' Salsa rows fit on the screen")
+                                         "ipadL-dark/shop-salsa-just-for-chicken-tacos.png"))
+        self.assertNotIn("Both meals' Salsa rows fit on the screen", qa_shot_compare.ALLOWED_PAIRS)
         self.assertEqual(qa.slug("Shop › Salsa for Burrito Bowls (light)".replace(" (light)", "")),
                          "shop-salsa-for-burrito-bowls")
         # The published file names are what the sweep's screenshot names slug to.

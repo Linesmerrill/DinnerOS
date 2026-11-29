@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ListedItem is one item a week's grocery list asks for, by the key its line
@@ -11,6 +12,10 @@ import (
 type ListedItem struct {
 	Key  string
 	Name string
+	// Start is the first day (midnight UTC) of the week whose list it was
+	// on, in the household's own weeks: for a past item, the newest week
+	// that had it. Zero on this week's items.
+	Start time.Time
 }
 
 // ListedItems returns what week's grocery list asks for and what the lists of
@@ -20,8 +25,10 @@ type ListedItem struct {
 // counts as on the list, as the Shop tab shows it.
 //
 // Each key comes back once: an item on week's list is never also in past,
-// and past is newest week first. A past week whose list can't be worked out
-// (a recipe that won't load) is left out rather than failing the rest.
+// and past is newest week first, each item with the first day of the newest
+// week that had it, so the app can say which list it was on. A past week
+// whose list can't be worked out (a recipe that won't load) is left out
+// rather than failing the rest.
 func (s *Service) ListedItems(ctx context.Context, householdID, week string, pastWeeks int) (thisWeek, past []ListedItem, err error) {
 	w, err := s.parse(householdID, week)
 	if err != nil {
@@ -45,6 +52,13 @@ func (s *Service) ListedItems(ctx context.Context, householdID, week string, pas
 	if err != nil {
 		return nil, nil, fmt.Errorf("planning: list past plans: %w", err)
 	}
+	first, ferr := s.FirstDay(ctx, householdID)
+	if ferr != nil {
+		// Only the label under each item needs it: Monday weeks rather than
+		// no picker.
+		s.log().WarnContext(ctx, "week start for same items", "householdId", householdID, "error", ferr)
+		first = LegacyWeekStart
+	}
 	for i := len(plans) - 1; i >= 0; i-- {
 		if len(plans[i].Entries) == 0 {
 			continue
@@ -55,7 +69,12 @@ func (s *Service) ListedItems(ctx context.Context, householdID, week string, pas
 				"week", plans[i].Week.String(), "error", err)
 			continue
 		}
+		from := len(past)
 		past = listedFrom(needs, seen, past)
+		start := plans[i].Week.StartOn(first)
+		for j := from; j < len(past); j++ {
+			past[j].Start = start
+		}
 	}
 	return thisWeek, past, nil
 }

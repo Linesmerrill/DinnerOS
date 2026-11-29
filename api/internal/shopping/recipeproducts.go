@@ -73,9 +73,13 @@ func productRecipes(item grocery.Item, meals []planning.GroceryMeal) []RecipeRef
 
 // withRecipeProducts splits each grocery item a planned recipe has its own
 // product for, and returns the list to match with the meals each line's
-// ingredient can have a product chosen for, by line key. byKey holds the
-// household's saved products by key, per-recipe ones included. g is not
-// changed.
+// product can be changed for, by line key. byKey holds the household's saved
+// products by key, per-recipe ones included. g is not changed.
+//
+// Each line offers only the meals it is bought for (Hark's build 123 review):
+// a meal's own line offers that meal alone, and the usual line the meals
+// still on it, so the Chicken Tacos line never offers "Just for Burrito
+// Bowls" while Burrito Bowls has a line of its own.
 //
 // A recipe's own product that is the usual one changes nothing, so it
 // doesn't split the item.
@@ -89,26 +93,32 @@ func withRecipeProducts(g planning.GroceryList, byKey map[string]Preference) (pl
 			choices := productRecipes(item, g.Meals)
 			rest := item
 			var parts []grocery.Item
+			var own, still []RecipeRef
 			for _, r := range choices {
 				pref, ok := byKey[RecipeProductKey(item.IngredientKey, r.ID)]
-				if !ok {
-					continue
-				}
-				if usual, has := byKey[item.IngredientKey]; has && usual.ProductID == pref.ProductID {
-					continue
+				if ok {
+					if usual, has := byKey[item.IngredientKey]; has && usual.ProductID == pref.ProductID {
+						ok = false
+					}
 				}
 				var part grocery.Item
-				if part, rest, ok = splitShare(rest, r.ID); ok {
+				if ok {
+					part, rest, ok = splitShare(rest, r.ID)
+				}
+				if ok {
 					parts = append(parts, part)
+					own = append(own, r)
+				} else {
+					still = append(still, r)
 				}
 			}
 			if len(rest.Shares) > 0 || len(parts) == 0 {
 				items = append(items, rest)
-				recipes[rest.IngredientKey] = choices
+				recipes[rest.IngredientKey] = still
 			}
-			for _, part := range parts {
+			for i, part := range parts {
 				items = append(items, part)
-				recipes[part.IngredientKey] = choices
+				recipes[part.IngredientKey] = own[i : i+1]
 			}
 		}
 		if len(items) > 0 {
