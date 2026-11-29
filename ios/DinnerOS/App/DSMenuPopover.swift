@@ -147,10 +147,35 @@ private struct DSMenuLayer: View {
     var flips = false
 
     var body: some View {
+        // A list row's menu may cover the screen's pinned bars (Shop's week bar and Open in
+        // Walmart bar), as the system menu does: measured inside them, a small iPhone had room
+        // for two of Change Product's choices either way (Hark's build 123 review). It still
+        // keeps clear of the status bar, the toolbar and the tab bar.
+        if flips {
+            layer.ignoresSafeArea()
+        } else {
+            layer
+        }
+    }
+
+    /// What a list row's menu keeps clear of, over the whole screen: the status bar and the
+    /// toolbar at the top, the tab bar and home indicator at the bottom (on an iPad the tabs are
+    /// at the top, so only a margin).
+    private func screenInsets(width: CGFloat) -> EdgeInsets {
+        let window =
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets ?? .zero
+        let isWide = width >= 700
+        return EdgeInsets(
+            top: window.top + (isWide ? 72 : 52), leading: window.left,
+            bottom: window.bottom + (isWide ? DS.Space.s : 84), trailing: window.right)
+    }
+
+    private var layer: some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             let local = anchor.offsetBy(dx: -origin.x, dy: -origin.y)
-            let insets = proxy.safeAreaInsets
+            let insets = flips ? screenInsets(width: proxy.size.width) : proxy.safeAreaInsets
             let trailing = DSMenuPlacement.trailingEdge(
                 anchor: local, containerWidth: proxy.size.width, trailingInset: insets.trailing)
             let top = DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
