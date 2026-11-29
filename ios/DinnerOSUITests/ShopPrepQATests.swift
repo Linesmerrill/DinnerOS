@@ -94,7 +94,7 @@ final class ShopPrepQATests: XCTestCase {
                 continue
             }
             if Self.fitsWith(card, through: last, in: app) {
-                bringToTop(card, in: app, margin: 8)
+                Self.bringJustUnderTopBars(card, in: app)
                 print("QA-INFO: \(screen): the freeze card and the card fit together")
             } else {
                 FadeQAChecks.bringUnderTopBars(next.top, in: app)
@@ -116,6 +116,26 @@ final class ShopPrepQATests: XCTestCase {
         fades += FadeQAChecks.checkRest(app, screen: "Shop, scrolled to the end", edges: .bottom)
         XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
         app.terminate()
+    }
+
+    /// Drags the list, up or back down, until `element`'s top rests 8 points under what covers
+    /// the top of the screen. A short drag can carry the list on past it (the iPad in landscape
+    /// once left the freeze card under the week bar), so it checks and comes back.
+    @MainActor
+    static func bringJustUnderTopBars(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<4 {
+            guard element.exists else { return }
+            let screen = app.frame
+            let covers = FadeQAChecks.covers(app) ?? []
+            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+            let distance = element.frame.minY - (top + 8)
+            guard abs(distance) > 6 else { return }
+            let before = element.frame.minY
+            MenuQAChecks.dragList(app, by: max(min(distance, 300), -300))
+            sleep(1)
+            // The list is at its top or its end.
+            if abs(element.frame.minY - before) < 2 { return }
+        }
     }
 
     /// Whether `first`, from its top, down to `last`'s bottom, fits between what covers the top

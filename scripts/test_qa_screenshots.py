@@ -94,6 +94,23 @@ class CoverageTest(unittest.TestCase):
         for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
             self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
 
+    def test_every_config_needs_the_middle_of_the_imported_cooking_list(self):
+        # Hark's build 123 review, round 2, item 9: the typed recipe had one, the imported none.
+        new = ["Cooking › imported › middle of ingredients"]
+        for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
+            self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
+
+    def test_the_freeze_card_shots_that_fit_together_are_allowed(self):
+        import qa_shot_compare
+        self.assertEqual(
+            qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card-order.png",
+                                         "ipadP-light/shop-freeze-card-this-week-s-cost.png"),
+            "Freeze card with both cards in view")
+        # The freeze card's own shot, as Shop opens, is still a screen of its own.
+        self.assertIsNone(qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card.png",
+                                                       "ipadP-light/shop-freeze-card-order.png"))
+        self.assertEqual(qa.slug("Shop › Freeze card › this week’s cost"), "shop-freeze-card-this-week-s-cost")
+
     def test_no_device_has_a_set_of_its_own(self):
         self.assertFalse(hasattr(qa, "REQUIRED_ON"))
         self.assertEqual(qa.COVERAGE_EXCEPTIONS, {})
