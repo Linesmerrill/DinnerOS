@@ -329,7 +329,10 @@ private struct ShopWeekList: View {
             SkippedIngredientsSheet(week: shopping.week)
         }
         .dsSheet(item: $sameItemTarget) { target in
-            SameItemSheet(target: target, choices: sameItemChoices(for: target)) { choice in
+            SameItemSheet(
+                target: target, choices: { sameItemChoices(for: target, offered: $0) },
+                loadOffered: { await sameItemsOffered() }
+            ) { choice in
                 link(target, to: choice)
             }
         }
@@ -639,15 +642,23 @@ private struct ShopWeekList: View {
         }
     }
 
-    /// This week's other items, then the pantry's, that `target` can be the same as.
-    private func sameItemChoices(for target: SameItemTarget) -> [SameItemChoice] {
+    /// This week's other items, then past weeks' (from the API), then the pantry's, that `target`
+    /// can be the same as.
+    private func sameItemChoices(for target: SameItemTarget, offered: [SameItemChoice]) -> [SameItemChoice] {
         let proposal = shopping.proposal
         let list =
             (proposal?.lines.map { (key: $0.ingredientKey, name: $0.name) } ?? [])
             + (proposal?.excluded.map { (key: $0.ingredientKey, name: $0.name) } ?? [])
         let stocked = pantry.items.map { (key: $0.ingredientID ?? "name:\($0.key)", name: $0.displayName) }
         return SameItemChoice.choices(
-            for: target.key, name: target.name, alsoCalled: target.alsoCalled, listItems: list, pantryItems: stocked)
+            for: target.key, name: target.name, alsoCalled: target.alsoCalled, listItems: list, pantryItems: stocked,
+            offered: offered)
+    }
+
+    /// The API's choices for the shown week, past weeks included; empty when it can't say.
+    private func sameItemsOffered() async -> [SameItemChoice] {
+        guard let sameItems, let householdID = shopping.householdID else { return [] }
+        return await sameItems.choices(householdID: householdID, week: shopping.week.description)
     }
 
     /// Buys `target` as `choice` from now on, then re-matches so the two show as one line.
@@ -2150,20 +2161,28 @@ struct SameItemTarget: Identifiable, Hashable {
     var id: String { key }
 }
 
-/// Picks what an item is the same as: this week's other items, then the pantry's, searchable.
+/// Picks what an item is the same as: this week's other items, then past weeks', then the
+/// pantry's, searchable. This week's list and the pantry show at once; past weeks join when the
+/// API answers.
 private struct SameItemSheet: View {
     let target: SameItemTarget
-    let choices: [SameItemChoice]
+    /// Every choice, given what the API offered.
+    let choices: ([SameItemChoice]) -> [SameItemChoice]
+    let loadOffered: () async -> [SameItemChoice]
     let pick: (SameItemChoice) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var offered: [SameItemChoice] = []
+    @State private var isLoading = true
 
     var body: some View {
+        let all = choices(offered)
+        let shown = SameItemChoice.filter(all, by: query)
         NavigationStack {
             List {
                 Section {
-                    ForEach(SameItemChoice.filter(choices, by: query)) { choice in
+                    ForEach(shown) { choice in
                         Button {
                             pick(choice)
                             dismiss()
@@ -2185,15 +2204,23 @@ private struct SameItemSheet: View {
                 }
             }
             .overlay {
-                if SameItemChoice.filter(choices, by: query).isEmpty {
-                    ContentUnavailableView(
-                        choices.isEmpty ? "Nothing to Pick" : "No Matches",
-                        systemImage: "magnifyingglass",
-                        description: Text(
-                            choices.isEmpty
-                                ? "Nothing else is on this week’s list or in your pantry."
-                                : "Try another name."))
+                if shown.isEmpty {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        ContentUnavailableView(
+                            all.isEmpty ? "Nothing to Pick" : "No Matches",
+                            systemImage: "magnifyingglass",
+                            description: Text(
+                                all.isEmpty
+                                    ? "Nothing else is on your lists or in your pantry."
+                                    : "Try another name."))
+                    }
                 }
+            }
+            .task {
+                offered = await loadOffered()
+                isLoading = false
             }
             .searchable(text: $query, prompt: "Search")
             .navigationTitle("Same As…")

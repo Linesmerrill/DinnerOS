@@ -100,6 +100,56 @@ struct SameItemsTests {
         #expect(SameItemChoice.filter(choices, by: "").count == 3)
     }
 
+    @Test func theAPIsChoicesDecodeWithTheirSource() throws {
+        let json = #"""
+            {"items":[
+              {"key":"i-wwv","name":"White Wine Vinegar","source":"thisWeek","detail":"On this week’s list"},
+              {"key":"i-rwv","name":"Rice Wine Vinegar","source":"pastWeek","detail":"From a past week"},
+              {"key":"name:fish sauce","name":"Fish Sauce","source":"pantry","detail":""},
+              {"key":"i-new","name":"Gochujang","source":"somethingNew"}
+            ]}
+            """#
+        let items = try JSONDecoder().decode(SameItemChoiceList.self, from: Data(json.utf8)).items
+        #expect(items.map(\.source) == [.thisWeek, .pastWeek, .pantry, .pastWeek])
+        #expect(items[1].detail == "From a past week")
+        // No line from the API: the app's own words, for where it was found.
+        #expect(items[2].detail == "In your pantry")
+        #expect(items[3].detail == "From a past week")
+    }
+
+    /// Merrill, Nov 29: White Wine Vinegar can be the same as the Rice Wine Vinegar on an earlier
+    /// week's list. This week's list wins a name both have, and search covers every kind.
+    @Test func choicesIncludePastWeeksBetweenTheListAndThePantry() {
+        let offered = [
+            SameItemChoice(key: "i-garlic", name: "Garlic", source: .thisWeek, detail: "On this week’s list"),
+            SameItemChoice(key: "i-rwv", name: "Rice Wine Vinegar", source: .pastWeek, detail: "From a past week"),
+            SameItemChoice(key: "name:bok choy", name: "Bok Choy", source: .pastWeek, detail: "From a past week"),
+            // On this week's list here too, under another key.
+            SameItemChoice(key: "name:onion", name: "onion", source: .pastWeek, detail: "From a past week"),
+            SameItemChoice(key: "name:fish sauce", name: "Fish Sauce", source: .pantry, detail: "In your pantry"),
+        ]
+        let choices = SameItemChoice.choices(
+            for: "name:white wine vinegar", name: "White Wine Vinegar",
+            listItems: [(key: "i-onion", name: "Onion"), (key: "name:white wine vinegar", name: "White Wine Vinegar")],
+            pantryItems: [(key: "i-rwv", name: "Rice Wine Vinegar"), (key: "i-cumin", name: "Cumin")],
+            offered: offered)
+        #expect(
+            choices.map(\.name) == ["Garlic", "Onion", "Bok Choy", "Rice Wine Vinegar", "Cumin", "Fish Sauce"])
+        #expect(
+            choices.map(\.detail) == [
+                "On this week’s list", "On this week’s list", "From a past week", "From a past week", "In your pantry",
+                "In your pantry",
+            ])
+        #expect(SameItemChoice.filter(choices, by: "rice").map(\.key) == ["i-rwv"])
+        #expect(SameItemChoice.filter(choices, by: "fish").map(\.source) == [.pantry])
+
+        // Offline with nothing saved: this week's list and the pantry still show.
+        let offline = SameItemChoice.choices(
+            for: "name:white wine vinegar", name: "White Wine Vinegar", listItems: [(key: "i-onion", name: "Onion")],
+            pantryItems: [(key: "i-rwv", name: "Rice Wine Vinegar")])
+        #expect(offline.map(\.detail) == ["On this week’s list", "In your pantry"])
+    }
+
     @Test func linkingSendsTheItemAndWhatItsTheSameAs() throws {
         let body =
             try JSONSerialization.jsonObject(
@@ -113,5 +163,22 @@ struct SameItemsTests {
                 "keptName": "Chipotle Chili Powder",
             ])
         #expect(SameItemsAPI.path("h1") == "/api/v1/households/h1/same-items")
+    }
+
+    @Test func choicesAskForTheShownWeek() async throws {
+        let transport = StubTransport { _ in
+            (
+                200,
+                Data(
+                    #"{"items":[{"key":"i-rwv","name":"Rice Wine Vinegar","source":"pastWeek","detail":"From a past week"}]}"#
+                        .utf8)
+            )
+        }
+        let api = SameItemsAPI(
+            client: APIClient(baseURL: try #require(URL(string: "https://api.example.test")), transport: transport))
+        let items = try await api.choices(householdID: "h1", week: "2026-W48", accessToken: "t")
+        #expect(items.map(\.name) == ["Rice Wine Vinegar"])
+        let url = try #require(transport.requests.first?.url)
+        #expect(url.absoluteString == "https://api.example.test/api/v1/households/h1/same-items/choices?week=2026-W48")
     }
 }

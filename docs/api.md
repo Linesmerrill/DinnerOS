@@ -139,6 +139,7 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | POST | `/api/v1/households/{householdId}/grocery-skips` `{ingredientKey, name?, scope, week?, recipeId?}` → `201` skip, or `200` when it replaced the ingredient's skip | `plan.edit` | 6 | ✅ |
 | DELETE | `/api/v1/households/{householdId}/grocery-skips/{skipId}` → `204` | `plan.edit` | 6 | ✅ |
 | GET | `/api/v1/households/{householdId}/same-items` → `{items}` | `household.view` | 8 | ✅ |
+| GET | `/api/v1/households/{householdId}/same-items/choices?week=` → `{items: [{key, name, source, detail}]}` | `household.view` | 123 | ✅ |
 | POST | `/api/v1/households/{householdId}/same-items` `{variantKey, variantName, keptKey, keptName}` → `201` link, or `200` when it replaced that name's link | `plan.edit` | 8 | ✅ |
 | DELETE | `/api/v1/households/{householdId}/same-items/{linkId}` → `204` | `plan.edit` | 8 | ✅ |
 | GET | `/api/v1/households/{householdId}/companions` → `{items, frequencies, modes}` | `household.view` | 114 | ✅ |
@@ -1464,6 +1465,20 @@ variantName, keptKey, keptName, createdBy, createdAt}]}`, oldest first.
 
 `DELETE .../same-items/{linkId}` (`plan.edit`) → `204`; the variant is its own
 item again on the next list built.
+
+`GET .../same-items/choices?week=2026-W48` (`household.view`) → `{items: [{key,
+name, source, detail}]}`: what the Same As picker offers for that week's Shop
+tab (Merrill, Nov 29). `source` is `thisWeek` (the week's list), `pastWeek`
+(the lists of the 12 weeks before it), or `pantry`, in that order, and `detail`
+is the line the app shows under the name ("On this week’s list", "From a past
+week", "In your pantry"). Lists are read before the pantry and skips, under the
+names they'd be bought by now (a linked name is its kept item). Each key and
+each normalized name shows once, under the first source that has it, so an item
+on this week's list is always this week's; within a source, items are in name
+order. The app leaves out the item it was opened for and the names that item
+already goes by, and searches the list itself, so a saved answer works
+offline. A bad `week` is `400 invalid_week`. Linking to a past week's item
+works like any link: future lists buy both names as that item.
 
 Grocery items, Shop lines, and excluded Shop lines carry `alsoCalled:
 [{linkId, name}]`, the other names a meal this week used for that item (never

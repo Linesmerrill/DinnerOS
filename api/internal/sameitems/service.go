@@ -27,7 +27,11 @@ type Service struct {
 	// catalog is optional; without it a link made from free text matches
 	// free-text lines only.
 	catalog Catalog
-	now     func() time.Time
+	// lists and pantry are optional (WithChoices); without them Choices
+	// offers nothing from there.
+	lists  ListSource
+	pantry PantrySource
+	now    func() time.Time
 }
 
 // NewService returns a Service.

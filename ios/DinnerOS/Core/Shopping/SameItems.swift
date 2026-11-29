@@ -32,36 +32,84 @@ nonisolated struct SameItemLink: Decodable, Hashable, Sendable, Identifiable {
     let keptName: String
 }
 
-/// Something on this week's list, or in the pantry, that another item can be the same as.
-nonisolated struct SameItemChoice: Hashable, Sendable, Identifiable {
+/// Something an item can be the same as: on this week's list, on a past week's, or in the pantry.
+nonisolated struct SameItemChoice: Decodable, Hashable, Sendable, Identifiable {
+    /// Where it was found, in the order the picker lists them.
+    enum Source: String, Decodable, Sendable, CaseIterable {
+        case thisWeek, pastWeek, pantry
+
+        /// The line under the name when the server didn't send one.
+        var defaultDetail: String {
+            switch self {
+            case .thisWeek: String(localized: "On this week’s list")
+            case .pastWeek: String(localized: "From a past week")
+            case .pantry: String(localized: "In your pantry")
+            }
+        }
+    }
+
     let key: String
     let name: String
-    /// Where it was found, shown under the name: "On this week's list" or "In your pantry".
+    let source: Source
+    /// Where it was found, shown under the name: "On this week's list", "From a past week", or
+    /// "In your pantry". The API words it.
     let detail: String
 
     var id: String { key }
 
-    /// What an item can be linked to: this week's other items first, then pantry items, each
-    /// name once, never the item itself or a name it already goes by.
+    init(key: String, name: String, source: Source, detail: String? = nil) {
+        self.key = key
+        self.name = name
+        self.source = source
+        self.detail = detail ?? source.defaultDetail
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key, name, source, detail
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let source =
+            (try? container.decode(String.self, forKey: .source)).flatMap(Source.init(rawValue:)) ?? .pastWeek
+        let detail = try container.decodeIfPresent(String.self, forKey: .detail)
+        self.init(
+            key: try container.decode(String.self, forKey: .key),
+            name: try container.decode(String.self, forKey: .name),
+            source: source, detail: detail?.isEmpty == false ? detail : nil)
+    }
+
+    /// What an item can be linked to: this week's other items first, then past weeks', then the
+    /// pantry's, each name once under the first it's found in, never the item itself or a name it
+    /// already goes by. `offered` is the API's list (`/same-items/choices`), which alone knows past
+    /// weeks; the app's own list and pantry fill in while it loads, or when it can't.
     static func choices(
         for key: String, name: String, alsoCalled: [String] = [],
-        listItems: [(key: String, name: String)], pantryItems: [(key: String, name: String)]
+        listItems: [(key: String, name: String)], pantryItems: [(key: String, name: String)],
+        offered: [SameItemChoice] = []
     ) -> [SameItemChoice] {
         var seen: Set<String> = [key]
         var names: Set<String> = Set(([name] + alsoCalled).map(Self.folded))
         var out: [SameItemChoice] = []
-        func add(_ items: [(key: String, name: String)], detail: String) {
-            let sorted = items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            for item in sorted where !item.key.isEmpty && !item.name.isEmpty {
+        for source in Source.allCases {
+            let fromAPI = offered.filter { $0.source == source }
+            let local: [(key: String, name: String)] =
+                switch source {
+                case .thisWeek: listItems
+                case .pastWeek: []
+                case .pantry: pantryItems
+                }
+            let detail = fromAPI.first?.detail
+            let group = (fromAPI.map { (key: $0.key, name: $0.name) } + local)
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            for item in group where !item.key.isEmpty && !item.name.isEmpty {
                 let folded = Self.folded(item.name)
                 guard !seen.contains(item.key), !names.contains(folded) else { continue }
                 seen.insert(item.key)
                 names.insert(folded)
-                out.append(SameItemChoice(key: item.key, name: item.name, detail: detail))
+                out.append(SameItemChoice(key: item.key, name: item.name, source: source, detail: detail))
             }
         }
-        add(listItems, detail: String(localized: "On this week’s list"))
-        add(pantryItems, detail: String(localized: "In your pantry"))
         return out
     }
 
@@ -78,6 +126,11 @@ nonisolated struct SameItemChoice: Hashable, Sendable, Identifiable {
     }
 }
 
+/// `GET .../same-items/choices`.
+nonisolated struct SameItemChoiceList: Decodable, Sendable {
+    let items: [SameItemChoice]
+}
+
 /// Typed wrappers for `/api/v1/households/{householdId}/same-items` (docs/api.md). Linking and
 /// unlinking need `plan.edit`. Use them through `AuthSession.authorized`.
 nonisolated struct SameItemsAPI: Sendable {
@@ -86,6 +139,15 @@ nonisolated struct SameItemsAPI: Sendable {
     func link(householdID: String, request body: SameItemRequest, accessToken: String) async throws -> SameItemLink {
         let request = try APIRequest.post(Self.path(householdID), body: body)
         return try await client.send(request.authorized(with: accessToken))
+    }
+
+    /// What the Same As picker offers for `week`'s Shop tab, past weeks included. A GET, so a saved
+    /// answer stands in when offline.
+    func choices(householdID: String, week: String, accessToken: String) async throws -> [SameItemChoice] {
+        var request = APIRequest.get(Self.path(householdID) + "/choices")
+        request.queryItems = [URLQueryItem(name: "week", value: week)]
+        let list: SameItemChoiceList = try await client.send(request.authorized(with: accessToken))
+        return list.items
     }
 
     func unlink(householdID: String, linkID: String, accessToken: String) async throws {
@@ -124,6 +186,20 @@ final class SameItemStore {
         revision += 1
         Self.logger.info("Items linked")
         return stored
+    }
+
+    /// What the picker can offer for `week`, from the API (or its saved answer offline); empty
+    /// when neither has it, so the picker falls back on this week's list and the pantry.
+    func choices(householdID: String, week: String) async -> [SameItemChoice] {
+        guard let api else { return [] }
+        do {
+            return try await session.authorized { token in
+                try await api.choices(householdID: householdID, week: week, accessToken: token)
+            }
+        } catch {
+            Self.logger.error("Same item choices failed: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
     }
 
     func unlink(linkID: String, householdID: String) async throws {
