@@ -285,6 +285,13 @@ struct RecipePageLayoutTests {
         #expect(CatalogRecipeHeader.photoHeight(width: 0) == 0)
     }
 
+    /// The shared recipe page counts its ingredients beside the heading, so a first screen with
+    /// one or two of them says more follow (Hark's review, build 123 round 2).
+    @Test func theStarterPageCountsItsIngredients() {
+        #expect(CatalogRecipeHeader.ingredientCount(1) == "1 item")
+        #expect(CatalogRecipeHeader.ingredientCount(9) == "9 items")
+    }
+
     /// The recipe page's tab names keep clear of the selected pill's rounded ends.
     @Test func tabNamesHaveRoomInsideTheirPill() {
         #expect(RecipeDetailTabPicker.labelPadding >= DS.Space.s)

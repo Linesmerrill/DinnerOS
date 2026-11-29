@@ -75,6 +75,7 @@ final class ScreensQATests: XCTestCase {
             sleep(3)
             waitForPushToSettle(app)
             shot(app, "Recipe page › starter (Shared Recipes)")
+            starterIngredients(app)
             back(app)
         } else {
             problems.append("Shared Recipes: nothing to open")
@@ -643,6 +644,86 @@ final class ScreensQATests: XCTestCase {
         }
     }
 
+    /// The starter recipe's page: the Ingredients heading counts the rows, every row of the list
+    /// shows whole and clear of the bar in some shot, and the last step rests clear of it at the
+    /// end (Hark's review, build 123 round 2: one or two ingredients showed, the rest under the
+    /// bar, with nothing to say the list went on).
+    @MainActor
+    private func starterIngredients(_ app: XCUIApplication) {
+        let screen = "Recipe page › starter (Shared Recipes)"
+        let heading = app.descendants(matching: .any)["catalogRecipe.ingredients"].firstMatch
+        let rows = app.descendants(matching: .any).matching(identifier: "catalogRecipe.ingredient")
+        guard heading.exists, rows.count > 0 else {
+            problems.append("\(screen): no ingredient list")
+            return
+        }
+        let count = rows.count
+        let counted = count == 1 ? "1 item" : "\(count) items"
+        if !heading.label.contains(counted) {
+            problems.append("\(screen): the Ingredients heading says “\(heading.label)”, want “\(counted)”")
+        }
+        // The heading up under the top bars, then on to the first row not yet shown whole, until
+        // every row has been.
+        var shownWhole = Set<Int>()
+        var next: XCUIElement = heading
+        for page in 0..<4 {
+            bringNearTop(next, in: app)
+            let shot = capture(app)
+            let before = shownWhole.count
+            for index in 0..<count {
+                let row = rows.element(boundBy: index)
+                if FadeQAChecks.checkClear(row, what: "row \(index + 1)", in: app, screen: screen, image: shot.image)
+                    .isEmpty
+                {
+                    shownWhole.insert(index)
+                }
+            }
+            problems += FadeQAChecks.checkRest(app, screen: "\(screen) › Ingredients", edges: .top)
+            guard shownWhole.count > before else { break }
+            keep(shot, "\(screen) › Ingredients\(page == 0 ? "" : " › end") (\(mode))")
+            guard let missing = (0..<count).first(where: { !shownWhole.contains($0) }) else { break }
+            next = rows.element(boundBy: missing)
+        }
+        let hidden = (0..<count).filter { !shownWhole.contains($0) }.map { rows.element(boundBy: $0).label }
+        if !hidden.isEmpty {
+            problems.append(
+                "\(screen): no shot shows these ingredients whole, clear of Add to Library: "
+                    + hidden.joined(separator: "; "))
+        }
+        // The page's end: its last step comes to rest whole above the bar and its fade.
+        let steps = app.descendants(matching: .any).matching(identifier: "catalogRecipe.step")
+        if steps.count > 0 {
+            problems += FadeQAChecks.checkClearAtEnd(
+                steps.element(boundBy: steps.count - 1), what: "the last step", in: app, screen: screen
+            ) { capture(app, settle: false) }
+        }
+    }
+
+    /// Drags the page so `element` rests just under the top bars, each drag starting on the
+    /// content above the bottom bar's fade: on a small phone the element starts under Add to
+    /// Library, and a drag from there (`FadeQAChecks.bringUnderTopBars`) didn't move the page.
+    @MainActor
+    private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 {
+            let screen = app.frame
+            let covers = FadeQAChecks.covers(app) ?? []
+            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY + 100
+            let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY - 100
+            let distance = element.frame.minY - (top + 8)
+            guard abs(distance) > 12 else { return }
+            let room = bottom - top - 60
+            let move = distance > 0 ? min(distance, room) : max(distance, -room)
+            let startY = move > 0 ? bottom - 20 : top + 40
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: screen.width * 0.5, dy: startY))
+            // Slow, and held at the end, so the page stops where the drag does.
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -move)), withVelocity: .slow,
+                thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+    }
+
     @MainActor
     private func shot(_ app: XCUIApplication, _ name: String) {
         snap(app, "\(name) (\(mode))")
@@ -711,7 +792,8 @@ final class ScreensQATests: XCTestCase {
             guard let first, first < under else { return }
             let gap = under - first
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: gap + 12)),
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: gap + 12)),
                 withVelocity: .slow, thenHoldForDuration: 0.4)
             sleep(1)
         }

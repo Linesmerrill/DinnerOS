@@ -59,6 +59,8 @@ struct CatalogRecipeDetailView: View {
             .padding(.bottom, DS.Size.edgeFade)
             .dsReadableWidth()
         }
+        // The scroll bar shows for a moment on arrival: there's more below the bar.
+        .scrollIndicatorsFlash(trigger: recipe != nil)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentInsets.top
         } action: { _, top in
@@ -191,9 +193,19 @@ struct CatalogRecipeDetailView: View {
     @ViewBuilder
     private func ingredients(_ recipe: CatalogRecipe) -> some View {
         if !recipe.ingredients.isEmpty {
-            Text("Ingredients")
-                .font(.title3.bold())
-                .accessibilityAddTraits(.isHeader)
+            // How many there are, so a page showing only the first one or two under the photo
+            // says the list goes on below Add to Library (Hark's review, build 123 round 2).
+            HStack(alignment: .firstTextBaseline) {
+                Text("Ingredients")
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Text(CatalogRecipeHeader.ingredientCount(recipe.ingredients.count))
+                    .font(.subheadline)
+                    .foregroundStyle(DS.Colors.quietText)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("catalogRecipe.ingredients")
             ForEach(recipe.ingredients) { line in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Text(line.name)
@@ -204,6 +216,8 @@ struct CatalogRecipeDetailView: View {
                     }
                 }
                 .font(.body)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("catalogRecipe.ingredient")
             }
         }
     }
@@ -221,6 +235,8 @@ struct CatalogRecipeDetailView: View {
                         .foregroundStyle(.secondary)
                     Text(step.text)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("catalogRecipe.step")
             }
         }
     }
@@ -270,6 +286,11 @@ enum CatalogRecipeHeader {
     /// Only once the large title has scrolled fully under the bar.
     static func showsBarTitle(titleBottom: CGFloat, barBottom: CGFloat) -> Bool {
         titleBottom <= barBottom
+    }
+
+    /// The count beside the Ingredients heading: "1 item", "9 items".
+    static func ingredientCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")
     }
 
     /// The photo's height for a column `width` wide: 4:3, no taller than `DS.Size.heroMaxHeight`.
