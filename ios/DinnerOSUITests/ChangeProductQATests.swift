@@ -122,11 +122,11 @@ final class ChangeProductQATests: XCTestCase {
             let salsaRows = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label BEGINSWITH 'Salsa,'")
             ).allElementsBoundByIndex.filter {
-                $0.exists && !$0.frame.isEmpty && $0.frame.maxY > top + 4 && $0.frame.minY < app.frame.maxY
+                $0.exists && !$0.frame.isEmpty && $0.label != row.label && $0.frame.maxY > top + 4
+                    && $0.frame.minY < row.frame.minY
             }
-            let topmost = salsaRows.min { $0.frame.minY < $1.frame.minY }
-            XCTAssertEqual(
-                topmost?.label, row.label, "\(screen): another Salsa row is above \(meal)’s: \(topmost?.label ?? "")")
+            XCTAssertTrue(
+                salsaRows.isEmpty, "\(screen): another Salsa row is above \(meal)’s: \(salsaRows.map(\.label))")
             keep(shot, "\(screen) (\(mode))")
         }
         XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
