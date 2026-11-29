@@ -270,7 +270,12 @@ final class ChangeProductQATests: XCTestCase {
             .map(\.frame.maxY).max() ?? screen.minY
         let tabs = app.buttons["Shop"].firstMatch
         let bottom = tabs.exists && tabs.frame.minY > screen.midY ? tabs.frame.minY - 8 : screen.maxY
-        return row.frame.minY >= top - 1 && row.frame.maxY <= bottom
+        guard row.frame.minY >= top - 1 && row.frame.maxY <= bottom else { return false }
+        // A card taller than its room scrolls: a row scrolled out of it keeps a frame on the
+        // screen, but it's hidden, and whatever is drawn there takes the tap.
+        let card = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'")).firstMatch
+        guard card.exists, !card.frame.isEmpty else { return true }
+        return card.frame.insetBy(dx: -1, dy: -1).contains(row.frame)
     }
 
     /// Taps a menu row where it is drawn (see `reachable`).
