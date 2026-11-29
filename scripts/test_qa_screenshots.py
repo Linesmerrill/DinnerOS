@@ -127,10 +127,10 @@ class CoverageTest(unittest.TestCase):
 
     def test_the_ipad_look_alikes_are_allowed(self):
         import qa_shot_compare
-        self.assertEqual(qa_shot_compare.allowed_name("ipadL-light/pantry.png", "ipadL-light/pantry-scrolled-to-butter.png"),
-                         "Pantry with Butter in view")
-        self.assertEqual(qa_shot_compare.allowed_name("ipadP-dark/shop-scrolled-to-flour.png", "ipadP-dark/shop.png"),
-                         "Shop with the flour in view")
+        # Butter and the flour are scrolled up in every config: never an allowed look-alike
+        # (Hark's build 123 review, round 2, item 9).
+        self.assertIsNone(qa_shot_compare.allowed_name("ipadL-light/pantry.png", "ipadL-light/pantry-scrolled-to-butter.png"))
+        self.assertIsNone(qa_shot_compare.allowed_name("ipadP-dark/shop-scrolled-to-flour.png", "ipadP-dark/shop.png"))
         self.assertIsNone(qa_shot_compare.allowed_name("a/pantry.png", "a/shop-scrolled-to-flour.png"))
         self.assertEqual(
             qa_shot_compare.allowed_name("ipadL-dark/shop-salsa-for-burrito-bowls.png",
@@ -148,8 +148,9 @@ class CoverageTest(unittest.TestCase):
         self.assertIn('"Pantry": "Butter", "Shop": "All-Purpose Flour"', sweep)
         self.assertIn("› scrolled to", sweep)
         helpers = open(os.path.join(root, "QAHelpers.swift")).read()
-        self.assertIn('"Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"]', helpers)
-        self.assertIn('"Shop with the flour in view": ["shop", "shop-scrolled-to-flour"]', helpers)
+        self.assertNotIn("pantry-scrolled-to-butter", helpers)
+        self.assertNotIn("shop-scrolled-to-flour", helpers)
+        self.assertIn('"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"', helpers)
 
     def test_every_config_needs_the_end_shots(self):
         # The end of Account and the freeze card's two cards, in every config: no exceptions,

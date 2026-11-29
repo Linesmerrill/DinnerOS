@@ -195,8 +195,6 @@ enum QAShotCompare {
         "Menu search, one card each": ["menu-search-typed-imported", "menu-search-typed-typed-by-hand"],
         "Household with and without Plus": ["household-new-household", "household"],
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
-        "Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"],
-        "Shop with the flour in view": ["shop", "shop-scrolled-to-flour"],
         "Both meals' Salsa rows fit on the screen": [
             "shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls",
         ],

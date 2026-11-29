@@ -48,8 +48,8 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Cooking › imported › end of ingredients", "Cooking › typed by hand › end of ingredients",
             "Menu › Your Meals with a meal made",
             # Pantry's Butter and Shop's Cream Sauce Base flour, so their percent and amount can be
-            # checked in every config (Hark's build 121 review, item 18). On a phone the sweep
-            # scrolls to each; an iPad keeps the shot with the row already in view.
+            # checked in every config (Hark's build 121 review, item 18). The sweep scrolls each
+            # up near the top in every config, so the shot always differs from the tab's.
             "Pantry › scrolled to Butter", "Shop › scrolled to Flour",
             # By Day at its Saturday, the typed recipe's Ingredients tab at its end, and a dish's
             # Save Some for Later with an ingredient skipped there and used later in the week, in
