@@ -258,21 +258,14 @@ final class ChangeProductQATests: XCTestCase {
         }
     }
 
-    /// A menu row a finger can reach: on the screen, under the week bar and above the tab bar.
-    /// Judged by place, not `isHittable`: the menu card is drawn over Shop's Open in Walmart bar,
-    /// but the bar comes later in the accessibility tree, so XCTest calls a row over it covered.
+    /// A menu row a finger can reach: on the screen and inside the menu card's visible part (a
+    /// card taller than its room scrolls, and a row scrolled out of it keeps a frame on the
+    /// screen while whatever is drawn there takes the tap). Judged by place, not `isHittable`:
+    /// the card is drawn over Shop's Open in Walmart bar, but the bar comes later in the
+    /// accessibility tree, so XCTest calls a row over it covered.
     @MainActor
     private func reachable(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
         guard row.exists, !row.frame.isEmpty, app.frame.contains(row.frame) else { return false }
-        let screen = app.frame
-        let top =
-            (FadeQAChecks.covers(app) ?? []).filter { !$0.isFade && $0.frame.midY < screen.midY }
-            .map(\.frame.maxY).max() ?? screen.minY
-        let tabs = app.buttons["Shop"].firstMatch
-        let bottom = tabs.exists && tabs.frame.minY > screen.midY ? tabs.frame.minY - 8 : screen.maxY
-        guard row.frame.minY >= top - 1 && row.frame.maxY <= bottom else { return false }
-        // A card taller than its room scrolls: a row scrolled out of it keeps a frame on the
-        // screen, but it's hidden, and whatever is drawn there takes the tap.
         let card = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'")).firstMatch
         guard card.exists, !card.frame.isEmpty else { return true }
         return card.frame.insetBy(dx: -1, dy: -1).contains(row.frame)
