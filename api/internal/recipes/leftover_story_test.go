@@ -116,6 +116,22 @@ func leftOverStory(in Instructions) []string {
 		if !strings.Contains(row.Prep, st.LeftOver.Text()+" left over") && len(row.Parts) == 0 {
 			problems = append(problems, fmt.Sprintf("%s: Have Ready says %q, not %s left over", st.Name, row.Prep, st.LeftOver.Text()))
 		}
+		// A step's row that shows the whole amount ("1 | Lime, halved") says
+		// what's left of it too, so it doesn't read as all of it used (build
+		// 123, Hark's review item 8: "Halve 1 lime", "Zest and quarter 1
+		// lemon").
+		for _, g := range in.Checklist.ByStep {
+			for _, it := range g.Items {
+				if g.Index == 0 || it.IngredientIndex != st.Index || it.AmountText == "" ||
+					it.AmountText != row.AmountText || strings.Contains(it.Prep, "from step") {
+					continue
+				}
+				if !strings.Contains(it.Prep, st.LeftOver.Text()+" left over") {
+					problems = append(problems, fmt.Sprintf("%s: step %d lists %s %s, %q, but %s is left over",
+						st.Name, g.Index, it.AmountText, it.Name, it.Prep, st.LeftOver.Text()))
+				}
+			}
+		}
 		// The Save card's "Use" is what the steps use.
 		note := saveForLaterResponses([]SaveForLater{{
 			Keys: []string{st.IngredientKey}, Name: st.Name, Use: total.Text(),
@@ -176,9 +192,16 @@ func TestHalvedLimeTellsOneStory(t *testing.T) {
 		if want := tc.use + "Save 1 Lime for Sesame-Soy Pork Bowls on Tuesday."; len(notes) != 1 || notes[0].Text != want {
 			t.Errorf("%d servings: Save card = %+v, want %q", tc.servings, notes, want)
 		}
+		// Step 1 halves the whole lime and says where the halves go (Hark's
+		// review item 8: "1, halved" read as all of it used).
+		want1 := fmt.Sprintf("halved, %s for step 3, %s left over", strings.TrimPrefix(strings.TrimSuffix(tc.use, " Lime. "), "Use "),
+			strings.TrimSuffix(strings.TrimPrefix(tc.ready, "for steps 1 and 3, "), " left over"))
 		// Step 3's half comes from the lime halved in step 1.
 		for _, g := range in.Checklist.ByStep {
 			for _, it := range g.Items {
+				if g.Index == 1 && it.Name == "Lime" && it.Prep != want1 {
+					t.Errorf("%d servings: step 1 lime = %+v, want %q", tc.servings, it, want1)
+				}
 				if g.Index == 3 && it.Name == "Lime" && it.Prep != "from step 1" {
 					t.Errorf("%d servings: step 3 lime = %+v, want from step 1", tc.servings, it)
 				}
@@ -187,6 +210,63 @@ func TestHalvedLimeTellsOneStory(t *testing.T) {
 		for _, p := range leftOverStory(in) {
 			t.Errorf("%d servings: %s", tc.servings, p)
 		}
+	}
+}
+
+// The penne from Hark's review item 8: step 1 zests and quarters the whole
+// lemon, step 5 squeezes one wedge, and Have Ready says ¾ is left over. Step
+// 1's row says so too, not just "1 | Lemon, zested and quartered".
+func TestZestedAndQuarteredLemonTellsOneStory(t *testing.T) {
+	r := instructionRecipe([]RecipeIngredient{
+		instructionLine("g", "Garlic", "1", "clove"),
+		instructionLine("l", "Lemon", "1", "count"),
+		instructionLine("z", "Zucchini", "1", "count"),
+		instructionLine("c", "Cream Sauce Base", "4", "oz"),
+	}, "Thinly slice 1 clove garlic. Quarter 1 zucchini lengthwise, then cut into pieces. Zest and quarter 1 lemon.",
+		"Add garlic and cook until golden, 1 minute.", "Add zucchini and cook until golden, 5 minutes.",
+		"Season with salt and pepper.",
+		"Stir in 4 oz cream sauce base, ¼ cup pasta cooking water, and a squeeze of lemon. Cook until thickened, 2 minutes.")
+	in := Annotate(r, 2, nil, false)
+	if row := haveReady(in, "Lemon"); row.Prep != "for steps 1 and 5, ¾ left over" {
+		t.Errorf("Have Ready lemon = %q", row.Prep)
+	}
+	for _, g := range in.Checklist.ByStep {
+		for _, it := range g.Items {
+			if g.Index == 1 && it.Name == "Lemon" && (it.AmountText != "1" || it.Prep != "zested and quartered, ¼ for step 5, ¾ left over") {
+				t.Errorf("step 1 lemon = %+v", it)
+			}
+			if g.Index == 5 && it.IngredientIndex == 1 && (it.AmountText != "1" || it.Name != "Lemon wedge" || it.Prep != "from step 1") {
+				t.Errorf("step 5 lemon = %+v", it)
+			}
+		}
+	}
+	for _, p := range leftOverStory(in) {
+		t.Error(p)
+	}
+}
+
+// A lime halved for one later step tells one story; halved for two that
+// use both halves, nothing is left over and the cut row says only "halved".
+func TestWholeCutForTwoLaterSteps(t *testing.T) {
+	r := instructionRecipe([]RecipeIngredient{instructionLine("l", "Lime", "1", "count")},
+		"Halve lime.", "Squeeze ½ lime over the fish.", "Cook rice.")
+	in := Annotate(r, 2, nil, false)
+	for _, p := range leftOverStory(in) {
+		t.Error(p)
+	}
+	// Nothing left over: the cut row stays as it was.
+	r = instructionRecipe([]RecipeIngredient{instructionLine("l", "Lime", "1", "count")},
+		"Halve lime.", "Squeeze ½ lime over the fish.", "Squeeze ½ lime over the rice.")
+	in = Annotate(r, 2, nil, false)
+	for _, g := range in.Checklist.ByStep {
+		for _, it := range g.Items {
+			if g.Index == 1 && it.Name == "Lime" && it.Prep != "halved" {
+				t.Errorf("step 1 lime with none left over = %+v", it)
+			}
+		}
+	}
+	for _, p := range leftOverStory(in) {
+		t.Error(p)
 	}
 }
 

@@ -45,6 +45,9 @@ type CookIngredient struct {
 	Components []string
 	// LeftOver is what the steps don't use of it ("¾ tsp"), or empty.
 	LeftOver string
+	// Used is what the steps use of it when some is left over ("¼", "3
+	// wedges"), or empty when that doesn't read in its own unit.
+	Used string
 }
 
 // CookPart is one step's share of an ingredient: "2 Tbsp" in step 1.
@@ -110,6 +113,9 @@ func checklistIngredients(r Recipe, in Instructions) []CookIngredient {
 		}
 		if st.LeftOver != nil && !ci.LeftOut && !single {
 			ci.LeftOver = st.LeftOver.Text()
+			if st.Used != nil && st.Amount != nil && (st.Used.Unit == st.Amount.Unit || st.Used.Unit == "wedge") {
+				ci.Used = st.Used.Text()
+			}
 		}
 		if st.Component != nil && !ci.LeftOut && !single {
 			ci.Components = st.Component.Parts
@@ -432,6 +438,9 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 		}
 	}
 	groups = kept
+	for _, ci := range all {
+		wholeCutNote(groups, ci)
+	}
 	ready := make([]CookStepItem, 0, len(all))
 	for _, ci := range all {
 		row := readyItem(ci)
@@ -490,6 +499,45 @@ func leftOverNote(groups []CookStepGroup, ci CookIngredient) string {
 		return fmt.Sprintf("for step %d, %s left over", stepNums[0], ci.LeftOver)
 	}
 	return fmt.Sprintf("for steps %s, %s left over", joinSteps(stepNums), ci.LeftOver)
+}
+
+// wholeCutNote finishes the story of an ingredient cut whole in one step
+// and only partly used after: "Halve 1 lime" lists "1 | Lime, halved, ½ for
+// step 3, ½ left over", so its 1 doesn't read as all of it used against Have
+// Ready's "½ left over" (build 123, Hark's review item 8).
+func wholeCutNote(groups []CookStepGroup, ci CookIngredient) {
+	if ci.LeftOver == "" || ci.LeftOut || ci.AmountText == "" {
+		return
+	}
+	for gi, g := range groups {
+		for i, it := range g.Items {
+			if it.IngredientIndex != ci.Index || it.AmountText != ci.AmountText || it.LeftOut ||
+				strings.Contains(it.Prep, "from step") || strings.Contains(it.Prep, "left over") {
+				continue
+			}
+			// The later steps that take their share of what this step cut:
+			// the whole amount is cut here, so every later use is from it.
+			var later []int
+			for _, lg := range groups[gi+1:] {
+				for _, lt := range lg.Items {
+					if lt.IngredientIndex == ci.Index && !lt.LeftOut && (lt.AmountText != "" || strings.Contains(lt.Prep, "from step")) &&
+						!slices.Contains(later, lg.Index) {
+						later = append(later, lg.Index)
+					}
+				}
+			}
+			note := ci.LeftOver + " left over"
+			switch {
+			case ci.Used == "" || len(later) == 0:
+			case len(later) == 1:
+				note = fmt.Sprintf("%s for step %d, %s", ci.Used, later[0], note)
+			default:
+				note = fmt.Sprintf("%s for steps %s, %s", ci.Used, joinSteps(later), note)
+			}
+			g.Items[i].Prep = strings.TrimPrefix(it.Prep+", "+note, ", ")
+		}
+		groups[gi] = g
+	}
 }
 
 // joinSteps is "1, 2 and 5".
