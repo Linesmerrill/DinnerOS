@@ -380,15 +380,16 @@ final class ScreensQATests: XCTestCase {
             checkStepsShowAtRest(app, "Cooking › \(kind)")
             // The end of the ingredient list, so every ingredient can be seen in some shot
             // (Hark's build 123 review, item 10), with every row on the way drawn where it rests,
-            // and the typed recipe's middle in every config, where the top and end can leave rows
-            // between them (Basil Pesto on the Duo, Hark's build 121 round 2 review, item 6).
+            // and its middle in every config, where the top and end can leave rows between them
+            // (Basil Pesto on the Duo, Hark's build 121 round 2 review, item 6; the imported
+            // recipe's too since Hark's build 123 review, round 2, item 9).
             let top = capture(app)
             let pad = UIDevice.current.userInterfaceIdiom == .pad
             let typed = kind == "typed by hand"
             problems += CookingQAChecks.checkEveryIngredient(
                 app, expected: typed ? Self.typedIngredients : [],
                 screen: "Cooking › \(kind)", column: pad ? 0.2 : 0.5,
-                middle: typed ? { self.keep($0, "Cooking › \(kind) › middle of ingredients (\(self.mode))") } : nil,
+                middle: { self.keep($0, "Cooking › \(kind) › middle of ingredients (\(self.mode))") },
                 fadedHeading: {
                     self.keep($0, "Cooking › \(kind): a heading faded out (\(self.mode))", unique: false)
                 }
@@ -711,7 +712,8 @@ final class ScreensQATests: XCTestCase {
             guard let first, first < under else { return }
             let gap = under - first
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: gap + 12)),
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: gap + 12)),
                 withVelocity: .slow, thenHoldForDuration: 0.4)
             sleep(1)
         }

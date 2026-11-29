@@ -62,6 +62,8 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # of the typed recipe's cooking list, where its top and end leave rows between them
             # (Hark's review, build 121 round 2, items 1 and 6: Basil Pesto on the Duo).
             "Start Cooking › Steps scrolled", "Cooking › typed by hand › middle of ingredients",
+            # The imported recipe's middle too (Hark's build 123 review, round 2, item 9).
+            "Cooking › imported › middle of ingredients",
             # What sits under a bottom fade as a screen opens, seen whole in a shot of its own
             # (Hark's build 121 round 2 review, item 2): the end of Account (where Account fits on
             # the screen, the same screen as it opens: an allowed look-alike), and the freeze card

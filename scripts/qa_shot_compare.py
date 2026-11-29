@@ -74,6 +74,10 @@ ALLOWED_PAIRS = {
     # tacos shot; a phone scrolls to the bowls' row (Change Product, build 123).
     "Both meals' Salsa rows fit on the screen": frozenset(
         {"shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls"}),
+    # Where the freeze card and both cards under it fit (the upright iPad), both shots frame the
+    # freeze card at the top (Hark's build 123 review, round 2, item 9).
+    "Freeze card with both cards in view": frozenset(
+        {"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"}),
     # Account fits on a large iPhone's and an iPad's screen, so its end is the screen as it opens
     # (Hark's build 121 round 2 review, item 2: every config has the end shot).
     "Account that fits on the screen": frozenset(

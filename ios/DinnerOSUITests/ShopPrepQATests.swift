@@ -82,15 +82,30 @@ final class ShopPrepQATests: XCTestCase {
                 ]
             ),
         ]
-        for card in cards {
-            let screen = "Shop › Freeze card › \(card.shot)"
-            guard card.top.exists else {
+        // Where the freeze card and the card fit on the screen together (the iPads, a large
+        // iPhone's first card), the freeze card's top goes just under the week bar, so the shot
+        // shows both whole (Hark's build 123 review, round 2, item 9: the upright iPad's shots
+        // had scrolled the freeze card away). Where they can't both fit, the card comes up under
+        // the week bar on its own.
+        for next in cards {
+            let screen = "Shop › Freeze card › \(next.shot)"
+            guard next.top.exists, let last = next.rows.last?.1 else {
                 fades.append("\(screen): it isn’t on the Shop screen")
                 continue
             }
-            FadeQAChecks.bringUnderTopBars(card.top, in: app)
+            if Self.fitsWith(card, through: last, in: app) {
+                bringToTop(card, in: app, margin: 8)
+                print("QA-INFO: \(screen): the freeze card and the card fit together")
+            } else {
+                FadeQAChecks.bringUnderTopBars(next.top, in: app)
+                print("QA-INFO: \(screen): the freeze card and the card don’t fit together")
+            }
             let shot = capture(app)
-            for (what, row) in card.rows {
+            if Self.fitsWith(card, through: last, in: app) {
+                fades += FadeQAChecks.checkClear(
+                    card, what: "the freeze card", in: app, screen: screen, image: shot.image)
+            }
+            for (what, row) in next.rows {
                 fades += FadeQAChecks.checkClear(row, what: what, in: app, screen: screen, image: shot.image)
             }
             keep(shot, "\(screen) (\(mode))")
@@ -101,6 +116,18 @@ final class ShopPrepQATests: XCTestCase {
         fades += FadeQAChecks.checkRest(app, screen: "Shop, scrolled to the end", edges: .bottom)
         XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
         app.terminate()
+    }
+
+    /// Whether `first`, from its top, down to `last`'s bottom, fits between what covers the top
+    /// of the screen (the week bar) and what covers the bottom (the Walmart note, its fade).
+    @MainActor
+    static func fitsWith(_ first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard first.exists, last.exists, !first.frame.isEmpty, !last.frame.isEmpty else { return false }
+        let screen = app.frame
+        let covers = FadeQAChecks.covers(app) ?? []
+        let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+        let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
+        return last.frame.maxY - first.frame.minY + 8 + 16 <= bottom - top
     }
 
     private var mode: String { ProcessInfo.processInfo.environment["QA_MODE"] ?? "light" }

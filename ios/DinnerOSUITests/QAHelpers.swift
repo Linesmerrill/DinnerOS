@@ -200,6 +200,11 @@ enum QAShotCompare {
         "Both meals' Salsa rows fit on the screen": [
             "shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls",
         ],
+        // Where the freeze card and both cards under it fit (the upright iPad), both shots frame
+        // the freeze card at the top (Hark's build 123 review, round 2, item 9).
+        "Freeze card with both cards in view": [
+            "shop-freeze-card-order", "shop-freeze-card-this-week-s-cost",
+        ],
         "By Day with Saturday in view": ["menu-by-day", "menu-by-day-saturday"],
         "Ingredients that fit on the screen": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-end",
