@@ -230,8 +230,9 @@ final class ScreensQATests: XCTestCase {
                 sleep(1)
                 problems += MenuQAChecks.checkIngredientFallbacks(app, screen: screen)
                 problems += MenuQAChecks.checkIngredientPhotos(app, screen: screen)
-                // The list's end, Pine Nuts and all (Hark's build 121 review, round 4, item 3).
-                if kind == "typed by hand" {
+                // The list's end, Pine Nuts and all (Hark's build 121 review, round 4, item 3),
+                // for the imported recipe too (Hark's build 123 review, round 2, item 9).
+                do {
                     // Back to the top shot's place, then down a quarter of the screen at a time to
                     // the end, so the middle shot can show every row the top and end shots leave
                     // out (Hark's qa/124 review, item 5: on the Duo no shot had Pine Nuts, Olive
@@ -278,7 +279,12 @@ final class ScreensQATests: XCTestCase {
                     }
                     let picks = MenuQAChecks.middlePicks(
                         top: topPlace?.shown ?? places[0].place.shown, end: endPlace.shown,
-                        onTheWay: between.map(\.place.shown), expected: Self.typedIngredients)
+                        onTheWay: between.map(\.place.shown),
+                        expected: kind == "typed by hand"
+                            ? Self.typedIngredients
+                            : Array(
+                                places.reduce(endPlace.shown.union(topPlace?.shown ?? [])) { $0.union($1.place.shown) }
+                            ).sorted())
                     let indexes = picks.indexes.isEmpty ? (between.isEmpty ? [] : [between.count / 2]) : picks.indexes
                     for (n, index) in indexes.enumerated() {
                         let name = n == 0 ? "middle" : "middle \(n + 1)"
@@ -389,7 +395,10 @@ final class ScreensQATests: XCTestCase {
             problems += CookingQAChecks.checkEveryIngredient(
                 app, expected: typed ? Self.typedIngredients : [],
                 screen: "Cooking › \(kind)", column: pad ? 0.2 : 0.5,
-                middle: { self.keep($0, "Cooking › \(kind) › middle of ingredients (\(self.mode))") },
+                middle: { shot, n in
+                    let name = n == 0 ? "middle of ingredients" : "middle of ingredients \(n + 1)"
+                    self.keep(shot, "Cooking › \(kind) › \(name) (\(self.mode))")
+                },
                 fadedHeading: {
                     self.keep($0, "Cooking › \(kind): a heading faded out (\(self.mode))", unique: false)
                 }

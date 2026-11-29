@@ -78,6 +78,13 @@ ALLOWED_PAIRS = {
     # freeze card at the top (Hark's build 123 review, round 2, item 9).
     "Freeze card with both cards in view": frozenset(
         {"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"}),
+    # The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
+    "Imported ingredients that fit on the screen": frozenset(
+        {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end"}),
+    "Imported ingredients that fit, middle and end": frozenset(
+        {"recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end"}),
+    "Imported ingredients that fit, top and middle": frozenset(
+        {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle"}),
     # Account fits on a large iPhone's and an iPad's screen, so its end is the screen as it opens
     # (Hark's build 121 round 2 review, item 2: every config has the end shot).
     "Account that fits on the screen": frozenset(

@@ -126,13 +126,16 @@ enum CookingQAChecks {
     /// across the screen) and fails on any row that's on the list but not drawn where it rests,
     /// clear of the bar, on any of `expected` that no drawn row names, on a step's heading left
     /// faded out under the bar above its rows, and on a last row that isn't whole at the end.
-    /// Leaves the list at its true end, its last row whole on screen. `middle` gets the screen
-    /// halfway down the list: the screen on the way closest to it, or, when none was near (a short
-    /// list), the list brought back there before it goes on to its end again.
+    /// Leaves the list at its true end, its last row whole on screen. `middle` gets the screens on
+    /// the way that show the rows the top and the end leave out, numbered from 0: usually one, two
+    /// on a short screen (Hark's build 123 review, round 2, item 9: on the SE no shot had the
+    /// imported recipe's Step 1 and Step 2 rows). With nothing left out, it gets the screen halfway
+    /// down the list: the screen on the way closest to it, or, when none was near (a short list),
+    /// the list brought back there before it goes on to its end again.
     @MainActor
     static func checkEveryIngredient(
         _ app: XCUIApplication, expected: [String], screen: String, column: CGFloat,
-        middle: ((QAShot) -> Void)? = nil, fadedHeading: ((QAShot) -> Void)? = nil, capture: () -> QAShot
+        middle: ((QAShot, Int) -> Void)? = nil, fadedHeading: ((QAShot) -> Void)? = nil, capture: () -> QAShot
     ) -> [String] {
         var problems: [String] = []
         var seen = Set<String>()
@@ -148,7 +151,7 @@ enum CookingQAChecks {
         // list a screen is.
         var startLast: CGFloat?
         var endLast: CGFloat?
-        var onTheWay: [(last: CGFloat, shot: QAShot)] = []
+        var onTheWay: [(last: CGFloat, shot: QAShot, shown: Set<String>)] = []
         var lastWhole = false
         // Asked once: each ask is a query of the app, and a long list has hundreds of elements.
         let screenFrame = app.frame
@@ -179,11 +182,14 @@ enum CookingQAChecks {
                 everyRow.insert(row.label)
                 if row.frame.height > bottom - top { tooTall.insert(row.label) }
             }
+            // The rows this screen shows whole and drawn.
+            var shownHere = Set<String>()
             for row in rows where row.frame.minY >= top && row.frame.maxY <= bottom {
                 // A row clear of the bar is drawn at rest, every time: on TestFlight 120 the rows
                 // just under the bar were blank after each scroll, and came back only further down.
                 if isDrawn(row.frame, in: image) {
                     seen.insert(row.label)
+                    shownHere.insert(row.label)
                 } else {
                     blank.insert(row.label)
                 }
@@ -194,6 +200,7 @@ enum CookingQAChecks {
                 && isDrawn(row.frame, in: image)
             {
                 seen.insert(row.label)
+                shownHere.insert(row.label)
             }
             // A heading in the band under the bar is drawn: a heading faded out there left a blank
             // band over its rows with no step named (Hark's review, build 121 round 2, item 4).
@@ -211,7 +218,7 @@ enum CookingQAChecks {
                 if startLast == nil { startLast = last.maxY }
                 lastWhole = last.maxY <= screenFrame.maxY - endRoom && isDrawn(last, in: image)
                 endLast = last.maxY
-                if middle != nil { onTheWay.append((last.maxY, shot)) }
+                if middle != nil { onTheWay.append((last.maxY, shot, shownHere)) }
             }
             let stopped = previous.map { QAShotCompare.isSameScreen(image, $0) } ?? false
             previous = image
@@ -258,11 +265,20 @@ enum CookingQAChecks {
             let target = (startLast + endLast) / 2
             let near = max((startLast - endLast) / 4, 24)
             // Never the top or the end screen: those are shots of their own.
-            let between = onTheWay.dropFirst().filter { $0.last > endLast + 1 }
-            if let best = between.min(by: { abs($0.last - target) < abs($1.last - target) }),
+            let between = Array(onTheWay.dropFirst().filter { $0.last > endLast + 1 })
+            let ends = onTheWay.filter { $0.last <= endLast + 1 }.reduce(Set<String>()) { $0.union($1.shown) }
+            let picks = MenuQAChecks.middlePicks(
+                top: onTheWay.first?.shown ?? [], end: ends, onTheWay: between.map(\.shown),
+                expected: everyRow.sorted())
+            if !picks.indexes.isEmpty {
+                for (n, index) in picks.indexes.enumerated() { middle(between[index].shot, n) }
+                for label in picks.missing {
+                    problems.append("\(screen): no kept shot shows the row “\(label)” whole")
+                }
+            } else if let best = between.min(by: { abs($0.last - target) < abs($1.last - target) }),
                 abs(best.last - target) <= near
             {
-                middle(best.shot)
+                middle(best.shot, 0)
             } else {
                 // Back down to halfway, slowly and held so it doesn't coast, then on to the end again.
                 let distance = min(target - endLast, screenFrame.height * 0.45)
@@ -270,7 +286,7 @@ enum CookingQAChecks {
                 let to = from.withOffset(CGVector(dx: 0, dy: distance))
                 from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
                 sleep(1)
-                middle(capture())
+                middle(capture(), 0)
                 for _ in 0..<2 {
                     drag(app, column: column, by: screenFrame.height * 0.5)
                     sleep(1)

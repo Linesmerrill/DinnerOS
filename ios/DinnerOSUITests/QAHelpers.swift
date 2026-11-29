@@ -216,6 +216,16 @@ enum QAShotCompare {
         "Ingredients that fit, top and middle": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-middle",
         ],
+        // The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
+        "Imported ingredients that fit on the screen": [
+            "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end",
+        ],
+        "Imported ingredients that fit, middle and end": [
+            "recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end",
+        ],
+        "Imported ingredients that fit, top and middle": [
+            "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle",
+        ],
         // Account fits on a large iPhone's and an iPad's screen: its end is the screen as it opens.
         "Account that fits on the screen": [
             "face-id-back-from-the-background", "face-id-back-from-the-background-end",
