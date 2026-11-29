@@ -250,9 +250,12 @@ final class ChangeProductQATests: XCTestCase {
         }
         XCTAssertTrue(
             reachable(last, in: app), "\(menu): Skip It › Every Recipe can’t be reached")
-        // Back to the top of the card for the shot.
-        for _ in 0..<4 where !reachable(change, in: app) {
-            let start = last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Back to the top of the card for the shot and the taps after it: until Change Product's
+        // first row shows, not only its Every Recipe (the first row stayed 23 points above the
+        // card's top on a large iPhone).
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Just for'")).firstMatch
+        for _ in 0..<5 where !(reachable(first, in: app) && reachable(change, in: app)) {
+            let start = change.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)))
             sleep(1)
         }
@@ -277,7 +280,17 @@ final class ChangeProductQATests: XCTestCase {
     /// Taps a menu row where it is drawn (see `reachable`).
     @MainActor
     private func tapInMenu(_ row: XCUIElement, in app: XCUIApplication) {
-        XCTAssertTrue(reachable(row, in: app), "\(row.label) isn’t where a finger can reach it")
+        if !reachable(row, in: app) {
+            let holders = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'"))
+                .allElementsBoundByIndex.map { "\($0.frame)" }
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "\(row.label) not reachable"
+            picture.lifetime = .keepAlways
+            add(picture)
+            XCTFail(
+                "\(row.label) isn’t where a finger can reach it: exists \(row.exists), at \(row.frame), screen \(app.frame), scroll views \(holders)"
+            )
+        }
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
