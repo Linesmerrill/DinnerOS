@@ -161,6 +161,17 @@ final class StartCookingQATests: XCTestCase {
         let screen = "Cooking › \(recipe.name) (\(mode))"
 
         var problems = CookingQAChecks.checkPhoto(app, recipe: recipe.name, screen: screen) { capture(app) }
+        // One lemon story (Hark's build 123 review, item 8): step 1 zests and quarters the whole
+        // lemon, step 5 squeezes a wedge, and both Have Ready and step 1 say ¾ is left over.
+        let lemons = Set(
+            app.descendants(matching: .any).matching(identifier: QAMarkers.cookIngredient)
+                .matching(NSPredicate(format: "label CONTAINS 'Lemon'")).allElementsBoundByIndex.map(\.label))
+        for want in [
+            "1 Lemon for steps 1 and 5, ¾ left over", "1 Lemon zested and quartered, ¼ for step 5, ¾ left over",
+        ]
+        where !lemons.contains(want) {
+            problems.append("\(screen): no \"\(want)\" row: \(lemons.sorted())")
+        }
         snap(app, "Cooking › a recipe with a photo")
         // The ingredients are the left column on an iPad and the whole page on a phone.
         let pad = UIDevice.current.userInterfaceIdiom == .pad
@@ -265,6 +276,13 @@ final class StartCookingQATests: XCTestCase {
         {
             let rows = first.rows.filter { $0.localizedCaseInsensitiveContains("cilantro") }
             if !rows.isEmpty { problems.append("\(tacos.name) skip cilantro, but its list has \(rows)") }
+            // Step 1 halves the whole lime and says where the halves go, so its 1 doesn't read as
+            // all of it used against Have Ready's ½ left over (Hark's build 123 review, item 8).
+            if !first.rows.contains("1 Lime halved, ½ for step 3, ½ left over") {
+                problems.append(
+                    "\(tacos.name)’s step 1 lime doesn’t say ½ is left over: \(first.rows.filter { $0.contains("Lime") })"
+                )
+            }
             if let card = first.card {
                 if card.contains("Cilantro") {
                     problems.append("\(tacos.name)’s Save Some for Later names cilantro: \(card)")
