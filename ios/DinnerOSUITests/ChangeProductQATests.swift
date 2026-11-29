@@ -244,7 +244,7 @@ final class ChangeProductQATests: XCTestCase {
         let last = rows.element(boundBy: 1)
         XCTAssertTrue(last.exists, "\(menu): no Skip It in the Recipe › Every Recipe")
         for _ in 0..<4 where !reachable(last, in: app) {
-            let start = change.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let start = cardCenter(in: app)
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)))
             sleep(1)
         }
@@ -255,7 +255,8 @@ final class ChangeProductQATests: XCTestCase {
         // card's top on a large iPhone).
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Just for'")).firstMatch
         for _ in 0..<5 where !(reachable(first, in: app) && reachable(change, in: app)) {
-            let start = change.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            // From inside the card: a row scrolled out of it is over the page behind.
+            let start = cardCenter(in: app)
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)))
             sleep(1)
         }
@@ -275,6 +276,15 @@ final class ChangeProductQATests: XCTestCase {
             .allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && $0.width < app.frame.width - 1 }
         guard let card = holders.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return true }
         return card.insetBy(dx: -1, dy: -1).contains(row.frame)
+    }
+
+    /// The middle of the menu card's scrolling part (or of the screen when the card fits).
+    @MainActor
+    private func cardCenter(in app: XCUIApplication) -> XCUICoordinate {
+        let holders = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'"))
+            .allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && $0.width < app.frame.width - 1 }
+        let card = holders.min(by: { $0.width * $0.height < $1.width * $1.height }) ?? app.frame
+        return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card.midX, dy: card.midY))
     }
 
     /// Taps a menu row where it is drawn (see `reachable`).
