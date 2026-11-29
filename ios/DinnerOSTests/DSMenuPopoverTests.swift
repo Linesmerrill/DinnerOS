@@ -79,6 +79,12 @@ struct DSMenuPopoverTests {
         #expect(DSMenuPlacement.opensUpward(anchor: low, containerHeight: 667, topInset: 20, bottomInset: 49))
         #expect(!DSMenuPlacement.opensUpward(anchor: high, containerHeight: 667, topInset: 20, bottomInset: 49))
         #expect(!DSMenuPlacement.opensUpward(anchor: .zero, containerHeight: 667, topInset: 20, bottomInset: 49))
+        // A Shop row mid-screen on an iPhone SE, with the Open in Walmart bar and the tab bar under
+        // the list (about 290 points): under it there's no room at all, above it there's plenty.
+        let shopRow = CGRect(x: 300, y: 323, width: 44, height: 44)
+        #expect(DSMenuPlacement.opensUpward(anchor: shopRow, containerHeight: 667, topInset: 130, bottomInset: 290))
+        // The same row with nothing under the list opens downward.
+        #expect(!DSMenuPlacement.opensUpward(anchor: shopRow, containerHeight: 667, topInset: 130, bottomInset: 0))
         #expect(DSMenuPlacement.maxHeightAbove(anchor: low, topInset: 20) == 480 - 20 - 2 * DS.Space.s)
         #expect(
             DSMenuPlacement.maxHeightAbove(anchor: CGRect(x: 0, y: 30, width: 44, height: 44), topInset: 20)

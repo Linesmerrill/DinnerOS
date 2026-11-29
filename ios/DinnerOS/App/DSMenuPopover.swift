@@ -72,14 +72,17 @@ nonisolated enum DSMenuPlacement {
         max(DS.Size.tapTarget, containerHeight - bottomInset - top - DS.Space.s)
     }
 
-    /// Whether a menu that may flip (a list row's) opens above its button: when the button is in
-    /// the lower half of the room between the safe area's edges, where there's more room above.
-    /// A row near the bottom of a small iPhone had room under it for two of its choices.
+    /// Whether a menu that may flip (a list row's) opens above its button: when there's more room
+    /// above it than under it, down to the bottom of the safe area. Halfway down the screen
+    /// wasn't enough: under a Shop row the Open in Walmart bar left a small iPhone room for two
+    /// of Change Product's choices, with Every Recipe out of view (Hark's build 123 review).
     static func opensUpward(anchor: CGRect, containerHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat)
         -> Bool
     {
         guard anchor.height > 0 else { return false }
-        return anchor.midY > (topInset + containerHeight - bottomInset) / 2
+        let below = containerHeight - bottomInset - (max(anchor.maxY, 0) + DS.Space.s) - DS.Space.s
+        let above = anchor.minY - topInset - 2 * DS.Space.s
+        return above > below
     }
 
     /// An upward card's tallest: from just above its button to the top of the safe area.

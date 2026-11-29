@@ -99,6 +99,8 @@ final class ChangeProductQATests: XCTestCase {
             let screen = "Shop › Salsa \(meal == tacos ? "just for \(tacos)" : "for \(bowls)")"
             reveal(row, in: app, maxSwipes: 10)
             bringToTop(row, in: app, margin: 12)
+            // A drag can carry it past the week bar (the iPad on its side): back down, whole.
+            bringWhole(row, in: app)
             XCTAssertTrue(row.exists, "\(screen): its Salsa row left the screen")
             if meal == tacos {
                 XCTAssertTrue(row.label.contains("Just for \(tacos)"), "The tacos’ row: \(row.label)")
@@ -226,6 +228,17 @@ final class ChangeProductQATests: XCTestCase {
         let screen = app.frame
         let rows = app.buttons.matching(NSPredicate(format: "label == 'Every Recipe'"))
         let change = rows.element(boundBy: 0)
+        if !(change.exists && change.isHittable) {
+            // What was on the screen, for the report: the test's own failure capture comes too late.
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "\(menu): Every Recipe not tappable"
+            picture.lifetime = .keepAlways
+            add(picture)
+            let tree = XCTAttachment(string: app.debugDescription)
+            tree.name = "\(menu): screen when Every Recipe wasn't tappable"
+            tree.lifetime = .keepAlways
+            add(tree)
+        }
         XCTAssertTrue(change.exists && change.isHittable, "\(menu): Change Product’s Every Recipe can’t be tapped")
         XCTAssertTrue(screen.contains(change.frame), "\(menu): Every Recipe is off the screen at \(change.frame)")
         let last = rows.element(boundBy: 1)
