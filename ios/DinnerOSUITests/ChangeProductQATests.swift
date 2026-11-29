@@ -266,9 +266,12 @@ final class ChangeProductQATests: XCTestCase {
     @MainActor
     private func reachable(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
         guard row.exists, !row.frame.isEmpty, app.frame.contains(row.frame) else { return false }
-        let card = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'")).firstMatch
-        guard card.exists, !card.frame.isEmpty else { return true }
-        return card.frame.insetBy(dx: -1, dy: -1).contains(row.frame)
+        // The card's own scroll view, the smallest that holds the menu: a card that fits has none,
+        // and the page's list (which also holds it) isn't the card.
+        let holders = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'"))
+            .allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && $0.width < app.frame.width - 1 }
+        guard let card = holders.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return true }
+        return card.insetBy(dx: -1, dy: -1).contains(row.frame)
     }
 
     /// Taps a menu row where it is drawn (see `reachable`).
