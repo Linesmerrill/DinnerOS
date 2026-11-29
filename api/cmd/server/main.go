@@ -266,6 +266,9 @@ func run() error {
 		WithEvents(behavior.events, logger).WithWeekStart(householdService).
 		WithFreezer(pantryService, householdService, notificationService).WithOutcomes(behavior.events)
 	householdService.WithWeekStartListener(planService)
+	// The Same As picker offers this week's list, past weeks' lists, and the
+	// pantry (Merrill, Nov 29).
+	sameItemsService.WithChoices(planService, pantryService)
 	// Deleting a recipe takes it off this week and later weeks, and Undo puts
 	// those meals back (decision 695).
 	recipeService.WithPlans(planService)
