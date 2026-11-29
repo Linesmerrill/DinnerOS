@@ -171,6 +171,11 @@ private struct SavedProductRow: View {
         HStack {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 Text(preference.ingredientName)
+                if let note = preference.note {
+                    Text(note)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.tint)
+                }
                 Text(preference.displayName)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

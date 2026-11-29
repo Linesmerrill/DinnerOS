@@ -76,6 +76,11 @@ struct StoreProductSearchView: View {
                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
                     Text(item.name)
                         .font(.headline)
+                    if let scope = item.scopeText {
+                        Text(scope)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     if !item.amountText.isEmpty {
                         Text("Need \(item.amountText)")
                             .font(.subheadline)
@@ -178,7 +183,8 @@ struct StoreProductSearchView: View {
             defer { savingID = nil }
             do {
                 _ = try await shopping.savePreference(
-                    ingredientKey: item.ingredientKey, request: product.preferenceRequest(ingredientName: item.name))
+                    ingredientKey: item.ingredientKey,
+                    request: item.scoped(product.preferenceRequest(ingredientName: item.name)))
                 chooser.didChoose()
             } catch is CancellationError {
                 return

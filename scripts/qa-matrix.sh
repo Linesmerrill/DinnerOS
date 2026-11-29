@@ -38,7 +38,7 @@ if [ -z "${PLAN_ONLY:-}" ]; then
 fi
 ALL="large-light large-dark small-light small-dark ipadL-light ipadL-dark ipadP-light ipadP-dark duo-light duo-dark"
 CONFIGS=${CONFIGS:-$ALL}
-TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds UnsplashPhotoQATests AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests StartCookingQATests"}
+TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds UnsplashPhotoQATests AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests StartCookingQATests"}
 STALL=${STALL:-600}
 # Tests to run on a second simulator per config, "QA matrix <config> 2", at the same time as the
 # first. Off by default: on this Mac (build 118) 17 simulators ran 40 to 70% slower each and
@@ -187,7 +187,7 @@ run_test() {
     # Screenshot tests keep their results; other passing tests don't, to save disk.
     case "$verdict $test" in
     "ok AppSweepQATests/"* | "ok ScreensQATests/"* | "ok StartCookingQATests"* | "ok BiometricSignInQATests/testSignInScreenWithFaceID" | \
-        "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"*) ;;
+        "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
     esac
 }
@@ -221,6 +221,9 @@ runs_on() {
     # Same As… with a past week's item (Merrill, Nov 29): the picker and the merged line in every
     # config, for Hark's screenshot review.
     ShopSameAsQATests) return 0 ;;
+    # Change Product › Just for a meal or Every Recipe (Merrill, Nov 29): its menu and the split
+    # row are screenshots for Hark, so every config and mode has them.
+    ChangeProductQATests) return 0 ;;
     esac
     local placed
     case $test in

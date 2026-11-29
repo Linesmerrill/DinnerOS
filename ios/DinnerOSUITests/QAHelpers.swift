@@ -445,7 +445,7 @@ extension XCTestCase {
 
     /// Whether this test's screenshots go to Hark (scripts/qa-screenshots.py TESTS).
     var publishesScreenshots: Bool {
-        let published = ["AppSweepQATests", "ScreensQATests", "StartCookingQATests"]
+        let published = ["AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests"]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
     }
 

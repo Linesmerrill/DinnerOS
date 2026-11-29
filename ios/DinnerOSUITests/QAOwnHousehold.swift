@@ -394,9 +394,10 @@ extension XCTestCase {
 
     /// `launchSignedIn()`, signed in as `household`'s person instead of the shared test household:
     /// the developer sign-in starts on their subject (`QA_DEV_SUBJECT`). A new household's
-    /// one-time welcome is closed.
+    /// one-time welcome is closed. `environment` is added to the app's launch environment
+    /// (`QA_FAKE_WALMART`).
     @MainActor
-    func launchSignedIn(as household: QAOwnHousehold) -> XCUIApplication {
+    func launchSignedIn(as household: QAOwnHousehold, environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         applyOrientation()
         for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("QA_APP_") {
@@ -404,6 +405,7 @@ extension XCTestCase {
         }
         app.launchEnvironment["QA_DEV_SUBJECT"] = household.subject
         app.launchEnvironment["QA_MARKERS"] = "1"
+        app.launchEnvironment.merge(environment) { _, new in new }
         app.launch()
         assertFullScreen(app)
         let devSignIn = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Developer sign-in'")).firstMatch

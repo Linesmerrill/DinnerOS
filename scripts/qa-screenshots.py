@@ -26,7 +26,8 @@ REPO = "Linesmerrill/DinnerOS"
 # sign-in screen with and without Face ID, and Start Cooking on a scrolled recipe.
 TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "StartCookingQATests",
          "testComingBackFromTheBackgroundNeverAsksForFaceID", "ShopComponentQATests", "ShopPrepQATests",
-         "MenuCardsQATests", "ShopSameAsQATests")
+         "MenuCardsQATests", "ShopSameAsQATests",
+         "ChangeProductQATests", "MealCardSuggestionQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",

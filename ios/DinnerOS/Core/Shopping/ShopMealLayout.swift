@@ -26,6 +26,9 @@ nonisolated struct ShopMealLayout: Equatable, Sendable {
     struct Row: Equatable, Sendable, Identifiable {
         let id: String
         let kind: Kind
+        /// The ingredient's own key, for leaving it out or saying it's the same as another item.
+        /// A meal's own product's line is keyed `<ingredientKey>@<recipeId>` (the row's `id`
+        /// and `kind` keep it), and is left out like the ingredient.
         let ingredientKey: String
         let name: String
         /// This meal's part of the line; `nil` in the Other Items group.
@@ -188,7 +191,8 @@ nonisolated struct ShopMealLayout: Equatable, Sendable {
             guard !entry.shares.isEmpty else {
                 other.append(
                     Row(
-                        id: "other|\(kindTag)|\(entry.key)", kind: entry.kind, ingredientKey: entry.key,
+                        id: "other|\(kindTag)|\(entry.key)", kind: entry.kind,
+                        ingredientKey: ShoppingLineKey.ingredient(of: entry.key),
                         name: entry.name, share: nil, isPrimary: true, boughtWith: nil, alsoIn: []))
                 continue
             }
@@ -206,7 +210,8 @@ nonisolated struct ShopMealLayout: Equatable, Sendable {
                 let isPrimary = !isPurchase || share == primary
                 let row = Row(
                     id: "\(group)|\(kindTag)|\(entry.key)|\(share.component?.specialtyID ?? "")",
-                    kind: entry.kind, ingredientKey: entry.key, name: entry.name, share: share,
+                    kind: entry.kind, ingredientKey: ShoppingLineKey.ingredient(of: entry.key), name: entry.name,
+                    share: share,
                     isPrimary: isPrimary,
                     boughtWith: isPrimary ? nil : primary.map(mealName),
                     alsoIn: Array(NSOrderedSet(array: others).compactMap { $0 as? String }))

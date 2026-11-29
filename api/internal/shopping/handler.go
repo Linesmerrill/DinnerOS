@@ -253,6 +253,12 @@ type PreferenceRequest struct {
 	DisplayName    string              `json:"displayName"`
 	PackageSize    *PackageSizeRequest `json:"packageSize"`
 	IngredientName string              `json:"ingredientName"`
+	// RecipeName names the recipe on a per-recipe key
+	// ({ingredientKey}@{recipeId}): "Just for Tacos".
+	RecipeName string `json:"recipeName"`
+	// EveryRecipe makes this the product every recipe uses, removing the
+	// ingredient's per-recipe products.
+	EveryRecipe bool `json:"everyRecipe"`
 	// Coverage overrides how a package covers a week's need; omitted or ""
 	// follows the ingredient's grocery category.
 	Coverage providers.Coverage `json:"coverage"`
@@ -263,15 +269,21 @@ type PreferenceRequest struct {
 
 // PreferenceResponse is a saved product for an ingredient.
 type PreferenceResponse struct {
-	ID             string               `json:"id"`
-	Provider       providers.Key        `json:"provider"`
-	IngredientKey  string               `json:"ingredientKey"`
-	IngredientID   *string              `json:"ingredientId"`
-	IngredientName string               `json:"ingredientName"`
-	ProductID      string               `json:"productId"`
-	ProductURL     string               `json:"productUrl"`
-	DisplayName    string               `json:"displayName"`
-	PackageSize    *PackageSizeResponse `json:"packageSize"`
+	ID             string        `json:"id"`
+	Provider       providers.Key `json:"provider"`
+	IngredientKey  string        `json:"ingredientKey"`
+	IngredientID   *string       `json:"ingredientId"`
+	IngredientName string        `json:"ingredientName"`
+	// RecipeID and RecipeName are set on a product chosen for one recipe
+	// only, and null on the household's usual one.
+	RecipeID   *string `json:"recipeId"`
+	RecipeName *string `json:"recipeName"`
+	// Note says so in words: "Just for Tacos", or null.
+	Note        *string              `json:"note"`
+	ProductID   string               `json:"productId"`
+	ProductURL  string               `json:"productUrl"`
+	DisplayName string               `json:"displayName"`
+	PackageSize *PackageSizeResponse `json:"packageSize"`
 	// Coverage is the household's override, or "" to follow the category.
 	Coverage providers.Coverage `json:"coverage"`
 	// PriceCents is one package's price, or null when none was entered.
@@ -435,6 +447,34 @@ type HandoffLineResponse struct {
 	// Added is true for an item a member added by hand that no meal needs
 	// (decision 651): its count is its packages, and it can be removed.
 	Added bool `json:"added"`
+	// ProductChoices are what Change Product offers (recipeproducts.go).
+	ProductChoices ProductChoicesResponse `json:"productChoices"`
+}
+
+// ProductChoicesResponse is where a line's product can be changed: for one
+// of the meals that use the ingredient ("Just for Tacos"), or for every
+// recipe. A line under a per-recipe key ({ingredientKey}@{recipeId}) is that
+// meal's own product.
+type ProductChoicesResponse struct {
+	// IngredientKey is the ingredient's own key: saving under it with
+	// everyRecipe changes the product every recipe uses.
+	IngredientKey string `json:"ingredientKey"`
+	// Recipes are the meals this week that can each have their own product,
+	// in plan order, each with the key to save under; never null.
+	Recipes []RecipeProductChoiceResponse `json:"recipes"`
+	// ForRecipe is the meal this line's product was chosen for, or null on
+	// the household's usual product.
+	ForRecipe *RecipeRefResponse `json:"forRecipe"`
+	// Note is "Just for Tacos" on a meal's own product, or null.
+	Note *string `json:"note"`
+}
+
+// RecipeProductChoiceResponse is a meal a product can be chosen for alone.
+type RecipeProductChoiceResponse struct {
+	RecipeID   string `json:"recipeId"`
+	RecipeName string `json:"recipeName"`
+	// Key is the saved-product key for this meal's own product.
+	Key string `json:"key"`
 }
 
 // RecipeRefResponse names a recipe a line is for.
@@ -515,6 +555,8 @@ type ExcludedResponse struct {
 	// otherwise. A recipe-scoped line holds only the left-out meals' part;
 	// the same ingredient can also be a line for other meals.
 	SkipScope grocery.SkipScope `json:"skipScope,omitempty"`
+	// ProductChoices is as on a line.
+	ProductChoices ProductChoicesResponse `json:"productChoices"`
 	// NeedsDecision is true for product_gone and product_unverified: no
 	// hand-off is made until the member re-chooses the product or decides.
 	NeedsDecision bool `json:"needsDecision"`
@@ -857,6 +899,12 @@ func (v *responseView) preferenceResponse(p Preference) PreferenceResponse {
 		source := p.PriceSource
 		resp.PriceSource = &source
 	}
+	if _, recipeID := splitRecipeKey(p.IngredientKey); recipeID != "" {
+		resp.RecipeID, resp.RecipeName = &recipeID, optionalString(p.RecipeName)
+		if p.RecipeName != "" {
+			resp.Note = optionalString("Just for " + p.RecipeName)
+		}
+	}
 	if c := p.CurrentCheck(); c != nil {
 		resp.Check = &ProductCheckResponse{Status: c.Status, CheckedAt: c.CheckedAt, Name: optionalString(c.Name), PriceCents: c.PriceCents}
 	}
@@ -972,6 +1020,7 @@ func (v *responseView) lineResponse(provider providers.Key, l HandoffLine, store
 	resp.Recipes = recipeRefs(l.Recipes)
 	resp.Shares = planning.GroceryShares(l.Shares)
 	resp.AlsoCalled = planning.AlsoCalled(l.AlsoCalled)
+	resp.ProductChoices = productChoicesResponse(l.LineSource)
 	if l.Reason != "" {
 		reason := l.Reason
 		count.Reason = reason
@@ -1093,6 +1142,7 @@ func (v *responseView) proposalResponse(p Proposal, stored bool) ProposalRespons
 			er.Text = skippedText(e)
 		}
 		er.NeedsDecision = e.Reason.NeedsDecision()
+		er.ProductChoices = productChoicesResponse(e.LineSource)
 		if e.ProductID != "" {
 			er.Product = &ProductResponse{ProductID: e.ProductID, DisplayName: e.ProductName, ProductURL: v.providerURL(p.Provider, e.ProductID)}
 			er.Check = lineCheckResponse(e.Check)
@@ -1345,7 +1395,7 @@ func (h *Handler) putPreference(w http.ResponseWriter, r *http.Request) {
 	}
 	in := PreferenceInput{
 		ProductURL: req.ProductURL, ProductID: req.ProductID, DisplayName: req.DisplayName,
-		IngredientName: req.IngredientName, Coverage: req.Coverage,
+		IngredientName: req.IngredientName, RecipeName: req.RecipeName, EveryRecipe: req.EveryRecipe, Coverage: req.Coverage,
 		SetPrice: req.PriceCents.Set, PriceCents: req.PriceCents.Value,
 	}
 	if req.PackageSize != nil {
@@ -1504,7 +1554,9 @@ func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {
 	for _, p := range res.Purchases {
 		pr := ConfirmedPurchaseResponse{LineID: p.LineID, Created: p.Created, Purchase: pantry.NewPurchaseResponse(p.Purchase)}
 		if l, ok := res.Handoff.Line(p.LineID); ok {
-			pr.IngredientKey = l.IngredientKey
+			// The grocery list checks off the ingredient, whichever recipe
+			// its product was for.
+			pr.IngredientKey = baseIngredientKey(l.IngredientKey)
 		}
 		if h.opts.Pantry != nil {
 			pr.Item = h.opts.Pantry.ItemResponse(r.Context(), p.Item)
@@ -1867,4 +1919,17 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, msg string,
 		h.logger.ErrorContext(r.Context(), msg, "error", err)
 		httpx.WriteError(w, r, http.StatusInternalServerError, "internal", "internal server error")
 	}
+}
+
+func productChoicesResponse(src LineSource) ProductChoicesResponse {
+	base := baseIngredientKey(src.IngredientKey)
+	resp := ProductChoicesResponse{IngredientKey: base, Recipes: make([]RecipeProductChoiceResponse, 0, len(src.ProductRecipes))}
+	for _, r := range src.ProductRecipes {
+		resp.Recipes = append(resp.Recipes, RecipeProductChoiceResponse{RecipeID: r.ID, RecipeName: r.Name, Key: RecipeProductKey(base, r.ID)})
+	}
+	if r := src.ForRecipe(); r != nil {
+		resp.ForRecipe = &RecipeRefResponse{ID: r.ID, Name: r.Name}
+	}
+	resp.Note = optionalString(productNote(src))
+	return resp
 }
