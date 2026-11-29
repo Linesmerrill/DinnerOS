@@ -73,7 +73,7 @@ final class ChangeProductQATests: XCTestCase {
         snap(app, "Shop › Change Product menu (\(mode))")
 
         // Just for the tacos: the row splits, each meal with its own product.
-        justTacos.tap()
+        tapInMenu(justTacos, in: app)
         choose(mild, in: app)
         let note = app.descendants(matching: .any).containing(label: "Just for \(tacos)").firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 20), "The tacos’ row doesn’t say Just for \(tacos)")
@@ -154,7 +154,7 @@ final class ChangeProductQATests: XCTestCase {
         snap(app, "Shop › Change Product menu on a meal’s own product (\(mode))")
 
         // Every Recipe: one product for both meals, one row again.
-        every.tap()
+        tapInMenu(every, in: app)
         choose(mild, in: app)
         XCTAssertTrue(waitGone(note, timeout: 20), "Just for \(tacos) is still shown after Every Recipe")
         XCTAssertTrue(waitFor(options, count: 1, timeout: 10), "Salsa isn’t one row again: \(options.count) rows")
@@ -228,7 +228,7 @@ final class ChangeProductQATests: XCTestCase {
         let screen = app.frame
         let rows = app.buttons.matching(NSPredicate(format: "label == 'Every Recipe'"))
         let change = rows.element(boundBy: 0)
-        if !(change.exists && change.isHittable) {
+        if !reachable(change, in: app) {
             // What was on the screen, for the report: the test's own failure capture comes too late.
             let picture = XCTAttachment(screenshot: app.screenshot())
             picture.name = "\(menu): Every Recipe not tappable"
@@ -239,23 +239,45 @@ final class ChangeProductQATests: XCTestCase {
             tree.lifetime = .keepAlways
             add(tree)
         }
-        XCTAssertTrue(change.exists && change.isHittable, "\(menu): Change Product’s Every Recipe can’t be tapped")
+        XCTAssertTrue(reachable(change, in: app), "\(menu): Change Product’s Every Recipe can’t be tapped")
         XCTAssertTrue(screen.contains(change.frame), "\(menu): Every Recipe is off the screen at \(change.frame)")
         let last = rows.element(boundBy: 1)
         XCTAssertTrue(last.exists, "\(menu): no Skip It in the Recipe › Every Recipe")
-        for _ in 0..<4 where !(last.isHittable && screen.contains(last.frame)) {
+        for _ in 0..<4 where !reachable(last, in: app) {
             let start = change.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)))
             sleep(1)
         }
         XCTAssertTrue(
-            last.isHittable && screen.contains(last.frame), "\(menu): Skip It › Every Recipe can’t be reached")
+            reachable(last, in: app), "\(menu): Skip It › Every Recipe can’t be reached")
         // Back to the top of the card for the shot.
-        for _ in 0..<4 where !(change.isHittable && screen.contains(change.frame)) {
+        for _ in 0..<4 where !reachable(change, in: app) {
             let start = last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)))
             sleep(1)
         }
+    }
+
+    /// A menu row a finger can reach: on the screen, under the week bar and above the tab bar.
+    /// Judged by place, not `isHittable`: the menu card is drawn over Shop's Open in Walmart bar,
+    /// but the bar comes later in the accessibility tree, so XCTest calls a row over it covered.
+    @MainActor
+    private func reachable(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard row.exists, !row.frame.isEmpty, app.frame.contains(row.frame) else { return false }
+        let screen = app.frame
+        let top =
+            (FadeQAChecks.covers(app) ?? []).filter { !$0.isFade && $0.frame.midY < screen.midY }
+            .map(\.frame.maxY).max() ?? screen.minY
+        let tabs = app.buttons["Shop"].firstMatch
+        let bottom = tabs.exists && tabs.frame.minY > screen.midY ? tabs.frame.minY - 8 : screen.maxY
+        return row.frame.minY >= top - 1 && row.frame.maxY <= bottom
+    }
+
+    /// Taps a menu row where it is drawn (see `reachable`).
+    @MainActor
+    private func tapInMenu(_ row: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(reachable(row, in: app), "\(row.label) isn’t where a finger can reach it")
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     /// Picks `product` on the stand-in Walmart page and uses it; the chooser closes on its own.
