@@ -493,7 +493,16 @@ func (s *Service) PutPreference(ctx context.Context, actor households.Membership
 		}
 	}
 	if pref.IngredientName == "" {
-		pref.IngredientName = strings.TrimPrefix(key, unnamedKeyPrefix)
+		pref.IngredientName = strings.TrimPrefix(baseIngredientKey(key), unnamedKeyPrefix)
+	}
+	_, recipeID := splitRecipeKey(key)
+	switch {
+	case in.EveryRecipe && recipeID != "":
+		return Preference{}, false, invalid("A product chosen for one recipe can’t also be for every recipe.")
+	case recipeID != "":
+		if pref.RecipeName, err = cleanName(in.RecipeName, "recipeName", false); err != nil {
+			return Preference{}, false, err
+		}
 	}
 
 	if _, err := s.store.GetPreference(ctx, actor.HouseholdID, p.Key(), key); errors.Is(err, ErrNotFound) {
@@ -507,7 +516,15 @@ func (s *Service) PutPreference(ctx context.Context, actor households.Membership
 	} else if err != nil {
 		return Preference{}, false, fmt.Errorf("get saved product: %w", err)
 	}
-	return s.store.UpsertPreference(ctx, pref)
+	saved, created, err := s.store.UpsertPreference(ctx, pref)
+	if err != nil || !in.EveryRecipe {
+		return saved, created, err
+	}
+	// Every recipe uses it now: the products chosen for one recipe go.
+	if err := s.store.DeleteRecipePreferences(ctx, actor.HouseholdID, p.Key(), key); err != nil {
+		return Preference{}, false, fmt.Errorf("remove products chosen for one recipe: %w", err)
+	}
+	return saved, created, nil
 }
 
 // DeletePreference removes the product saved for one ingredient.
@@ -1269,7 +1286,7 @@ func providerPurchase(h Handoff, line HandoffLine, packages int) pantry.Provider
 	if id := line.IngredientID(); id != "" {
 		in.IngredientID = id
 	} else {
-		name := strings.TrimPrefix(line.IngredientKey, unnamedKeyPrefix)
+		name := strings.TrimPrefix(baseIngredientKey(line.IngredientKey), unnamedKeyPrefix)
 		in.Name = line.Name
 		if ingredients.NormalizeName(line.Name) != name {
 			in.Name = name

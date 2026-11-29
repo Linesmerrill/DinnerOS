@@ -217,7 +217,7 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | PUT | `/api/v1/households/{householdId}/shopping/weeks/{week}/store` `{provider}` → settings | `shopping.edit` | 8a | ✅ |
 | GET | `/api/v1/households/{householdId}/shopping/{provider}/preferences` → `{items}` | `household.view` | 8a | ✅ |
 | GET | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` → saved product | `household.view` | 8a | ✅ |
-| PUT | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` `{productUrl or productId, displayName, packageSize?, ingredientName?, coverage?, priceCents?}` → `201` saved product, or `200` when replaced | `shopping.edit` | 8a | ✅ |
+| PUT | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` `{productUrl or productId, displayName, packageSize?, ingredientName?, coverage?, priceCents?, recipeName?, everyRecipe?}` → `201` saved product, or `200` when replaced | `shopping.edit` | 8a | ✅ |
 | DELETE | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` → `204` | `shopping.edit` | 8a | ✅ |
 | POST | `/api/v1/households/{householdId}/plans/{week}/shopping/{provider}/match` `{lines?, checkedOffKeys?, excludeKeys?, productChecks?}` → proposal (not stored) | `household.view` | 8a | ✅ |
 | POST | `/api/v1/households/{householdId}/plans/{week}/shopping/{provider}/handoffs` `{lines?, checkedOffKeys?, excludeKeys?, productChecks?}` → `201` new handoff, or `200` the week's handoff with links for only what's new | `shopping.edit` | 8a | ✅ |
@@ -2148,6 +2148,25 @@ settings' provider matches.
 and `DELETE` (`shopping.edit`) `.../preferences/{ingredientKey}` read, save,
 and remove one. `{ingredientKey}` is the grocery line's `ingredientKey`,
 percent-encoded (`name:red%20onion`).
+
+**Just for one recipe.** A product can be saved for one recipe only under
+`{ingredientKey}@{recipeId}` (`66e5…0110@66e5…0201`, with `recipeName` in the
+body). When that recipe is planned, the match splits the ingredient's line:
+the recipe's own share becomes a line under the per-recipe key, sized and sent
+as its own product, and the rest stays the ingredient's line with the usual
+product, so each product is bought for its own meals' amount. A per-recipe
+product that is the usual one doesn't split anything. Such a preference
+returns `recipeId`, `recipeName`, and `note` ("Just for Tacos"), all `null`
+on the usual one. `DELETE` on the per-recipe key goes back to the usual
+product. `PUT` on the plain key with `"everyRecipe": true` makes it the
+product for every recipe and removes the ingredient's per-recipe products.
+Every match line and exclusion carries `productChoices`: `{ingredientKey}`
+(the plain key), `recipes` (`[{recipeId, recipeName, key}]`, the meals this
+week that can each have their own product, in plan order), `forRecipe`
+(`{id, name}` on a recipe's own line, else `null`), and `note` ("Just for
+Tacos", else `null`). Checked-off and left-out keys, and what was ordered,
+apply to the ingredient's per-recipe lines too; a confirmed purchase reports
+the plain key.
 
 ```json
 {

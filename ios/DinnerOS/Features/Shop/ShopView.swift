@@ -536,7 +536,11 @@ private struct ShopWeekList: View {
                     listPage: shopping.opensListPage,
                     changeProduct: { walmartChoices = WalmartChoices(items: [WalmartChooser.Item(line: line)]) },
                     fixPackageSize: { choose(ProductChoice(line: line, packageSizeFix: $0)) },
-                    mealNote: ShopMealText.note(for: row), remove: options)
+                    mealNote: ShopMealText.note(for: row), remove: options,
+                    changeProductFor: {
+                        walmartChoices = WalmartChoices(items: [WalmartChooser.Item(line: line, option: $0)])
+                    },
+                    useUsualProduct: { useUsualProduct(line, rowID: row.id) })
             case .line(let line):
                 SharedLineRow(
                     row: row, detail: ShopMealText.boughtWith(row, packages: shopping.packages(for: line)),
@@ -701,6 +705,14 @@ private struct ShopWeekList: View {
             for skip in skips {
                 try await grocerySkips.resume(skipID: skip.id, householdID: shopping.householdID)
             }
+        }
+    }
+
+    /// Back to the household's usual product for a meal's own line.
+    private func useUsualProduct(_ line: ShoppingHandoffLine, rowID: String) {
+        guard let key = ProductChangeOptions(choices: line.productChoices)?.usualKey else { return }
+        change(rowID: rowID, keys: [key]) {
+            try await shopping.deletePreference(ingredientKey: key)
         }
     }
 
@@ -1011,6 +1023,9 @@ private struct ReadyLineRow: View {
     var mealNote: String? = nil
     /// Ways to take it off the list; `nil` when this member can't.
     var remove: ShopRemoveOptions? = nil
+    /// Change Product for one meal or every recipe (`ProductChangeMenuItems`).
+    var changeProductFor: ((ProductChangeOptions.Option) -> Void)? = nil
+    var useUsualProduct: (() -> Void)? = nil
 
     /// The warning's fix, when this member can make it.
     private var fix: ShoppingPackageSizeFix? {
@@ -1044,7 +1059,14 @@ private struct ReadyLineRow: View {
                             if let fix {
                                 Button(fix.title, systemImage: "ruler") { fixPackageSize(fix) }
                             }
-                            Button("Change Product", systemImage: "arrow.triangle.2.circlepath", action: changeProduct)
+                            if let options = ProductChangeOptions(choices: line.productChoices), let changeProductFor {
+                                ProductChangeMenuItems(
+                                    options: options, choose: changeProductFor, useUsual: useUsualProduct)
+                            } else {
+                                Button(
+                                    "Change Product", systemImage: "arrow.triangle.2.circlepath",
+                                    action: changeProduct)
+                            }
                         }
                         if let remove {
                             ShopRemoveMenuItems(options: remove)
@@ -1143,6 +1165,12 @@ private struct ReadyLineRow: View {
                 Text(productText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            // This meal's own product: "Just for Tacos".
+            if let note = line.productChoices?.note, !listPage {
+                Text(note)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.tint)
             }
             if let alsoCalled = ShopMealText.alsoCalled(line.alsoCalled) {
                 Text(alsoCalled)

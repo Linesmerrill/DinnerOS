@@ -21,8 +21,10 @@ import (
 // (planning's and the pantry's "name:" prefix).
 const unnamedKeyPrefix = "name:"
 
-// catalogID returns the catalog ingredient ID a line key names, or "".
+// catalogID returns the catalog ingredient ID a line key names, or "". A
+// per-recipe key names its ingredient's.
 func catalogID(key string) string {
+	key = baseIngredientKey(key)
 	if strings.HasPrefix(key, unnamedKeyPrefix) {
 		return ""
 	}
@@ -33,6 +35,19 @@ func catalogID(key string) string {
 // ID, or "name:" and a normalized ingredient name.
 func normalizeIngredientKey(key string) (string, error) {
 	key = strings.TrimSpace(key)
+	if base, recipeID, ok := strings.Cut(key, recipeKeySep); ok {
+		// A product chosen for one recipe: the ingredient's key, then the
+		// recipe's ID.
+		base, err := normalizeIngredientKey(base)
+		if err != nil || strings.Contains(base, recipeKeySep) {
+			return "", invalid("ingredientKey must be a grocery line key, optionally followed by @ and a recipe ID")
+		}
+		id, err := mongodb.ParseID(strings.ToLower(recipeID))
+		if err != nil {
+			return "", invalid("ingredientKey must be a grocery line key, optionally followed by @ and a recipe ID")
+		}
+		return RecipeProductKey(base, id.Hex()), nil
+	}
 	const msg = "ingredientKey must be a catalog ingredient ID or name: followed by a normalized ingredient name, as on the grocery list"
 	if key == "" || len(key) > maxIngredientKeyLength {
 		return "", invalid(msg)
@@ -163,6 +178,7 @@ func buildProposal(p providers.GroceryProvider, settings Settings, g planning.Gr
 		byKey[pref.IngredientKey] = pref
 	}
 	sameItemProducts(byKey, g)
+	g, productRecipes := withRecipeProducts(g, byKey)
 	var selected map[string]LineSelection
 	if in.Lines != nil {
 		selected = make(map[string]LineSelection, len(in.Lines))
@@ -177,20 +193,24 @@ func buildProposal(p providers.GroceryProvider, settings Settings, g planning.Gr
 	for _, category := range g.Categories {
 		for _, item := range category.Items {
 			onList[item.IngredientKey] = true
+			// A recipe's own part of an ingredient (recipeproducts.go) is
+			// checked off, left out, or ordered with the ingredient.
+			base := baseIngredientKey(item.IngredientKey)
 			src := lineSource(category.Category, item)
+			src.ProductRecipes = productRecipes[item.IngredientKey]
 			sel, isSelected := selected[item.IngredientKey]
 			pref, hasPref := byKey[item.IngredientKey]
 			reason := ExclusionReason("")
 			switch {
-			case checkedOff[item.IngredientKey]:
+			case checkedOff[item.IngredientKey] || checkedOff[base]:
 				reason = ExcludedCheckedOff
-			case excluded[item.IngredientKey]:
+			case excluded[item.IngredientKey] || excluded[base]:
 				reason = ExcludedByMember
 			case item.Specialty != nil && item.Specialty.HouseMade:
 				reason = ExcludedHouseMade
 			case selected != nil && !isSelected:
 				reason = ExcludedNotSelected
-			case selected == nil && in.ordered[item.IngredientKey]:
+			case selected == nil && (in.ordered[item.IngredientKey] || in.ordered[base]):
 				reason = ExcludedOrdered
 			case selected == nil && item.Status == grocery.StatusInPantry:
 				reason = ExcludedInPantry

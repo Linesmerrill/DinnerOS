@@ -165,6 +165,9 @@ type Preference struct {
 	IngredientKey string
 	// IngredientName is for display.
 	IngredientName string
+	// RecipeName is the recipe a product was chosen for, on a key made with
+	// RecipeProductKey ("Just for Tacos"); "" on the household's usual.
+	RecipeName string
 	// ProductID is the provider's product (a Walmart item ID).
 	ProductID string
 	// DisplayName is what a member called the product.
@@ -237,6 +240,12 @@ type PreferenceInput struct {
 	// an unambiguous size.
 	PackageSize    *PackageSize
 	IngredientName string
+	// RecipeName names the recipe on a per-recipe key (RecipeProductKey);
+	// empty keeps the stored name.
+	RecipeName string
+	// EveryRecipe makes the product the one every recipe uses: the
+	// ingredient's per-recipe products are removed. Only for a plain key.
+	EveryRecipe bool
 	// Coverage is the member's override, or empty to follow the category.
 	Coverage providers.Coverage
 	// SetPrice changes the package price to PriceCents (nil clears it).
@@ -381,6 +390,11 @@ type LineSource struct {
 	// Added is true for an item a member added by hand and no meal needs:
 	// its amount is a count of packages (usuals.go).
 	Added bool
+	// ProductRecipes are the planned meals that can each have their own
+	// product for this ingredient ("Just for Tacos"), in plan order: every
+	// recipe with its own share of the item, before any split
+	// (recipeproducts.go). Not stored.
+	ProductRecipes []RecipeRef
 }
 
 // RecipeRef names a recipe a line is for.
@@ -391,6 +405,23 @@ type RecipeRef struct {
 
 // IngredientID returns the catalog ingredient ID the key names, or "".
 func (l LineSource) IngredientID() string { return catalogID(l.IngredientKey) }
+
+// ForRecipe is the meal a line's product was chosen for, when the line is
+// that meal's part of an ingredient bought as a different product than the
+// household's usual (recipeproducts.go); nil otherwise.
+func (l LineSource) ForRecipe() *RecipeRef {
+	_, recipeID := splitRecipeKey(l.IngredientKey)
+	if recipeID == "" {
+		return nil
+	}
+	ref := RecipeRef{ID: recipeID}
+	for _, r := range l.Recipes {
+		if r.ID == recipeID {
+			ref.Name = r.Name
+		}
+	}
+	return &ref
+}
 
 // HandoffLine is a grocery line with its product and package count.
 type HandoffLine struct {

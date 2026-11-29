@@ -33,9 +33,13 @@ struct ChooseInWalmartView: View {
                 if let item = chooser.current {
                     itemBar(item)
                     Divider()
-                    WalmartBrowser(page: page)
-                        .ignoresSafeArea(edges: .bottom)
-                        .overlay { pageState }
+                    if QAFakeWalmart.isOn {
+                        QAFakeWalmartPage(page: page)
+                    } else {
+                        WalmartBrowser(page: page)
+                            .ignoresSafeArea(edges: .bottom)
+                            .overlay { pageState }
+                    }
                 } else {
                     finished
                 }
@@ -48,7 +52,11 @@ struct ChooseInWalmartView: View {
             if finished, chooser.items.count == 1, !chooser.chosen.isEmpty { dismiss() }
         }
         .onChange(of: chooser.current?.id, initial: true) { _, _ in
-            if let url = chooser.searchURL { page.load(url) }
+            if QAFakeWalmart.isOn {
+                page.showFake(url: nil, name: nil)
+            } else if let url = chooser.searchURL {
+                page.load(url)
+            }
         }
         .alert(
             "Couldn’t Save That",
@@ -143,6 +151,12 @@ struct ChooseInWalmartView: View {
                 Text(item.name)
                     .font(DS.Typography.headline)
                     .lineLimit(lineLimit)
+                if let scope = item.scopeText {
+                    Text(scope)
+                        .font(DS.Typography.footnote.weight(.medium))
+                        .foregroundStyle(DS.Colors.secondaryText)
+                        .lineLimit(lineLimit)
+                }
                 Text(
                     productID == nil
                         ? Self.subtitle(amountText: item.amountText)
@@ -266,6 +280,14 @@ final class WalmartBrowserPage {
     }
 
     func committed() {
+        state = .shown
+    }
+
+    /// A stand-in page for the UI tests (`QAFakeWalmart`): nothing is loaded from Walmart.
+    func showFake(url: URL?, name: String?) {
+        self.url = url
+        productName = name
+        priceText = nil
         state = .shown
     }
 
@@ -519,6 +541,37 @@ private struct WalmartBrowser: UIViewRepresentable {
                 if WalmartChooser.productItemID(at: webView.url) != nil, page.productName == nil {
                     page.readProduct()
                 }
+            }
+        }
+    }
+}
+
+/// Stand-in Walmart products for the UI tests, so choosing a product never reaches Walmart.
+/// Debug builds only, and only when a test launches the app with `QA_FAKE_WALMART=1`.
+nonisolated enum QAFakeWalmart {
+    static let isOn: Bool = {
+        #if DEBUG
+            ProcessInfo.processInfo.environment["QA_FAKE_WALMART"] == "1"
+        #else
+            false
+        #endif
+    }()
+
+    /// Made-up products: a name and a product page address the API reads without fetching.
+    static let products: [(name: String, url: String)] = [
+        ("Mild Chunky Salsa", "https://www.walmart.com/ip/Mild-Chunky-Salsa-12-oz/900000001"),
+        ("Hot Salsa Verde", "https://www.walmart.com/ip/Hot-Salsa-Verde-16-oz/900000002"),
+    ]
+}
+
+/// The UI tests' stand-in for Walmart's page: tapping a product is browsing to its page.
+private struct QAFakeWalmartPage: View {
+    let page: WalmartBrowserPage
+
+    var body: some View {
+        List(QAFakeWalmart.products, id: \.url) { product in
+            Button(product.name) {
+                page.showFake(url: URL(string: product.url), name: product.name)
             }
         }
     }

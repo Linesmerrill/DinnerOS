@@ -722,11 +722,25 @@ func sortItems(items []Item) {
 	})
 }
 
-func (groups unitGroups) add(q ingredients.Quantity, unit ingredients.Unit) {
-	groupKey := string(unit.Kind)
+// unitGroupKey is the group a unit's quantities sum in: its kind, or the
+// discrete unit itself.
+func unitGroupKey(unit ingredients.Unit) string {
 	if unit.Discrete() {
-		groupKey = "discrete:" + unit.Code
+		return "discrete:" + unit.Code
 	}
+	return string(unit.Kind)
+}
+
+// inBase is q in its group's base unit (a discrete unit is its own base).
+func inBase(q ingredients.Quantity, unit ingredients.Unit) *big.Rat {
+	if unit.Discrete() {
+		return new(big.Rat).Set(q.Rat())
+	}
+	return new(big.Rat).Mul(q.Rat(), unit.BaseFactor())
+}
+
+func (groups unitGroups) add(q ingredients.Quantity, unit ingredients.Unit) {
+	groupKey := unitGroupKey(unit)
 	g, ok := groups[groupKey]
 	if !ok {
 		g = &unitGroup{kind: unit.Kind, discrete: unit, baseTotal: new(big.Rat), units: map[string]ingredients.Unit{}}

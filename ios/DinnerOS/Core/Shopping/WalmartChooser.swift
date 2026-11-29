@@ -6,14 +6,24 @@ import Foundation
 nonisolated struct WalmartChooser: Equatable, Sendable {
     /// One line to choose for.
     struct Item: Equatable, Sendable, Identifiable {
-        let ingredientKey: String
+        private(set) var ingredientKey: String
         let name: String
         /// "10 oz", or empty.
         let amountText: String
         let searchQuery: String
         /// The member's note on a flag to change the product ("Get lo mein noodles"), or empty.
         var note = ""
+        /// The meal a product is chosen for alone (Change Product › Just for Tacos), or `nil`.
+        var recipeName: String? = nil
+        /// Chosen with Change Product › Every Recipe: it replaces the per-meal products too.
+        var everyRecipe = false
         var id: String { ingredientKey }
+
+        /// Under the item's name while choosing: "Just for Tacos" or "For every recipe", or `nil`.
+        var scopeText: String? {
+            if let recipeName { return String(localized: "Just for \(recipeName)") }
+            return everyRecipe ? String(localized: "For every recipe") : nil
+        }
 
         init(line: ShoppingExcludedLine) {
             ingredientKey = line.ingredientKey
@@ -29,6 +39,14 @@ nonisolated struct WalmartChooser: Equatable, Sendable {
             amountText = line.quantityText
             searchQuery = line.searchTerms.query
             note = line.product.changeRequested ? line.product.changeNote : ""
+        }
+
+        /// Changes the product of a line for one meal, or every recipe (`ProductChangeOptions`).
+        init(line: ShoppingHandoffLine, option: ProductChangeOptions.Option) {
+            self.init(line: line)
+            ingredientKey = option.key
+            recipeName = option.recipeName
+            everyRecipe = option.everyRecipe
         }
 
         /// Re-chooses a saved product Walmart no longer lists.
@@ -119,6 +137,16 @@ nonisolated struct WalmartChooser: Equatable, Sendable {
         if let priceText, MoneyText.cents(from: priceText) != nil {
             draft.priceText = priceText.replacingOccurrences(of: "$", with: "")
         }
-        return draft.request(ingredientName: item.name)
+        return draft.request(ingredientName: item.name).map { item.scoped($0) }
+    }
+}
+
+nonisolated extension WalmartChooser.Item {
+    /// `request` saved where this item was opened for: one meal, or every recipe.
+    func scoped(_ request: ShoppingPreferenceRequest) -> ShoppingPreferenceRequest {
+        var request = request
+        request.recipeName = recipeName
+        request.everyRecipe = everyRecipe
+        return request
     }
 }
