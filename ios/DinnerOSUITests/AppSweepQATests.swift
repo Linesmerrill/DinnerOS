@@ -69,22 +69,55 @@ final class AppSweepQATests: XCTestCase {
     }
 
     /// Drags the list until `element` sits a fifth of the way down the screen (or under the bars
-    /// at the top, if they reach lower), as far as the list goes.
+    /// at the top, if they reach lower), as far as the list goes, coming back if a drag carries
+    /// it past (the iPad in landscape once left Butter's name under the top bar). Then no row
+    /// rests cut by the top bar: the first row in view starts whole under it, or goes under it.
     @MainActor
     private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<4 {
+        for _ in 0..<5 {
             guard element.exists else { return }
             let screen = app.frame
-            let bars = (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < screen.midY }.map(\.frame.maxY)
-            let target = max(bars.max() ?? screen.minY, screen.minY + screen.height * 0.2) + 16
+            let target = max(Self.topEdge(app), screen.minY + screen.height * 0.2) + 16
             let before = element.frame.minY
-            let distance = min(before - target, screen.height * 0.4)
-            guard distance > 12 else { return }
-            MenuQAChecks.dragList(app, by: distance)
+            let distance = before - target
+            guard abs(distance) > 12 else { break }
+            MenuQAChecks.dragList(app, by: max(min(distance, screen.height * 0.4), -screen.height * 0.4))
             sleep(1)
-            // The list is at its end.
-            if !element.exists || abs(element.frame.minY - before) < 2 { return }
+            // The list is at its top or its end.
+            if !element.exists || abs(element.frame.minY - before) < 2 { break }
         }
+        for _ in 0..<2 {
+            let edge = Self.topEdge(app)
+            let screen = app.frame
+            guard
+                let cut = app.cells.allElementsBoundByIndex.lazy.map(\.frame)
+                    .first(where: { !$0.isEmpty && $0.minY < edge - 2 && $0.maxY > edge + 2 && $0.maxY < screen.maxY })
+            else { return }
+            // Whichever is the shorter move: the row down to start whole under the bar, or up under it.
+            let down = cut.minY - (edge + 4)
+            let up = cut.maxY - edge + 2
+            let move = abs(down) <= up ? down : up
+            // A drag that short can land as a tap on the row: there and back instead.
+            if abs(move) < 16 {
+                MenuQAChecks.dragList(app, by: 60)
+                sleep(1)
+                MenuQAChecks.dragList(app, by: move - 60)
+            } else {
+                MenuQAChecks.dragList(app, by: move)
+            }
+            sleep(1)
+        }
+    }
+
+    /// Where the list starts to show under what's pinned at the top: the bars the app reports,
+    /// or the navigation bar, whichever reaches lower.
+    @MainActor
+    private static func topEdge(_ app: XCUIApplication) -> CGFloat {
+        let screen = app.frame
+        let bars = (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < screen.midY }.map(\.frame.maxY)
+        let nav = app.navigationBars.firstMatch
+        let navBottom = nav.exists && !nav.frame.isEmpty ? nav.frame.maxY : screen.minY
+        return max(bars.max() ?? screen.minY, navBottom)
     }
 
     /// Whether `element` sits in the top 70% of the screen, clear of a pinned bottom bar and the
