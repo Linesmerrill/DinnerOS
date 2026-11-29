@@ -367,11 +367,22 @@ struct PairingTests {
 
         #expect(
             PairingFormat.reason(pairing, vocabulary: nil)
-                == "You usually have Sample Garlic Bread with pasta (95% of pasta weeks)")
+                == "You usually have it with pasta")
         #expect(PairingFormat.addPrompt(pairing) == "Add Sample Garlic Bread?")
 
         let crackers = try decode(Pairing.self, PairingFixtures.crackersPairing())
-        #expect(PairingFormat.reason(crackers, vocabulary: nil) == "Your rule: soup → Club Crackers")
+        #expect(PairingFormat.reason(crackers, vocabulary: nil) == "Your rule for soup")
         #expect(PairingFormat.addPrompt(crackers) == "Add Club Crackers to the list?")
+    }
+
+    /// Without a server reason the stand-in is as short as the server's: it sits on one line on
+    /// the meal's card, so no arrow, no add-on name again, no percentage.
+    @Test func theStandInReasonIsShort() throws {
+        let learned = try decode(Pairing.self, PairingFixtures.pairing(reason: ""))
+        #expect(PairingFormat.reason(learned, vocabulary: nil) == "You usually have it with pasta")
+        let rule = try decode(Pairing.self, PairingFixtures.pairing(source: "rule", reason: ""))
+        #expect(PairingFormat.reason(rule, vocabulary: nil) == "Your rule for pasta")
+        let none = try decode(Pairing.self, PairingFixtures.pairing(mealCategory: "null", reason: ""))
+        #expect(PairingFormat.reason(none, vocabulary: nil) == nil)
     }
 }

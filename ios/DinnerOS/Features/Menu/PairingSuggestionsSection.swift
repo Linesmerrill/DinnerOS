@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// "Goes well with your meals": the week's open add-on suggestions, one quiet row each, with
-/// Add and Dismiss.
+/// "Goes well with your meals": only the suggestions whose meal has no card on the Menu, one
+/// quiet row each, with Add and Not This Week.
 ///
-/// One section under Your Meals rather than a row on every card (#313): the suggestions are
-/// about the week, several meals can have one, and a card-level affordance competed with the
-/// servings stepper the cards already carry. The section hides itself when nothing is open,
-/// so a household without pairings never sees it.
+/// A suggestion shows on its meal's card (`MealCardPairingRow`): here, under Shared Recipes, it
+/// sat far from the meal it went with (Merrill, Nov 29). This section is what's left for one
+/// whose meal isn't among the cards, and hides itself otherwise, so most weeks never show it.
 struct PairingSuggestionsSection: View {
     @Environment(PairingsStore.self) private var pairings
     @Environment(PlanStore.self) private var plans
@@ -22,8 +21,14 @@ struct PairingSuggestionsSection: View {
             && !pairings.isForbidden
     }
 
+    /// The plan entries Your Meals shows as cards; none until the plan has loaded.
+    private var cardEntryIDs: Set<String> {
+        guard plans.phase == .loaded else { return [] }
+        return Set(plans.plan?.entries.map(\.id) ?? [])
+    }
+
     private var suggestions: [(meal: MealPairings, pairing: Pairing)] {
-        pairings.openSuggestions
+        MealCardPairing.unplaced(pairings.openSuggestions, entryID: \.entryID, cardEntryIDs: cardEntryIDs)
     }
 
     var body: some View {
@@ -98,10 +103,7 @@ struct PairingSuggestionsSection: View {
 
     /// "with Chicken Noodle Soup on Thursday", or without the day when it's unscheduled.
     private func withMeal(_ meal: MealPairings) -> String {
-        guard let day = meal.day else {
-            return String(localized: "with \(meal.recipe.name)")
-        }
-        return String(localized: "with \(meal.recipe.name) on \(day.name())")
+        MealCardPairing.withMeal(name: meal.recipe.name, day: meal.day)
     }
 
     private func perform(_ change: @escaping () async throws -> Void) {

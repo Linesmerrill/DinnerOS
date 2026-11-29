@@ -309,7 +309,7 @@ func TestMigratedAddonKeepsItsRule(t *testing.T) {
 		t.Fatalf("pairings = %+v", ps)
 	}
 	p := ps[0]
-	if p.Key != "recipe:"+rBread || p.Source != PairingSourceRule || p.Reason != "Your rule: pasta → Garlic Bread" || p.CompanionID != cBread {
+	if p.Key != "recipe:"+rBread || p.Source != PairingSourceRule || p.Reason != "Your rule for pasta" || p.CompanionID != cBread {
 		t.Errorf("pairing = %+v", p)
 	}
 	res, err := env.svc.AcceptPairing(ctx, hhA, userAda, testWeek, pasta.ID, p.Key)

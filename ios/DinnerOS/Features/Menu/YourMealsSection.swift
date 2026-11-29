@@ -10,6 +10,7 @@ struct YourMealsSection: View {
     @Environment(AutopilotStore.self) private var autopilot
     @Environment(HouseholdStore.self) private var households
     @Environment(EventReporter.self) private var events
+    @Environment(PairingsStore.self) private var pairings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var editingEntry: PlanEntry?
@@ -196,7 +197,9 @@ struct YourMealsSection: View {
                 let card = menu.card(forRecipeID: entry.recipe.id)
                 return MealCardRows.Meal(
                     outcome: events.outcome(for: entry), nightHasPassed: MealNight.hasPassed(date: entry.date),
-                    canRate: card != nil, isRated: (1...5).contains(card?.recipe.myRating?.score ?? 0))
+                    canRate: card != nil, isRated: (1...5).contains(card?.recipe.myRating?.score ?? 0),
+                    offersPairing: MealCard.showsPairings(isEditable: isEditable, pairings: pairings)
+                        && MealCardPairing.shown(pairings.suggestions(forEntry: entry.id)) != nil)
             })
     }
 
@@ -334,6 +337,7 @@ struct MealCard: View {
     @Environment(PantryStore.self) private var pantry
     @Environment(NotificationStore.self) private var notifications
     @Environment(MealSwapStore.self) private var swaps
+    @Environment(PairingsStore.self) private var pairings
 
     private var outcome: EventReporter.EntryOutcome? { events.outcome(for: entry) }
 
@@ -379,6 +383,12 @@ struct MealCard: View {
                     label: MenuFormat.servings(entry.servings), isBusy: isBusy,
                     decrease: { changeServings(-1) }, increase: { changeServings(1) })
             }
+            // What goes well with this meal, on its own card (Merrill, Nov 29).
+            if let pairing = shownPairing {
+                MealCardPairingRow(entry: entry, pairing: pairing)
+            } else if rows.holdsPairing {
+                MealCardPairingRow.Space()
+            }
             // Last, on the left: a meal counts as made unless someone says it wasn't (decision
             // 662), so the row only offers that once the night is over.
             MealOutcomeRow(entry: entry, holdsSpace: rows.holdsOutcome)
@@ -390,6 +400,18 @@ struct MealCard: View {
             Self.cardID(
                 entryID: entry.id, isAddOn: isAddOn,
                 asks: asks))
+    }
+
+    /// The suggestion this card shows, if any (`MealCardPairing`).
+    private var shownPairing: Pairing? {
+        guard Self.showsPairings(isEditable: isEditable, pairings: pairings) else { return nil }
+        return MealCardPairing.shown(pairings.suggestions(forEntry: entry.id))
+    }
+
+    /// Suggestions show where the week can be changed: hiding them is a convenience, and the API
+    /// enforces `plan.edit`.
+    static func showsPairings(isEditable: Bool, pairings: PairingsStore) -> Bool {
+        isEditable && !pairings.isForbidden
     }
 
     /// The meal has been had: marked made, or its night is over and nobody said it wasn't.
@@ -721,6 +743,8 @@ nonisolated struct MealCardRows: Equatable {
     var holdsRating: Bool
     /// Some card shows the stars already rated, with the follow-up button under them.
     var holdsFollowUp = false
+    /// Some card shows a suggestion of what goes with it (`MealCardPairingRow`).
+    var holdsPairing = false
 
     /// Nothing held: cards stacked one under another (accessibility sizes) needn't line up.
     static let none = MealCardRows(holdsOutcome: false, holdsRating: false)
@@ -732,6 +756,7 @@ nonisolated struct MealCardRows: Equatable {
         var nightHasPassed: Bool
         var canRate: Bool
         var isRated = false
+        var offersPairing = false
     }
 
     static func of(_ meals: [Meal]) -> MealCardRows {
@@ -740,6 +765,7 @@ nonisolated struct MealCardRows: Equatable {
                 MealOutcomeRow.shows(outcome: $0.outcome, nightHasPassed: $0.nightHasPassed)
             },
             holdsRating: meals.contains(where: \.canRate),
-            holdsFollowUp: meals.contains { $0.canRate && $0.isRated })
+            holdsFollowUp: meals.contains { $0.canRate && $0.isRated },
+            holdsPairing: meals.contains(where: \.offersPairing))
     }
 }

@@ -3830,7 +3830,7 @@ usually has ([autopilot.md](autopilot.md#add-on-pairings)).
           "mealCategory": "pasta",
           "confidence": 0.95,
           "learned": { "weeksTogether": 186, "mealCategoryWeeks": 195, "otherWeeks": 35, "otherWeeksRate": 0.49 },
-          "reason": "You usually have Garlic Bread with pasta (95% of pasta weeks)",
+          "reason": "You usually have it with pasta",
           "ruleId": null,
           "inPlan": false,
           "canMakeRule": true
@@ -3890,7 +3890,7 @@ item. `409 plan_finalized`: accepting or removing in a finalized week.
   "entryId": "66e5a1f2c3b4a5d6e7f80c01",
   "mealCategories": ["pasta"],
   "items": [ { "key": "recipe:66e5…", "target": { "kind": "recipe", "recipe": { "…": "…" } }, "source": "learned",
-               "confidence": 0.95, "reason": "You usually have Garlic Bread with pasta (95% of pasta weeks)",
+               "confidence": 0.95, "reason": "You usually have it with pasta",
                "inPlan": false, "ruleId": null, "canMakeRule": true } ]
 }
 ```

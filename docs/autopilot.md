@@ -632,8 +632,8 @@ sources — the household's **rules**, and what it **usually has** — and adds
 them as an add-on plan entry or a grocery line.
 
 ```text
-main meal ──▶ meal category (pasta) ──┬─▶ rules      → "Your rule: pasta → Garlic Bread"
-                                      └─▶ history    → "You usually have Garlic Bread with pasta (95% of pasta weeks)"
+main meal ──▶ meal category (pasta) ──┬─▶ rules      → "Your rule for pasta"
+                                      └─▶ history    → "You usually have it with pasta"
                                                 ↓
                              accept ──┬─▶ add-on recipe → plan entry, same day, origin autopilot
                                       └─▶ grocery item  → the week's grocery list
