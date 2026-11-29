@@ -76,6 +76,17 @@ final class ChangeProductQATests: XCTestCase {
         // Both meals' Salsa rows on screen: the second one is the one that has to show up.
         showWhole(options.element(boundBy: 1), in: app)
         snap(app, "Shop › Salsa just for \(tacos) (\(mode))")
+        // The bowls' row keeps the usual product: on a phone it's a screen further down.
+        // Only where the bowls' row isn't whole already (a phone). By the bowls' heading: once the
+        // tacos' row scrolls away, "the second Salsa row" is gone.
+        let bowlsRow = options.element(boundBy: 1)
+        let bar = app.buttons["Open in Walmart"].firstMatch
+        let clear = bar.exists ? bar.frame.minY - 40 : app.frame.maxY * 0.7
+        if !bowlsRow.exists || bowlsRow.frame.minY + 100 > clear {
+            bringToTop(app.staticTexts[bowls].firstMatch, in: app, margin: 12)
+        }
+        snap(app, "Shop › Salsa for \(bowls) (\(mode))")
+        for _ in 0..<3 { scrollBack(app) }
 
         // The tacos' own row can go back, and offers both meals and every recipe again.
         let tacosRow = options.element(boundBy: 0)

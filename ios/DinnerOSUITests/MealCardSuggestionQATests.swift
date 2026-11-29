@@ -72,6 +72,8 @@ final class MealCardSuggestionQATests: XCTestCase {
         }
         problems += MenuQAChecks.checkMealCardsLineUp(app, screen: screen)
         problems += MenuQAChecks.checkNoBlankBandUnderMeals(app, screen: screen)
+        // The row whole above the tab bar: on a small iPhone the card is taller than the screen.
+        bringWhole(suggestion, in: app)
         snap(app, "Menu › A suggestion on its meal’s card (\(mode))")
 
         // Turned down: it goes, and nothing keeps its room.

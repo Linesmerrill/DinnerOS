@@ -197,6 +197,9 @@ enum QAShotCompare {
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
         "Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"],
         "Shop with the flour in view": ["shop", "shop-scrolled-to-flour"],
+        "Both meals' Salsa rows fit on the screen": [
+            "shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls",
+        ],
         "By Day with Saturday in view": ["menu-by-day", "menu-by-day-saturday"],
         "Ingredients that fit on the screen": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-end",
@@ -696,6 +699,50 @@ extension XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
+    /// Scrolls the page until `element` rests whole between what covers the screen at the top
+    /// (the week bar, its fade) and at the bottom (Open in Walmart, the tab bar), so a shot shows
+    /// it whole. Leans to the bottom: what's above it stays in view.
+    @MainActor
+    func bringWhole(_ element: XCUIElement, in app: XCUIApplication, steps: Int = 6) {
+        for _ in 0..<steps {
+            guard element.exists else { return }
+            let frame = element.frame
+            let screen = app.frame
+            let covers = FadeQAChecks.covers(app) ?? []
+            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+            let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
+            if frame.maxY > bottom - 4 {
+                let distance = min(frame.maxY - bottom + 16, frame.minY - top - 8, 300)
+                guard distance > 4 else { return }
+                MenuQAChecks.dragList(app, by: distance)
+            } else if frame.minY < top + 4 {
+                MenuQAChecks.dragList(app, by: -min(top - frame.minY + 16, 300))
+            } else {
+                return
+            }
+            sleep(1)
+        }
+    }
+
+    /// Scrolls `element` up until its top is just under what covers the top of the screen, as far
+    /// as the page goes.
+    @MainActor
+    func bringToTop(_ element: XCUIElement, in app: XCUIApplication, margin: CGFloat = 24, steps: Int = 6) {
+        for _ in 0..<steps {
+            guard element.exists else { return }
+            let screen = app.frame
+            let covers = FadeQAChecks.covers(app) ?? []
+            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+            let distance = min(element.frame.minY - top - margin, 300)
+            guard distance > 8 else { return }
+            let before = element.frame.minY
+            MenuQAChecks.dragList(app, by: distance)
+            sleep(1)
+            // The page is at its end, or the element left the screen's list.
+            if !element.exists || abs(element.frame.minY - before) < 2 { return }
+        }
     }
 
     /// Scrolls content back toward the top with a drag that starts mid-screen. A downward swipe

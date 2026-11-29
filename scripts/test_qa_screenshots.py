@@ -105,6 +105,12 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(qa_shot_compare.allowed_name("ipadP-dark/shop-scrolled-to-flour.png", "ipadP-dark/shop.png"),
                          "Shop with the flour in view")
         self.assertIsNone(qa_shot_compare.allowed_name("a/pantry.png", "a/shop-scrolled-to-flour.png"))
+        self.assertEqual(
+            qa_shot_compare.allowed_name("ipadL-dark/shop-salsa-for-burrito-bowls.png",
+                                         "ipadL-dark/shop-salsa-just-for-chicken-tacos.png"),
+            "Both meals' Salsa rows fit on the screen")
+        self.assertEqual(qa.slug("Shop › Salsa for Burrito Bowls (light)".replace(" (light)", "")),
+                         "shop-salsa-for-burrito-bowls")
         # The published file names are what the sweep's screenshot names slug to.
         self.assertEqual(qa.slug("Pantry › scrolled to Butter"), "pantry-scrolled-to-butter")
         self.assertEqual(qa.slug("Shop › scrolled to Flour"), "shop-scrolled-to-flour")

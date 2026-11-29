@@ -70,6 +70,10 @@ ALLOWED_PAIRS = {
     # moves the list, or not at all (Hark's build 121 review, item 18). A phone's pair differs.
     "Pantry with Butter in view": frozenset({"pantry", "pantry-scrolled-to-butter"}),
     "Shop with the flour in view": frozenset({"shop", "shop-scrolled-to-flour"}),
+    # Where both meals' Salsa rows fit on one screen (an iPad), the Burrito Bowls shot is the
+    # tacos shot; a phone scrolls to the bowls' row (Change Product, build 123).
+    "Both meals' Salsa rows fit on the screen": frozenset(
+        {"shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls"}),
     # Account fits on a large iPhone's and an iPad's screen, so its end is the screen as it opens
     # (Hark's build 121 round 2 review, item 2: every config has the end shot).
     "Account that fits on the screen": frozenset(
