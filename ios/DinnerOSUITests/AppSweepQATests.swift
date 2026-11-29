@@ -71,7 +71,7 @@ final class AppSweepQATests: XCTestCase {
     /// Drags the list until `element` sits a fifth of the way down the screen (or under the bars
     /// at the top, if they reach lower), as far as the list goes, coming back if a drag carries
     /// it past (the iPad in landscape once left Butter's name under the top bar). Then no row
-    /// rests cut by the top bar: the first row in view starts whole under it, or goes under it.
+    /// rests cut by the top bar: the first row in view starts whole under it.
     @MainActor
     private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<5 {
@@ -80,33 +80,33 @@ final class AppSweepQATests: XCTestCase {
             let target = max(Self.topEdge(app), screen.minY + screen.height * 0.2) + 16
             let before = element.frame.minY
             let distance = before - target
-            guard abs(distance) > 12 else { break }
+            // Close enough: a short drag moves the list less than asked, and many of them only
+            // creep (the iPad in landscape).
+            guard abs(distance) > 24 else { break }
             MenuQAChecks.dragList(app, by: max(min(distance, screen.height * 0.4), -screen.height * 0.4))
             sleep(1)
             // The list is at its top or its end.
             if !element.exists || abs(element.frame.minY - before) < 2 { break }
         }
-        for _ in 0..<2 {
-            let edge = Self.topEdge(app)
-            let screen = app.frame
-            guard
-                let cut = app.cells.allElementsBoundByIndex.lazy.map(\.frame)
-                    .first(where: { !$0.isEmpty && $0.minY < edge - 2 && $0.maxY > edge + 2 && $0.maxY < screen.maxY })
-            else { return }
-            // Whichever is the shorter move: the row down to start whole under the bar, or up under it.
-            let down = cut.minY - (edge + 4)
-            let up = cut.maxY - edge + 2
-            let move = abs(down) <= up ? down : up
-            // A drag that short can land as a tap on the row: there and back instead.
-            if abs(move) < 16 {
-                MenuQAChecks.dragList(app, by: 60)
-                sleep(1)
-                MenuQAChecks.dragList(app, by: move - 60)
-            } else {
-                MenuQAChecks.dragList(app, by: move)
-            }
+        // One move, down only: a row's last few points left under the bar show no text, and a
+        // move up to hide the cut row cut the next one, and so on (the flour went up under the
+        // iPad's week bar).
+        let edge = Self.topEdge(app)
+        let screen = app.frame
+        guard
+            let cut = app.cells.allElementsBoundByIndex.lazy.map(\.frame)
+                .first(where: { !$0.isEmpty && $0.minY < edge - 2 && $0.maxY > edge + 12 && $0.maxY < screen.maxY })
+        else { return }
+        let down = cut.minY - (edge + 4)
+        // A drag that short can land as a tap on the row: there and back instead.
+        if abs(down) < 16 {
+            MenuQAChecks.dragList(app, by: 60)
             sleep(1)
+            MenuQAChecks.dragList(app, by: down - 60)
+        } else {
+            MenuQAChecks.dragList(app, by: max(down, -screen.height * 0.3))
         }
+        sleep(1)
     }
 
     /// Where the list starts to show under what's pinned at the top: the bars the app reports,
