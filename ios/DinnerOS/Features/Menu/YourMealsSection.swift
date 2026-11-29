@@ -393,7 +393,7 @@ struct MealCard: View {
             // 662), so the row only offers that once the night is over.
             MealOutcomeRow(entry: entry, holdsSpace: rows.holdsOutcome)
         }
-        .qaMarker(QAMarkers.mealCardFrame, label: "", isShown: true)
+        .qaMarker(QAMarkers.mealCardFrame, label: "", isShown: true, behind: true)
         .contextMenu { menuItems }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(

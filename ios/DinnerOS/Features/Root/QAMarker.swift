@@ -44,19 +44,30 @@ nonisolated enum QAMarkers {
 extension View {
     /// An empty element with `identifier` (and `label`, naming the item) over this view while
     /// `isShown`, for the UI tests. Nothing at all without `QA_MARKERS=1`.
+    ///
+    /// `behind` puts it under the view instead: a marker spanning a whole card over its buttons
+    /// made XCTest call them not hittable (the iPad in landscape, build 123), though a person's
+    /// touch went through.
     @ViewBuilder
-    func qaMarker(_ identifier: String, label: String, isShown: Bool) -> some View {
+    func qaMarker(_ identifier: String, label: String, isShown: Bool, behind: Bool = false) -> some View {
         if QAMarkers.isOn {
-            overlay {
-                if isShown {
-                    Color.clear
-                        .accessibilityElement()
-                        .accessibilityIdentifier(identifier)
-                        .accessibilityLabel(label)
-                }
+            if behind {
+                background { marker(identifier, label: label, isShown: isShown) }
+            } else {
+                overlay { marker(identifier, label: label, isShown: isShown) }
             }
         } else {
             self
+        }
+    }
+
+    @ViewBuilder
+    private func marker(_ identifier: String, label: String, isShown: Bool) -> some View {
+        if isShown {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityIdentifier(identifier)
+                .accessibilityLabel(label)
         }
     }
 }

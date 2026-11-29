@@ -69,8 +69,19 @@ final class CompanionQATests: XCTestCase {
         // (Merrill, Nov 29).
         let problems = Self.suggestionPlacementProblems(app, entryID: seed.entryID, companion: companion)
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        // The whole card in the shot, its photo too: reveal stops once the row is in the upper
+        // half, which can leave the card's photo under the pinned week bar.
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix + seed.entryID))
+            .firstMatch
+        if card.exists, card.frame.minY < app.frame.height * 0.2 {
+            scrollBack(app)
+            sleep(1)
+        }
         snap(app, "Companions › Suggestion (\(mode))")
-        suggestion.buttons["Add"].tap()
+        let add = suggestion.buttons["Add"]
+        if add.exists, !add.isHittable { scrollBack(app) }
+        add.tap()
         XCTAssertTrue(waitGone(suggestion, timeout: 10), "The suggestion stayed after Add")
 
         // 4. It's on the week's grocery list.
