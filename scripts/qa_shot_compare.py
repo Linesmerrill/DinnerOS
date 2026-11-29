@@ -66,14 +66,21 @@ ALLOWED_PAIRS = {
     # On an iPad, the cooking screen at rest from Start Cooking on a scrolled recipe page and from
     # the recipe page at its top: both panes at their tops (Hark's review, build 121 round 2, item 1).
     "iPad cooking screen at its top, from either way in": frozenset({"start-cooking-steps", "cooking-imported"}),
-    # On an iPad Butter and the flour already show on the tab, so the "scrolled to" shot barely
-    # moves the list, or not at all (Hark's build 121 review, item 18). A phone's pair differs.
-    "Pantry with Butter in view": frozenset({"pantry", "pantry-scrolled-to-butter"}),
-    "Shop with the flour in view": frozenset({"shop", "shop-scrolled-to-flour"}),
     # Where both meals' Salsa rows fit on one screen (an iPad), the Burrito Bowls shot is the
     # tacos shot; a phone scrolls to the bowls' row (Change Product, build 123).
     "Both meals' Salsa rows fit on the screen": frozenset(
         {"shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls"}),
+    # Where the freeze card and both cards under it fit (the upright iPad), both shots frame the
+    # freeze card at the top (Hark's build 123 review, round 2, item 9).
+    "Freeze card with both cards in view": frozenset(
+        {"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"}),
+    # The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
+    "Imported ingredients that fit on the screen": frozenset(
+        {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end"}),
+    "Imported ingredients that fit, middle and end": frozenset(
+        {"recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end"}),
+    "Imported ingredients that fit, top and middle": frozenset(
+        {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle"}),
     # Account fits on a large iPhone's and an iPad's screen, so its end is the screen as it opens
     # (Hark's build 121 round 2 review, item 2: every config has the end shot).
     "Account that fits on the screen": frozenset(

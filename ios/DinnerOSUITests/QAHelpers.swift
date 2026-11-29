@@ -195,10 +195,13 @@ enum QAShotCompare {
         "Menu search, one card each": ["menu-search-typed-imported", "menu-search-typed-typed-by-hand"],
         "Household with and without Plus": ["household-new-household", "household"],
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
-        "Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"],
-        "Shop with the flour in view": ["shop", "shop-scrolled-to-flour"],
         "Both meals' Salsa rows fit on the screen": [
             "shop-salsa-just-for-chicken-tacos", "shop-salsa-for-burrito-bowls",
+        ],
+        // Where the freeze card and both cards under it fit (the upright iPad), both shots frame
+        // the freeze card at the top (Hark's build 123 review, round 2, item 9).
+        "Freeze card with both cards in view": [
+            "shop-freeze-card-order", "shop-freeze-card-this-week-s-cost",
         ],
         "By Day with Saturday in view": ["menu-by-day", "menu-by-day-saturday"],
         "Ingredients that fit on the screen": [
@@ -210,6 +213,16 @@ enum QAShotCompare {
         ],
         "Ingredients that fit, top and middle": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-middle",
+        ],
+        // The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
+        "Imported ingredients that fit on the screen": [
+            "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end",
+        ],
+        "Imported ingredients that fit, middle and end": [
+            "recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end",
+        ],
+        "Imported ingredients that fit, top and middle": [
+            "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle",
         ],
         // Account fits on a large iPhone's and an iPad's screen: its end is the screen as it opens.
         "Account that fits on the screen": [

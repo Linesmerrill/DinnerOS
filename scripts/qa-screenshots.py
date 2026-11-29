@@ -48,8 +48,8 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Cooking › imported › end of ingredients", "Cooking › typed by hand › end of ingredients",
             "Menu › Your Meals with a meal made",
             # Pantry's Butter and Shop's Cream Sauce Base flour, so their percent and amount can be
-            # checked in every config (Hark's build 121 review, item 18). On a phone the sweep
-            # scrolls to each; an iPad keeps the shot with the row already in view.
+            # checked in every config (Hark's build 121 review, item 18). The sweep scrolls each
+            # up near the top in every config, so the shot always differs from the tab's.
             "Pantry › scrolled to Butter", "Shop › scrolled to Flour",
             # By Day at its Saturday, the typed recipe's Ingredients tab at its end, and a dish's
             # Save Some for Later with an ingredient skipped there and used later in the week, in
@@ -62,6 +62,10 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # of the typed recipe's cooking list, where its top and end leave rows between them
             # (Hark's review, build 121 round 2, items 1 and 6: Basil Pesto on the Duo).
             "Start Cooking › Steps scrolled", "Cooking › typed by hand › middle of ingredients",
+            # The imported recipe's middle too, and its recipe page's Ingredients end and middle
+            # (Hark's build 123 review, round 2, item 9).
+            "Cooking › imported › middle of ingredients",
+            "Recipe page › imported › Ingredients › end", "Recipe page › imported › Ingredients › middle",
             # What sits under a bottom fade as a screen opens, seen whole in a shot of its own
             # (Hark's build 121 round 2 review, item 2): the end of Account (where Account fits on
             # the screen, the same screen as it opens: an allowed look-alike), and the freeze card

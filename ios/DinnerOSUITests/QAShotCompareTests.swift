@@ -137,9 +137,14 @@ final class QAShotCompareTests: XCTestCase {
         XCTAssertTrue(QAShotCompare.isAllowedPair("Household", "Household › new household"))
         XCTAssertTrue(QAShotCompare.isAllowedPair("Start Cooking › Steps", "Cooking › imported"))
         XCTAssertFalse(QAShotCompare.isAllowedPair("Start Cooking › Steps scrolled", "Cooking › imported"))
-        // An iPad's Pantry and Shop already show Butter and the flour (Hark's build 121, item 18).
-        XCTAssertTrue(QAShotCompare.isAllowedPair("Pantry (light)", "Pantry › scrolled to Butter (light)"))
-        XCTAssertTrue(QAShotCompare.isAllowedPair("Shop › scrolled to Flour (dark)", "Shop (dark)"))
+        // The sweep scrolls Butter and the flour up in every config, so the tab and its scrolled
+        // shot are never allowed to match (Hark's build 123 review, round 2, item 9).
+        XCTAssertFalse(QAShotCompare.isAllowedPair("Pantry (light)", "Pantry › scrolled to Butter (light)"))
+        XCTAssertFalse(QAShotCompare.isAllowedPair("Shop › scrolled to Flour (dark)", "Shop (dark)"))
+        XCTAssertTrue(
+            QAShotCompare.isAllowedPair(
+                "Shop › Freeze card › order (light)", "Shop › Freeze card › this week’s cost (light)"))
+        XCTAssertFalse(QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › order (light)"))
         XCTAssertFalse(QAShotCompare.isAllowedPair("Pantry", "Shop › scrolled to Flour"))
         XCTAssertFalse(QAShotCompare.isAllowedPair(imported, "Menu"))
         XCTAssertFalse(QAShotCompare.isAllowedPair(imported, imported))

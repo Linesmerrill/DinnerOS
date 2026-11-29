@@ -47,23 +47,77 @@ final class AppSweepQATests: XCTestCase {
 
     /// A row on each of these tabs whose amount is checked in every config (Hark's build 121
     /// review, item 18): Butter's percentage and amount on Pantry, the Cream Sauce Base's flour on
-    /// Shop. Below the first screen on a phone, so the sweep scrolls to them; every config keeps
-    /// the shot, so all have the same set.
+    /// Shop. The sweep scrolls each up near the top of the screen; every config keeps the
+    /// shot, so all have the same set.
     static let rowsToShow = ["Pantry": "Butter", "Shop": "All-Purpose Flour"]
 
-    /// Brings `row` into view and keeps "Pantry › scrolled to Butter", in every config: a row
-    /// already in view on the tab (an iPad) is kept as it is, as the tab shot's allowed
-    /// look-alike (`QAShotCompare.allowedPairs`); one only partly in view is scrolled up.
+    /// Brings `row` up near the top of the screen and keeps "Pantry › scrolled to Butter", in
+    /// every config. Always scrolled, so the shot shows more of the list than the tab's own shot
+    /// does, the iPads included, where the row was already in view and the two shots were the
+    /// same (Hark's build 123 review, round 2, item 9).
     @MainActor
     private func snapRow(_ app: XCUIApplication, _ row: String, tab: String, mode: String) {
         let text = app.staticTexts[row].firstMatch
         if !Self.fullyInView(text, in: app) { reveal(text, in: app, maxSwipes: 12) }
+        bringNearTop(text, in: app)
         guard text.exists, Self.fullyInView(text, in: app) else {
             problems.append("\(tab) (\(mode)): no \(row) row in view to show")
             return
         }
         let short = row.split(separator: " ").last.map(String.init) ?? row
         snap(app, "\(tab) › scrolled to \(short) (\(mode))")
+    }
+
+    /// Drags the list until `element` sits a fifth of the way down the screen (or under the bars
+    /// at the top, if they reach lower), as far as the list goes, coming back if a drag carries
+    /// it past (the iPad in landscape once left Butter's name under the top bar). Then no row
+    /// rests cut by the top bar: the first row in view starts whole under it.
+    @MainActor
+    private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<5 {
+            guard element.exists else { return }
+            let screen = app.frame
+            let target = max(Self.topEdge(app), screen.minY + screen.height * 0.2) + 16
+            let before = element.frame.minY
+            let distance = before - target
+            // Close enough: a short drag moves the list less than asked, and many of them only
+            // creep (the iPad in landscape).
+            guard abs(distance) > 24 else { break }
+            MenuQAChecks.dragList(app, by: max(min(distance, screen.height * 0.4), -screen.height * 0.4))
+            sleep(1)
+            // The list is at its top or its end.
+            if !element.exists || abs(element.frame.minY - before) < 2 { break }
+        }
+        // One move, down only: a row's last few points left under the bar show no text, and a
+        // move up to hide the cut row cut the next one, and so on (the flour went up under the
+        // iPad's week bar).
+        let edge = Self.topEdge(app)
+        let screen = app.frame
+        guard
+            let cut = app.cells.allElementsBoundByIndex.lazy.map(\.frame)
+                .first(where: { !$0.isEmpty && $0.minY < edge - 2 && $0.maxY > edge + 12 && $0.maxY < screen.maxY })
+        else { return }
+        let down = cut.minY - (edge + 4)
+        // A drag that short can land as a tap on the row: there and back instead.
+        if abs(down) < 16 {
+            MenuQAChecks.dragList(app, by: 60)
+            sleep(1)
+            MenuQAChecks.dragList(app, by: down - 60)
+        } else {
+            MenuQAChecks.dragList(app, by: max(down, -screen.height * 0.3))
+        }
+        sleep(1)
+    }
+
+    /// Where the list starts to show under what's pinned at the top: the bars the app reports,
+    /// or the navigation bar, whichever reaches lower.
+    @MainActor
+    private static func topEdge(_ app: XCUIApplication) -> CGFloat {
+        let screen = app.frame
+        let bars = (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < screen.midY }.map(\.frame.maxY)
+        let nav = app.navigationBars.firstMatch
+        let navBottom = nav.exists && !nav.frame.isEmpty ? nav.frame.maxY : screen.minY
+        return max(bars.max() ?? screen.minY, navBottom)
     }
 
     /// Whether `element` sits in the top 70% of the screen, clear of a pinned bottom bar and the

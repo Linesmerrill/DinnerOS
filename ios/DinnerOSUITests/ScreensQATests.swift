@@ -231,15 +231,21 @@ final class ScreensQATests: XCTestCase {
                 sleep(1)
                 problems += MenuQAChecks.checkIngredientFallbacks(app, screen: screen)
                 problems += MenuQAChecks.checkIngredientPhotos(app, screen: screen)
-                // The list's end, Pine Nuts and all (Hark's build 121 review, round 4, item 3).
-                if kind == "typed by hand" {
+                // The list's end, Pine Nuts and all (Hark's build 121 review, round 4, item 3),
+                // for the imported recipe too (Hark's build 123 review, round 2, item 9).
+                do {
                     // Back to the top shot's place, then down a quarter of the screen at a time to
                     // the end, so the middle shot can show every row the top and end shots leave
                     // out (Hark's qa/124 review, item 5: on the Duo no shot had Pine Nuts, Olive
                     // Oil or Garlic).
+                    // Up from the top to the picker first: on a phone the imported recipe's picker
+                    // starts under the bottom bar, where a drag doesn't move the page.
                     scrollToTop(app)
+                    sleep(1)
+                    reveal(picker, in: app)
                     pinPicker(picker, in: app)
                     bringFirstRowUnderPicker(picker, in: app)
+                    print("QA-NOTE: \(screen): the picker at \(Int(picker.frame.minY)) before the drags down")
                     var places: [(place: MenuQAChecks.ListPlace, shot: QAShot)] = [
                         (MenuQAChecks.ingredientPlace(app), capture(app))
                     ]
@@ -247,6 +253,7 @@ final class ScreensQATests: XCTestCase {
                         MenuQAChecks.dragList(app, by: app.frame.height * 0.25)
                         sleep(1)
                         let place = MenuQAChecks.ingredientPlace(app)
+                        print("QA-NOTE: \(screen): the picker at \(Int(picker.frame.minY)) after a drag")
                         if place.minY.isEmpty { break }
                         if let moved = MenuQAChecks.moved(from: places[places.count - 1].place, to: place), moved < 4 {
                             break
@@ -267,6 +274,8 @@ final class ScreensQATests: XCTestCase {
                         travel > 24
                     {
                         scrollToTop(app)
+                        sleep(1)
+                        reveal(picker, in: app)
                         pinPicker(picker, in: app)
                         bringFirstRowUnderPicker(picker, in: app)
                         MenuQAChecks.dragList(app, by: travel / 2)
@@ -279,7 +288,12 @@ final class ScreensQATests: XCTestCase {
                     }
                     let picks = MenuQAChecks.middlePicks(
                         top: topPlace?.shown ?? places[0].place.shown, end: endPlace.shown,
-                        onTheWay: between.map(\.place.shown), expected: Self.typedIngredients)
+                        onTheWay: between.map(\.place.shown),
+                        expected: kind == "typed by hand"
+                            ? Self.typedIngredients
+                            : Array(
+                                places.reduce(endPlace.shown.union(topPlace?.shown ?? [])) { $0.union($1.place.shown) }
+                            ).sorted())
                     let indexes = picks.indexes.isEmpty ? (between.isEmpty ? [] : [between.count / 2]) : picks.indexes
                     for (n, index) in indexes.enumerated() {
                         let name = n == 0 ? "middle" : "middle \(n + 1)"
@@ -381,15 +395,19 @@ final class ScreensQATests: XCTestCase {
             checkStepsShowAtRest(app, "Cooking › \(kind)")
             // The end of the ingredient list, so every ingredient can be seen in some shot
             // (Hark's build 123 review, item 10), with every row on the way drawn where it rests,
-            // and the typed recipe's middle in every config, where the top and end can leave rows
-            // between them (Basil Pesto on the Duo, Hark's build 121 round 2 review, item 6).
+            // and its middle in every config, where the top and end can leave rows between them
+            // (Basil Pesto on the Duo, Hark's build 121 round 2 review, item 6; the imported
+            // recipe's too since Hark's build 123 review, round 2, item 9).
             let top = capture(app)
             let pad = UIDevice.current.userInterfaceIdiom == .pad
             let typed = kind == "typed by hand"
             problems += CookingQAChecks.checkEveryIngredient(
                 app, expected: typed ? Self.typedIngredients : [],
                 screen: "Cooking › \(kind)", column: pad ? 0.2 : 0.5,
-                middle: typed ? { self.keep($0, "Cooking › \(kind) › middle of ingredients (\(self.mode))") } : nil,
+                middle: { shot, n in
+                    let name = n == 0 ? "middle of ingredients" : "middle of ingredients \(n + 1)"
+                    self.keep(shot, "Cooking › \(kind) › \(name) (\(self.mode))")
+                },
                 fadedHeading: {
                     self.keep($0, "Cooking › \(kind): a heading faded out (\(self.mode))", unique: false)
                 }

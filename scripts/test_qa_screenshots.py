@@ -94,16 +94,43 @@ class CoverageTest(unittest.TestCase):
         for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
             self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
 
+    def test_every_config_needs_the_middle_of_the_imported_cooking_list(self):
+        # Hark's build 123 review, round 2, item 9: the typed recipe had one, the imported none.
+        new = ["Cooking › imported › middle of ingredients", "Recipe page › imported › Ingredients › end",
+               "Recipe page › imported › Ingredients › middle"]
+        for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
+            self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
+
+    def test_the_freeze_card_shots_that_fit_together_are_allowed(self):
+        import qa_shot_compare
+        self.assertEqual(
+            qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card-order.png",
+                                         "ipadP-light/shop-freeze-card-this-week-s-cost.png"),
+            "Freeze card with both cards in view")
+        # The freeze card's own shot, as Shop opens, is still a screen of its own.
+        self.assertIsNone(qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card.png",
+                                                       "ipadP-light/shop-freeze-card-order.png"))
+        self.assertEqual(qa.slug("Shop › Freeze card › this week’s cost"), "shop-freeze-card-this-week-s-cost")
+
+    def test_the_imported_list_that_fits_is_allowed(self):
+        import qa_shot_compare
+        self.assertEqual(
+            qa_shot_compare.allowed_name("ipadP-light/recipe-page-imported-ingredients-middle.png",
+                                         "ipadP-light/recipe-page-imported-ingredients-end.png"),
+            "Imported ingredients that fit, middle and end")
+        self.assertIsNone(qa_shot_compare.allowed_name("a/recipe-page-imported-ingredients-end.png",
+                                                       "a/recipe-page-typed-by-hand-ingredients-end.png"))
+
     def test_no_device_has_a_set_of_its_own(self):
         self.assertFalse(hasattr(qa, "REQUIRED_ON"))
         self.assertEqual(qa.COVERAGE_EXCEPTIONS, {})
 
     def test_the_ipad_look_alikes_are_allowed(self):
         import qa_shot_compare
-        self.assertEqual(qa_shot_compare.allowed_name("ipadL-light/pantry.png", "ipadL-light/pantry-scrolled-to-butter.png"),
-                         "Pantry with Butter in view")
-        self.assertEqual(qa_shot_compare.allowed_name("ipadP-dark/shop-scrolled-to-flour.png", "ipadP-dark/shop.png"),
-                         "Shop with the flour in view")
+        # Butter and the flour are scrolled up in every config: never an allowed look-alike
+        # (Hark's build 123 review, round 2, item 9).
+        self.assertIsNone(qa_shot_compare.allowed_name("ipadL-light/pantry.png", "ipadL-light/pantry-scrolled-to-butter.png"))
+        self.assertIsNone(qa_shot_compare.allowed_name("ipadP-dark/shop-scrolled-to-flour.png", "ipadP-dark/shop.png"))
         self.assertIsNone(qa_shot_compare.allowed_name("a/pantry.png", "a/shop-scrolled-to-flour.png"))
         self.assertEqual(
             qa_shot_compare.allowed_name("ipadL-dark/shop-salsa-for-burrito-bowls.png",
@@ -121,8 +148,9 @@ class CoverageTest(unittest.TestCase):
         self.assertIn('"Pantry": "Butter", "Shop": "All-Purpose Flour"', sweep)
         self.assertIn("› scrolled to", sweep)
         helpers = open(os.path.join(root, "QAHelpers.swift")).read()
-        self.assertIn('"Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"]', helpers)
-        self.assertIn('"Shop with the flour in view": ["shop", "shop-scrolled-to-flour"]', helpers)
+        self.assertNotIn("pantry-scrolled-to-butter", helpers)
+        self.assertNotIn("shop-scrolled-to-flour", helpers)
+        self.assertIn('"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"', helpers)
 
     def test_every_config_needs_the_end_shots(self):
         # The end of Account and the freeze card's two cards, in every config: no exceptions,
