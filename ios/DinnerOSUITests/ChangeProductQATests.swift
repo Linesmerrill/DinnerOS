@@ -176,7 +176,7 @@ final class ChangeProductQATests: XCTestCase {
         ),
         (
             "Lemon Garlic Salmon",
-            [("Salmon fillets", "4", nil), ("Lemon", "1", nil), ("Garlic", "3", "cloves"), ("Asparagus", "1", "lb")]
+            [("Salmon fillets", "4", nil), ("Lemon", "1", nil), ("Garlic", "3", "clove"), ("Asparagus", "1", "lb")]
         ),
         (
             "Mushroom Risotto",
