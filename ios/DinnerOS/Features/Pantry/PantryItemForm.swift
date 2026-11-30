@@ -20,19 +20,26 @@ struct PantryItemFields: View {
     var body: some View {
         // Amount right under the name, so the next field shows above the keyboard while the name
         // is typed (it sat under the keyboard's Done on a small iPhone, Hark's build 123 review).
+        // The unit shares its row, so the help under it clears Done too (round 10, item 5).
         Section {
-            TextField(
-                "Amount", text: Binding(get: { draft.quantityText }, set: { draft.typeAmount($0) }),
-                prompt: Text(draft.allowsAmount ? "For example, 1 1/2" : "Enter an amount")
-            )
-            .keyboardType(.numbersAndPunctuation)
-            .autocorrectionDisabled()
-            .modifier(OptionalFocus(binding: amountFocus))
-            .accessibilityIdentifier("pantry.amount")
-            Picker("Unit", selection: $draft.unit) {
-                ForEach(PantryUnit.options(including: draft.unit), id: \.self) { code in
-                    Text(PantryUnit.pickerLabel(code)).tag(code)
+            HStack(spacing: DS.Space.m) {
+                TextField(
+                    "Amount", text: Binding(get: { draft.quantityText }, set: { draft.typeAmount($0) }),
+                    prompt: Text(draft.allowsAmount ? "For example, 1 1/2" : "Enter an amount")
+                )
+                .keyboardType(.numbersAndPunctuation)
+                .autocorrectionDisabled()
+                .modifier(OptionalFocus(binding: amountFocus))
+                .accessibilityIdentifier("pantry.amount")
+                Picker("Unit", selection: $draft.unit) {
+                    ForEach(PantryUnit.options(including: draft.unit), id: \.self) { code in
+                        Text(PantryUnit.pickerLabel(code)).tag(code)
+                    }
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("pantry.unit")
             }
             if draft.allowsAmount, let error = draft.quantityError {
                 FormErrorLabel(message: error)
@@ -41,9 +48,11 @@ struct PantryItemFields: View {
             Text("Amount")
         } footer: {
             if draft.allowsAmount {
-                Text("Optional. Leave it empty if you have some but didn’t measure.")
+                Text("Optional. Leave it empty if you didn’t measure.")
+                    .accessibilityIdentifier("pantry.amountHelp")
             } else {
                 Text("Out. Type an amount and it’s back in stock.")
+                    .accessibilityIdentifier("pantry.amountHelp")
             }
         }
 
@@ -412,9 +421,9 @@ struct PantryAddSheet: View {
                             // On to the amount, which the form scrolls above the keyboard.
                             isAmountFocused = true
                         }
-                } header: {
-                    Text("Ingredient")
                 } footer: {
+                    // No "Ingredient" heading: the title and the example say what goes here, and
+                    // its room lets the Amount field and its help show above Done (round 10).
                     nameFooter
                 }
                 if showsSuggestions {
@@ -426,6 +435,10 @@ struct PantryAddSheet: View {
             }
             // The Note and its help text can scroll clear of the fade above the keyboard.
             .contentMargins(.bottom, DS.Size.formEndRoom, for: .scrollContent)
+            // Snug to the bar, so the Amount field and the help under it show whole above Done
+            // while the name is typed, on the Duo's short screen too (Hark's build 123 review,
+            // round 10, item 5).
+            .contentMargins(.top, DS.Space.xs, for: .scrollContent)
             .keyboardDismissal(showsDone: !PantrySheetLayout.isPad)
             .dsReadableForm()
             // Rows fade out under the sheet's bar instead of being cut by it, and the keyboard's

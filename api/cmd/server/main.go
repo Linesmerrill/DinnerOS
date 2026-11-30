@@ -266,6 +266,8 @@ func run() error {
 		WithEvents(behavior.events, logger).WithWeekStart(householdService).
 		WithFreezer(pantryService, householdService, notificationService).WithOutcomes(behavior.events)
 	householdService.WithWeekStartListener(planService)
+	// A meal can be marked made on its day or after, never before.
+	behavior.events.WithFutureMeals(planService)
 	// The Same As picker offers this week's list, past weeks' lists, and the
 	// pantry (Merrill, Nov 29).
 	sameItemsService.WithChoices(planService, pantryService)

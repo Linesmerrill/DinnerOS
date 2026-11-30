@@ -337,6 +337,7 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 			groups = append(groups, CookStepGroup{Index: step.Index, Items: items})
 		}
 	}
+	wholeAmountWhereOnlyUsed(groups, byIndex, measuredIn)
 	// Have Ready leads every recipe: each ingredient with the whole recipe's
 	// amount, to gather before the first step (decision 635). A blend made at
 	// home says to mix it first; butter or cream cheese a later step uses says
@@ -496,6 +497,40 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 }
 
 var oneQuantity = ingredients.NewQuantity(1, 1)
+
+// wholeAmountWhereOnlyUsed gives an ingredient that one step alone uses, and
+// no step measures, the whole recipe's amount in that step: "a drizzle of oil"
+// is the recipe's 1 tsp Cooking Oil, and "top with crispy fried onions" its 1
+// pack, not a row with no amount (Hark's build 123 review, round 10). The step
+// text stays as the card wrote it. A share of it ("scallion whites"), one
+// the steps use only some of, and one to taste keep no amount.
+func wholeAmountWhereOnlyUsed(groups []CookStepGroup, byIndex map[int]CookIngredient, measuredIn map[int]int) {
+	stepsUsing := map[int]int{}
+	for _, g := range groups {
+		seen := map[int]bool{}
+		for _, it := range g.Items {
+			if it.IngredientIndex == NoIngredient || it.LeftOut || seen[it.IngredientIndex] {
+				continue
+			}
+			seen[it.IngredientIndex] = true
+			stepsUsing[it.IngredientIndex]++
+		}
+	}
+	for _, g := range groups {
+		for i, it := range g.Items {
+			ci, ok := byIndex[it.IngredientIndex]
+			if !ok || it.IngredientIndex == NoIngredient || it.LeftOut || it.AmountText != "" ||
+				ci.AmountText == "" || ci.LeftOver != "" || it.Name != ci.Name || stepsUsing[it.IngredientIndex] != 1 ||
+				strings.Contains(it.Prep, "from step") || strings.Contains(it.Prep, "to taste") {
+				continue
+			}
+			if _, measured := measuredIn[it.IngredientIndex]; measured {
+				continue
+			}
+			g.Items[i].AmountText = ci.AmountText
+		}
+	}
+}
 
 // leftOverNote is where an ingredient the steps don't use all of goes, and
 // what's left: "¼ tsp for step 1, ¾ tsp left over".

@@ -101,19 +101,16 @@ class CoverageTest(unittest.TestCase):
         for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
             self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
 
-    def test_the_freeze_card_shots_that_fit_together_are_allowed(self):
+    def test_the_freeze_card_shots_are_never_allowed_look_alikes(self):
+        # Hark's build 123 review, round 10, item 7: a card shot that repeats the shot before it
+        # is left out, not allowed as a look-alike.
         import qa_shot_compare
-        self.assertEqual(
-            qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card-order.png",
-                                         "ipadP-light/shop-freeze-card-this-week-s-cost.png"),
-            "Freeze card with both cards in view")
-        # Where all of Shop fits as it opens (the upright iPad), the order shot is that screen.
-        self.assertEqual(qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card.png",
-                                                      "ipadP-light/shop-freeze-card-order.png"),
-                         "Shop that fits, as it opens and at the order card")
-        # The cost shot is still a screen of its own.
-        self.assertIsNone(qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card.png",
-                                                       "ipadP-light/shop-freeze-card-this-week-s-cost.png"))
+        for a, b in (("shop-freeze-card", "shop-freeze-card-order"),
+                     ("shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"),
+                     ("shop-freeze-card", "shop-freeze-card-this-week-s-cost")):
+            self.assertIsNone(qa_shot_compare.allowed_name(f"ipadP-light/{a}.png", f"ipadP-light/{b}.png"))
+        self.assertNotIn("Freeze card with both cards in view", qa_shot_compare.ALLOWED_PAIRS)
+        self.assertNotIn("Shop that fits, as it opens and at the order card", qa_shot_compare.ALLOWED_PAIRS)
         # On a landscape iPad the imported list's middle is where Start Cooking lands.
         self.assertEqual(qa_shot_compare.allowed_name("ipadL-light/cooking-imported-middle-of-ingredients.png",
                                                       "ipadL-light/start-cooking-ingredients-scrolled.png"),
@@ -160,16 +157,31 @@ class CoverageTest(unittest.TestCase):
         helpers = open(os.path.join(root, "QAHelpers.swift")).read()
         self.assertNotIn("pantry-scrolled-to-butter", helpers)
         self.assertNotIn("shop-scrolled-to-flour", helpers)
-        self.assertIn('"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"', helpers)
+        self.assertNotIn('"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"', helpers)
+        self.assertNotIn('"shop-freeze-card", "shop-freeze-card-order"', helpers)
 
     def test_every_config_needs_the_end_shots(self):
-        # The end of Account and the freeze card's two cards, in every config: no exceptions,
-        # even where Account fits on the screen (Hark's build 121 round 2 review, item 2).
-        ends = ["Face ID › Back from the background › end", "Shop › Freeze card › order",
-                "Shop › Freeze card › this week’s cost"]
+        # The end of Account in every config, even where Account fits on the screen (Hark's build
+        # 121 round 2 review, item 2).
+        end = "Face ID › Back from the background › end"
         for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
-            have = set(qa.REQUIRED) - set(ends)
-            self.assertEqual(qa.missing_screens(config, have), ends)
+            self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - {end}), [end])
+
+    def test_a_card_shot_is_left_out_only_where_an_earlier_shot_shows_it(self):
+        # Hark's build 123 review, round 10, item 7: where Shop as it opens shows the order card
+        # whole, there's no order shot; where that or the order shot shows the cost card whole,
+        # no cost shot. Without the shot that stands in, each is missing.
+        order, cost = "Shop › Freeze card › order", "Shop › Freeze card › this week’s cost"
+        opened = "Shop › Freeze card"
+        have = set(qa.REQUIRED) - {order, cost}
+        self.assertEqual(qa.missing_screens("ipadP-light", have), [])
+        self.assertEqual(qa.missing_screens("ipadP-light", have - {opened}), [opened, order, cost])
+        self.assertEqual(qa.missing_screens("large-dark", set(qa.REQUIRED) - {cost}), [])
+        self.assertEqual(qa.shown_elsewhere(have), [(order, opened), (cost, opened)])
+        self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED) - {cost}), [(cost, order)])
+        self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED)), [])
+        # Only these three may be left out this way.
+        self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end"})
 
     def test_account_that_fits_may_match_its_end(self):
         import qa_shot_compare
@@ -200,17 +212,23 @@ class TwinTest(unittest.TestCase):
             "large-dark has what large-light doesn't: shop.png",
         ])
 
-    def test_the_starter_end_is_required_everywhere(self):
+    def test_the_starter_end_is_left_out_only_beside_its_top_shot(self):
+        # Hark's build 123 review, round 10, item 7: where the whole list fits under its heading,
+        # the end would be the top shot again, so there's one shot, never an allowed look-alike.
         end = "Recipe page › starter (Shared Recipes) › Ingredients › end"
+        top = "Recipe page › starter (Shared Recipes) › Ingredients"
         for config in ("ipadL-dark", "ipadL-light", "large-light", "ipadP-dark"):
             self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - {end}), [end])
+            self.assertEqual(qa.missing_screens(config, (set(qa.REQUIRED) - {end}) | {top}), [])
         import qa_shot_compare
-        self.assertEqual(
+        self.assertIsNone(
             qa_shot_compare.allowed_name("ipadP-dark/recipe-page-starter-shared-recipes-ingredients.png",
-                                         "ipadP-dark/recipe-page-starter-shared-recipes-ingredients-end.png"),
-            "Starter ingredients that fit on the screen")
+                                         "ipadP-dark/recipe-page-starter-shared-recipes-ingredients-end.png"))
         helpers = open(os.path.join(os.path.dirname(__file__), "..", "ios", "DinnerOSUITests", "QAHelpers.swift")).read()
-        self.assertIn('"Starter ingredients that fit on the screen": [', helpers)
+        self.assertNotIn('"Starter ingredients that fit on the screen"', helpers)
+        # The UI test never takes an end shot scrolled less than its top shot.
+        screens = open(os.path.join(os.path.dirname(__file__), "..", "ios", "DinnerOSUITests", "ScreensQATests.swift")).read()
+        self.assertIn("scrolled less than the top shot", screens)
 
 
 class DetailTest(unittest.TestCase):

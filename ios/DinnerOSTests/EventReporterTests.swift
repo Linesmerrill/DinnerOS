@@ -118,6 +118,35 @@ struct EventReporterTests {
         #expect(harness.reporter.outcome(for: shared) == .skipped(nil))
     }
 
+    /// A meal whose day is still ahead has no Made check: it can't be marked made, nothing is
+    /// sent, and an older "Made" from the plan isn't shown (Hark's build 123 review).
+    @Test func aMealAheadCantBeMarkedMade() async throws {
+        let harness = try await makeHarness()
+        let ahead = entry(id: "ahead", date: "2026-09-17")
+        #expect(!harness.reporter.canMarkMade(ahead))
+        #expect(harness.reporter.canMarkMade(entry(id: "today", date: "2026-09-15")))
+        #expect(harness.reporter.canMarkMade(entry(id: "past", date: "2026-09-14")))
+        #expect(harness.reporter.canMarkMade(entry(id: "no-day", date: nil)))
+
+        harness.reporter.recipeCooked(ahead, week: week)
+        #expect(harness.reporter.queuedEvents.isEmpty)
+        #expect(harness.reporter.outcome(for: ahead) == nil)
+
+        var madeBefore = ahead
+        madeBefore.outcome = .cooked
+        #expect(harness.reporter.outcome(for: madeBefore) == nil)
+        // Not made is still an answer a day ahead can carry.
+        madeBefore.outcome = .skipped(nil)
+        #expect(harness.reporter.outcome(for: madeBefore) == .skipped(nil))
+
+        // Once its day comes, it can.
+        harness.clock.advance(by: 2 * 86_400)
+        #expect(harness.reporter.canMarkMade(ahead))
+        harness.reporter.recipeCooked(ahead, week: week)
+        #expect(harness.reporter.queuedEvents.count == 1)
+        #expect(harness.reporter.outcome(for: ahead) == .cooked)
+    }
+
     @Test func thePlanDecodesEachMealsOutcome() throws {
         let json = """
             {"id":"e1","recipe":{"id":"r1","name":"Tacos"},"day":"mon","date":"2026-09-14","servings":2,"note":"",

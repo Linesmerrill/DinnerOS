@@ -214,6 +214,66 @@ enum FadeQAChecks {
         }
     }
 
+    /// How much of the row after the last whole one shows clear above the bottom fade, at least,
+    /// and how much of it stays under the fade and the bar (with less it reads as whole).
+    static let minPeek: CGFloat = 12
+    static let minPeekHidden: CGFloat = 20
+
+    /// Where the bottom bars start: the top of the lowest-lying fade, else of the bars, along
+    /// the bottom half of `screen`. `nil` when nothing covers the bottom.
+    static func bottomEdge(covers: [Cover], screen: CGRect) -> CGFloat? {
+        let bottom = covers.filter { Edges.bottom.includes($0, screen: screen) }
+        return (bottom.filter(\.isFade).map(\.frame.minY).min() ?? bottom.map(\.frame.minY).min())
+    }
+
+    /// A list at rest (`rows`, its rows' frames or their photos', in order down the screen) whose
+    /// rows go on past `fadeTop` must show the row after the last whole one partly, at least
+    /// `minPeek` of it clear of the fade: a blank band, or that row hidden in the fade, reads as
+    /// the list's end (Hark's build 123 review, round 10, item 1: 7 of 17 ingredients, then
+    /// nothing). Fine when every row is whole above the fade.
+    static func peekProblems(rows: [CGRect], fadeTop: CGFloat, screen: String) -> [String] {
+        let sorted = rows.filter { !$0.isEmpty }.sorted { $0.minY < $1.minY }
+        guard let next = sorted.first(where: { $0.maxY > fadeTop + slack }) else { return [] }
+        let shown = fadeTop - next.minY
+        let hidden = next.maxY - fadeTop
+        guard shown < minPeek || hidden < minPeekHidden else { return [] }
+        let whole = sorted.filter { $0.maxY <= fadeTop + slack }.count
+        return [
+            "\(screen): \(whole) of \(sorted.count) rows show, and the next shows \(Int(max(shown, 0).rounded())) pt "
+                + "above the bottom fade with \(Int(hidden.rounded())) pt under it (want \(Int(minPeek))+ and "
+                + "\(Int(minPeekHidden))+): the list looks finished"
+        ]
+    }
+
+    /// The frames of the elements marked `identifier`, read from one snapshot of the app: asking
+    /// each element for its frame took over 30 seconds for a recipe's ingredients on an SE.
+    @MainActor
+    static func frames(_ identifier: String, in app: XCUIApplication) -> [CGRect] {
+        guard let root = try? app.snapshot() else { return [] }
+        var frames: [CGRect] = []
+        var stack = [root]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            if element.identifier == identifier, !element.frame.isEmpty { frames.append(element.frame) }
+        }
+        return frames
+    }
+
+    /// `peekProblems` for the screen as it rests, its rows' frames `rows` (one column: those
+    /// lined up with the first).
+    @MainActor
+    static func checkPeek(_ rows: [CGRect], in app: XCUIApplication, screen: String) -> [String] {
+        guard let covers = covers(app) else {
+            return ["\(screen): the app doesn’t report its fades (launch it with QA_MARKERS=1)"]
+        }
+        guard let fadeTop = bottomEdge(covers: covers, screen: app.frame) else { return [] }
+        let frames = rows.filter { !$0.isEmpty }
+        guard let first = frames.min(by: { $0.minY < $1.minY }) else { return [] }
+        let column = frames.filter { abs($0.minX - first.minX) < 10 }
+        log(screen: screen, covers: covers, what: column.map { ("row", $0) })
+        return peekProblems(rows: column, fadeTop: fadeTop, screen: screen)
+    }
+
     /// The covers and the rows looked at, in the test's log, for a look at why a check failed.
     static func log(screen: String, covers: [Cover], what: [(String, CGRect)]) {
         let listed = covers.map { ($0.isFade ? "fade " : "bar ") + describe($0.frame) }

@@ -571,10 +571,12 @@ struct MealCard: View {
     @ViewBuilder
     private var menuItems: some View {
         Section {
-            Button("I Made It", systemImage: "checkmark.circle") {
-                markCooked()
+            if events.canMarkMade(entry) {
+                Button("I Made It", systemImage: "checkmark.circle") {
+                    markCooked()
+                }
+                .disabled(outcome == .cooked)
             }
-            .disabled(outcome == .cooked)
             Menu("Didn’t Make It", systemImage: "xmark.circle") {
                 ForEach(SkipReason.allCases) { reason in
                     Button(reason.title) { markNotMade(reason) }

@@ -313,9 +313,21 @@ nonisolated enum MealNight {
     /// Whether the meal's night is over: its date is before today. A meal without a date has no
     /// night to pass.
     static func hasPassed(date: String?, now: Date = .now, calendar: Calendar = .current) -> Bool {
-        guard let date, !date.isEmpty else { return false }
+        guard let date, !date.isEmpty, let today = today(now: now, calendar: calendar) else { return false }
+        return date < today
+    }
+
+    /// Whether the meal's day is still ahead: its date is after today. A meal can't be made before
+    /// its day, so it has no Made check yet (Hark's build 123 review). A meal without a date can be
+    /// made any day.
+    static func isAhead(date: String?, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard let date, !date.isEmpty, let today = today(now: now, calendar: calendar) else { return false }
+        return date > today
+    }
+
+    private static func today(now: Date, calendar: Calendar) -> String? {
         let today = calendar.dateComponents([.year, .month, .day], from: now)
-        guard let year = today.year, let month = today.month, let day = today.day else { return false }
-        return date < String(format: "%04d-%02d-%02d", year, month, day)
+        guard let year = today.year, let month = today.month, let day = today.day else { return nil }
+        return String(format: "%04d-%02d-%02d", year, month, day)
     }
 }

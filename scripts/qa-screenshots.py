@@ -69,12 +69,13 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # What sits under a bottom fade as a screen opens, seen whole in a shot of its own
             # (Hark's build 121 round 2 review, item 2): the end of Account (where Account fits on
             # the screen, the same screen as it opens: an allowed look-alike), and the freeze card
-            # screen's two cards brought up under the week bar. The typed recipe's Add Nutrition
+            # screen's two cards brought up under the week bar (each left out where an earlier
+            # shot already shows its card whole: SHOWN_IN). The typed recipe's Add Nutrition
             # shows whole in its Nutrition shot, so its More menu has no end shot.
             "Face ID › Back from the background › end", "Shop › Freeze card › order",
             "Shop › Freeze card › this week’s cost",
-            # The starter's Ingredients end, taken in every config whether or not its first shot
-            # showed every row (Hark's build 123 review, round 9, item 10: only iPad landscape light).
+            # The starter's Ingredients end, in every config where the list doesn't fit under its
+            # heading (Hark's build 123 review, round 9, item 10, and round 10, item 7: SHOWN_IN).
             "Recipe page › starter (Shared Recipes) › Ingredients › end")
 
 
@@ -96,10 +97,32 @@ def twin_mismatches(files):
     return problems
 
 
+# Required screens the test leaves out where a shot it already kept shows all of it, each with the
+# shots that can stand in (Hark's build 123 review, round 10, item 7: an end or card shot that
+# repeats the shot before it is dropped, not allowed as a look-alike). The UI tests decide from the
+# layout, which is the same in light and dark, and check every row they leave out is whole and
+# clear in the shot that stands in; the twin check catches a decision that differs.
+SHOWN_IN = {
+    "Shop › Freeze card › order": ("Shop › Freeze card",),
+    "Shop › Freeze card › this week’s cost": ("Shop › Freeze card › order", "Shop › Freeze card"),
+    "Recipe page › starter (Shared Recipes) › Ingredients › end": (
+        "Recipe page › starter (Shared Recipes) › Ingredients",),
+}
+
+
 def missing_screens(config, screens):
     """The required screens `config` ("small-dark") lacks, given the screen names it has. Every
-    config must have the same set (Hark's build 123 review, item 3)."""
-    return [r for r in REQUIRED if r not in screens and (config, r) not in COVERAGE_EXCEPTIONS]
+    config must have the same set (Hark's build 123 review, item 3), less a screen whose content
+    a shot in SHOWN_IN already shows."""
+    return [r for r in REQUIRED if r not in screens and (config, r) not in COVERAGE_EXCEPTIONS
+            and not any(s in screens for s in SHOWN_IN.get(r, ()))]
+
+
+def shown_elsewhere(screens):
+    """The SHOWN_IN screens left out of a config that has `screens`, each with the shot that
+    stands in for it, for the review to see."""
+    return [(r, next(s for s in SHOWN_IN[r] if s in screens)) for r in SHOWN_IN
+            if r not in screens and any(s in screens for s in SHOWN_IN[r])]
 
 
 # Required screens a config may lack, each with its reason. None since Hark's build 123 review
@@ -330,6 +353,9 @@ def main():
     # The named exceptions, so the review sees each one (Hark's build 122 round 4 review, item 10).
     for name, pair in qa_shot_compare.ALLOWED_PAIRS.items():
         print(f"Allowed look-alikes, {name}: {' and '.join(sorted(pair))}")
+    for c in configs:
+        for screen, shot in shown_elsewhere(screens[c]):
+            print(f"Not shot on {c}, {screen}: “{shot}” already shows it")
     for (config, screen), reason in sorted(COVERAGE_EXCEPTIONS.items()):
         if screen not in screens[config]:
             print(f"Not shot on {config}, {screen}: {reason}")

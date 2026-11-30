@@ -71,6 +71,10 @@ struct RecipeDetailView: View {
     @State private var visibleHeight: CGFloat = 0
     /// The bottom bar's inset on the scroll view, for where the scroll can end (`RecipeHeaderSnap`).
     @State private var bottomInset: CGFloat = 0
+    /// The bottom bar's top and height, and the scroll view's top, on the screen: where the bar's
+    /// fade starts, for the ingredient list's peek (`IngredientPeek`).
+    @State private var planBarFrame = CGRect.zero
+    @State private var scrollGlobalTop: CGFloat = 0
     /// Moves the page to the end of the snap zone when a drag stops inside it (`settle`).
     @State private var scrollPosition = ScrollPosition(edge: .top)
     /// The one-line title's row under the bar's buttons.
@@ -256,6 +260,13 @@ struct RecipeDetailView: View {
                     } action: { top in
                         if pickerContentTop != top { pickerContentTop = top }
                     }
+                    // Where the scroll view's own space starts on the screen, for the bottom
+                    // bar's place in it (`ingredientPeekLine`).
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        (proxy.frame(in: .global).minY - proxy.frame(in: .scrollView).minY).rounded()
+                    } action: { top in
+                        if scrollGlobalTop != top { scrollGlobalTop = top }
+                    }
                     .frame(minHeight: sectionsMinHeight, alignment: .top)
                 }
                 // Clear of the bottom bar's fade, so the last row comes out of it whole.
@@ -423,7 +434,13 @@ struct RecipeDetailView: View {
                 selections: customizationSelections,
                 startCooking: recipe?.steps.isEmpty == false ? { showsCooking = true } : nil,
                 showsStartCooking: startCookingPlacement != .topBar,
-                stacksStartCooking: startCookingPlacement == .bottomRow)
+                stacksStartCooking: startCookingPlacement == .bottomRow
+            )
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { frame in
+                if planBarFrame != frame { planBarFrame = frame }
+            }
         }
         .onGeometryChange(for: EdgeInsets.self) {
             $0.safeAreaInsets
@@ -569,6 +586,15 @@ struct RecipeDetailView: View {
     /// Where the section's rows fade out under the pinned picker.
     private var rowFadeEdge: CGFloat {
         RecipeDetailHeader.rowFadeEdge(pinLine: pinLine, pickerHeight: pickerHeight)
+    }
+
+    /// Where the bottom bar's fade starts, in the page's content, when the page rests with the
+    /// picker pinned (as it does on a tab picked once it has pinned): the ingredient list makes
+    /// its next row peek out above it (`IngredientPeek`). `nil` with no bar.
+    private var ingredientPeekLine: CGFloat? {
+        guard planBarFrame.height > 1, pickerHeight > 0 else { return nil }
+        let fadeTop = planBarFrame.minY - scrollGlobalTop - DS.Size.edgeFade
+        return RecipeDetailHeader.contentLine(screenLine: fadeTop, pickerContentTop: pickerContentTop, pinLine: pinLine)
     }
 
     /// Where the large title starts to go under the bar: the room above it (the photo's gap)
@@ -761,7 +787,7 @@ struct RecipeDetailView: View {
                     recipe: recipe, servings: $servings, showsServingPicker: !barHasServings,
                     instructions: instructions, canEdit: canLeaveOut,
                     canSkipOnce: plannedWeek != nil, working: leavingOut, leaveOut: leaveOut(_:choice:),
-                    putBack: putBack(_:))
+                    putBack: putBack(_:), peekLine: ingredientPeekLine, peekSpace: RecipeDetailHeader.contentSpace)
             case .nutrition:
                 RecipeNutritionSection(recipe: recipe, onAdd: canAddNutrition(recipe) ? { showsNutrition = true } : nil)
             }
@@ -1360,6 +1386,12 @@ enum RecipeDetailHeader {
         guard let zone, offset >= zone.upperBound - 0.5 else { return shift }
         let kept = max(offset + shift, zone.upperBound) - offset
         return abs(kept) > 0.5 ? kept : nil
+    }
+
+    /// Where a line `screenLine` points down the scroll view falls in the page's content while
+    /// the picker rests pinned at `pinLine` (its unpinned place `pickerContentTop`).
+    nonisolated static func contentLine(screenLine: CGFloat, pickerContentTop: CGFloat, pinLine: CGFloat) -> CGFloat {
+        pickerContentTop + screenLine - pinLine
     }
 
     /// The room between the picker and the section under it: the section starts right under the

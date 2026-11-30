@@ -485,7 +485,9 @@ func newGroceryItemResponse(item grocery.Item) GroceryItemResponse {
 	case item.Unsure:
 		ir.OnHandText = UnsureText
 	case item.OnHand != nil:
-		ir.OnHandText = "You have " + strings.ReplaceAll(amountText(*item.OnHand), " ", "\u00a0") + ". Buy more."
+		// "6 oz", not "6.08 oz" (Hark's build 123 review).
+		have := ingredients.KitchenAmountText(item.OnHand.Quantity, item.OnHand.Unit)
+		ir.OnHandText = "You have " + strings.ReplaceAll(have, " ", "\u00a0") + ". Buy more."
 	}
 	texts := make([]string, 0, len(item.Amounts))
 	for _, a := range item.Amounts {

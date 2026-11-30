@@ -47,6 +47,15 @@ type RecipeChecker interface {
 	ExistingRecipeIDs(ctx context.Context, householdID string, ids []string) ([]string, error)
 }
 
+// FutureMeals says which of a week's planned meals are on a day that hasn't
+// come yet in the household's time zone. The planning module implements it.
+type FutureMeals interface {
+	FutureEntryIDs(ctx context.Context, householdID, week string, entryIDs []string) ([]string, error)
+}
+
+// NotYetMessage is the rejection for marking a meal made before its day.
+const NotYetMessage = "You can mark a meal made on its day or after."
+
 // ServiceOptions configures a Service.
 type ServiceOptions struct {
 	Store Store
@@ -66,6 +75,16 @@ type Service struct {
 	logger    *slog.Logger
 	now       func() time.Time
 	listeners []Listener
+	// future is optional; without it a meal can be marked made any day.
+	future FutureMeals
+}
+
+// WithFutureMeals makes Ingest refuse a planned meal marked made before its
+// day. It is set after construction because the planner records through this
+// service.
+func (s *Service) WithFutureMeals(f FutureMeals) *Service {
+	s.future = f
+	return s
 }
 
 var _ Recorder = (*Service)(nil)
@@ -187,10 +206,6 @@ func (s *Service) Ingest(ctx context.Context, actor households.Membership, batch
 
 	now := s.now().UTC()
 	var res IngestResult
-	type candidate struct {
-		index int
-		event Event
-	}
 	var candidates []candidate
 	seenKeys := map[string]bool{}
 	for i, in := range batch {
@@ -231,6 +246,11 @@ func (s *Service) Ingest(ctx context.Context, actor households.Membership, batch
 		candidates = kept
 	}
 
+	candidates, err := s.withoutFutureCooks(ctx, actor.HouseholdID, candidates, &res)
+	if err != nil {
+		return IngestResult{}, err
+	}
+
 	if len(candidates) > 0 {
 		list := make([]Event, 0, len(candidates))
 		for _, c := range candidates {
@@ -251,6 +271,48 @@ func (s *Service) Ingest(ctx context.Context, actor households.Membership, batch
 		"householdId", actor.HouseholdID, "userId", actor.UserID,
 		"accepted", res.Accepted, "duplicates", res.Duplicates, "rejected", len(res.Rejected))
 	return res, nil
+}
+
+// candidate is a valid client event and its place in the batch.
+type candidate struct {
+	index int
+	event Event
+}
+
+// withoutFutureCooks rejects meals marked made before their day: a dinner
+// planned for Wednesday can't have been made on Monday.
+func (s *Service) withoutFutureCooks(ctx context.Context, householdID string, candidates []candidate, res *IngestResult) ([]candidate, error) {
+	if s.future == nil {
+		return candidates, nil
+	}
+	byWeek := map[string][]string{}
+	for _, c := range candidates {
+		if p, ok := c.event.Payload.(RecipeCooked); ok && p.EntryID != "" && c.event.Week != "" {
+			byWeek[c.event.Week] = append(byWeek[c.event.Week], p.EntryID)
+		}
+	}
+	if len(byWeek) == 0 {
+		return candidates, nil
+	}
+	future := map[string]bool{}
+	for week, ids := range byWeek {
+		found, err := s.future.FutureEntryIDs(ctx, householdID, week, ids)
+		if err != nil {
+			return nil, fmt.Errorf("check meal days: %w", err)
+		}
+		for _, id := range found {
+			future[week+"/"+id] = true
+		}
+	}
+	kept := candidates[:0]
+	for _, c := range candidates {
+		if p, ok := c.event.Payload.(RecipeCooked); ok && future[c.event.Week+"/"+p.EntryID] {
+			res.Rejected = append(res.Rejected, Rejection{Index: c.index, Message: NotYetMessage})
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept, nil
 }
 
 // clientEvent turns one client event into a validated Event for the actor.

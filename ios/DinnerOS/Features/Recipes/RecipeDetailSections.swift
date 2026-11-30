@@ -117,10 +117,27 @@ struct RecipeIngredientsSection: View {
     var working: Set<String> = []
     var leaveOut: (RecipeIngredientState, IngredientLeaveOut) -> Void = { _, _ in }
     var putBack: (RecipeIngredientState) -> Void = { _ in }
+    /// Where the bottom bar's fade starts when the page rests with the tab picker pinned, in the
+    /// coordinate space `peekSpace`: the rows' spacing gives a little so the row after the last
+    /// whole one peeks out above the fade (`IngredientPeek`). `nil` leaves the spacing as it is.
+    var peekLine: CGFloat? = nil
+    var peekSpace: String? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var rowHeights: [String: CGFloat] = [:]
+    @State private var listTop: CGFloat?
 
     private var options: [Int] { recipe.servingOptions }
+
+    /// The extra room between rows for the peek (`IngredientPeek.extraSpacing`), 0 until every
+    /// row has been measured.
+    private func peekExtra(_ states: [RecipeIngredientState]) -> CGFloat {
+        guard let peekLine, let listTop else { return 0 }
+        let heights = states.map { rowHeights[$0.id] ?? 0 }
+        guard !heights.contains(0) else { return 0 }
+        return IngredientPeek.extraSpacing(
+            heights: heights, spacing: DS.Space.ml, listTop: listTop, fadeTop: peekLine)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xl) {
@@ -137,9 +154,10 @@ struct RecipeIngredientsSection: View {
             }
             servingPicker
                 .dsFadesAtBarEdge()
-            VStack(alignment: .leading, spacing: DS.Space.ml) {
-                let lines = recipe.ingredientLines(servings: servings ?? options.first ?? 0)
-                ForEach(RecipeIngredientStates.make(lines: lines, instructions: instructions)) { state in
+            let lines = recipe.ingredientLines(servings: servings ?? options.first ?? 0)
+            let states = RecipeIngredientStates.make(lines: lines, instructions: instructions)
+            VStack(alignment: .leading, spacing: DS.Space.ml + peekExtra(states)) {
+                ForEach(states) { state in
                     // Each row fades out whole under the pinned picker, never cut in half.
                     IngredientRow(
                         line: state.line, state: state, canEdit: canEdit && state.canLeaveOut,
@@ -147,7 +165,18 @@ struct RecipeIngredientsSection: View {
                         leaveOut: { leaveOut(state, $0) }, putBack: { putBack(state) }
                     )
                     .dsFadesAtBarEdge()
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { height in
+                        if rowHeights[state.id] != height { rowHeights[state.id] = height }
+                    }
                 }
+            }
+            // The list's top, which its own spacing never moves.
+            .onGeometryChange(for: CGFloat?.self) { proxy in
+                peekSpace.map { proxy.frame(in: .named($0)).minY }
+            } action: { top in
+                if listTop != top { listTop = top }
             }
         }
     }
@@ -179,6 +208,71 @@ struct RecipeIngredientsSection: View {
             Text(MenuFormat.servings(shown).capitalized)
                 .font(.headline)
         }
+    }
+}
+
+/// The recipe page's ingredient list at rest, with the tab picker pinned: the row after the last
+/// whole one always peeks out above the bottom bar's fade, so the list never looks finished
+/// when it goes on. The imported recipe's 17 ingredients showed 7 whole and then a blank band
+/// on a large iPhone, the eighth hidden in the fade (Hark's build 123 review, round 10, item 1).
+/// Where the rows fall depends on the screen, the bar and what sits above the list, so the
+/// spacing between rows gives a little, never more than `range` from the usual.
+nonisolated enum IngredientPeek {
+    /// The ingredient photo's size: a taller row (one with "Made with…") centers it.
+    static let photoSize: CGFloat = 48
+    /// How much of the peeking row shows clear above the fade, from its photo's top: its name.
+    static let minShown: CGFloat = 16
+    /// How much of it stays under the fade and the bar, so it plainly goes on: the fade's top is
+    /// nearly clear, and with 23 points under it a large iPhone's row still read as whole.
+    static let minHidden: CGFloat = 26
+    /// How far the room between rows may change.
+    static let range: ClosedRange<CGFloat> = -8...12
+
+    /// The rows' tops, `heights` tall and `spacing` apart, from `listTop`.
+    static func tops(heights: [CGFloat], spacing: CGFloat, listTop: CGFloat) -> [CGFloat] {
+        var top = listTop
+        return heights.map { height in
+            defer { top += height + spacing }
+            return top
+        }
+    }
+
+    /// Whether a row at `top`, `height` tall, peeks out above a fade starting at `fadeTop`.
+    static func peeks(top: CGFloat, height: CGFloat, fadeTop: CGFloat) -> Bool {
+        let inset = max(0, (height - photoSize) / 2)
+        return top + inset <= fadeTop - minShown && top + height >= fadeTop + minHidden
+    }
+
+    /// Whether the list, laid out so, reads right at rest: it ends above the fade, or a row
+    /// peeks out of it.
+    static func readsRight(heights: [CGFloat], spacing: CGFloat, listTop: CGFloat, fadeTop: CGFloat) -> Bool {
+        let tops = tops(heights: heights, spacing: spacing, listTop: listTop)
+        guard let last = tops.last, let height = heights.last, last + height > fadeTop else { return true }
+        return zip(tops, heights).contains { peeks(top: $0, height: $1, fadeTop: fadeTop) }
+    }
+
+    /// The least change to the room between rows (`spacing` as it is) that makes a row peek out
+    /// above the fade at `fadeTop`: 0 when one already does, the list ends above the fade, or no
+    /// change within `range` helps.
+    static func extraSpacing(heights: [CGFloat], spacing: CGFloat, listTop: CGFloat, fadeTop: CGFloat) -> CGFloat {
+        guard heights.count > 1,
+            !readsRight(heights: heights, spacing: spacing, listTop: listTop, fadeTop: fadeTop)
+        else { return 0 }
+        let base = tops(heights: heights, spacing: spacing, listTop: listTop)
+        var best: CGFloat?
+        for index in 1..<heights.count {
+            // Row `index` moves `index` times the change.
+            let steps = CGFloat(index)
+            let inset = max(0, (heights[index] - photoSize) / 2)
+            let low = max((fadeTop + minHidden - heights[index] - base[index]) / steps, range.lowerBound)
+            let high = min((fadeTop - minShown - inset - base[index]) / steps, range.upperBound)
+            guard low <= high else { continue }
+            // A point inside each end where there's room, so rounding never lands on the edge.
+            let margin = min(1, (high - low) / 2)
+            let change = min(max(0, low + margin), high - margin)
+            if best.map({ abs(change) < abs($0) }) ?? true { best = change }
+        }
+        return best ?? 0
     }
 }
 

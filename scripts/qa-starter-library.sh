@@ -24,7 +24,9 @@
 #
 # With "menu" it makes sure that household's current week has what the sweep checks on the Menu
 # (build 123): a dinner on the week's first day, marked made so its card asks "How was it?", and
-# the household's Garlic Bread planned with it as an add-on. Re-running it changes nothing.
+# the household's Garlic Bread planned with it as an add-on. Only a dinner whose day is today or
+# earlier is marked made: the API refuses a day still ahead (Hark's build 123 review: Chicken Penne
+# showed "Made" on Wednesday, seen on Monday). Re-running it changes nothing.
 #   scripts/qa-starter-library.sh http://localhost:8082 menu
 set -euo pipefail
 BASE=${1:-http://localhost:8082}
@@ -35,6 +37,7 @@ if [ "${2:-}" = menu ]; then
         -d '{"subject":"dev-simulator"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
     BASE=$BASE TOKEN=$token python3 - <<'MENU'
 import datetime, json, os, urllib.request, uuid
+from zoneinfo import ZoneInfo
 
 base, token = os.environ["BASE"] + "/api/v1", os.environ["TOKEN"]
 
@@ -51,6 +54,11 @@ if not items:
     raise SystemExit("dev-simulator has no household yet: sign in once in the app")
 household = items[0]["household"]
 hid, first_day = household["id"], household.get("weekStartsOn") or "mon"
+try:
+    zone = ZoneInfo(household.get("timeZone") or "UTC")
+except Exception:
+    zone = ZoneInfo("UTC")
+today = datetime.datetime.now(zone).date().isoformat()
 week = call("GET", f"/households/{hid}/menu")["week"]
 recipes, cursor = [], ""
 while True:
@@ -64,8 +72,13 @@ plan = call("GET", f"/households/{hid}/plans/{week}")
 entries = plan.get("entries") or []
 
 # The made dinner: one already on the first day, else the meal kit's Chicken Penne al Limone (or
-# the first dinner with a photo) planned there.
-main = next((e for e in entries if e.get("day") == first_day and not (e.get("recipe") or {}).get("isAddon")), None)
+# the first dinner with a photo) planned there. A meal can only be made on its day or after, so
+# the first day must have come.
+if (plan.get("startDate") or "") > today:
+    print(f"menu for {hid} {week}: nothing marked made; the week starts {plan.get('startDate')}, after today ({today})")
+    raise SystemExit(0)
+main = next((e for e in entries if e.get("day") == first_day and (e.get("date") or "") <= today
+             and not (e.get("recipe") or {}).get("isAddon")), None)
 made = ""
 if main is None:
     planned = {(e.get("recipe") or {}).get("id") for e in entries}

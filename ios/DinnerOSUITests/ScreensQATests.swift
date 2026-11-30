@@ -223,7 +223,25 @@ final class ScreensQATests: XCTestCase {
                 picker.isSelected || (picker.value as? String)?.contains("elected") == true,
                 "Recipe page › \(kind): the \(tab) tab isn’t selected")
             pinPicker(picker, in: app)
-            if tab == "Ingredients" { bringFirstRowUnderPicker(picker, in: app) }
+            if tab == "Ingredients" {
+                // The tab where the app puts it when it's picked with the picker pinned, the way
+                // a person sees it: a drag that pinned the picker could carry the list on past
+                // its start (an iPad in landscape rested on Turmeric, Allergens and Serves gone),
+                // and where the rows fall against the bottom bar turns on that (Hark's build 123
+                // review, round 10, item 1).
+                // A shorter tab can let the page come loose from the pin (an iPad in portrait):
+                // then it's pinned again.
+                let other = app.descendants(matching: .any)["recipeTab.description"].firstMatch
+                if other.exists, other.isHittable {
+                    let pinned = picker.frame.minY
+                    other.tap()
+                    sleep(1)
+                    picker.tap()
+                    sleep(2)
+                    if abs(picker.frame.minY - pinned) > 2 { pinPicker(picker, in: app) }
+                }
+                bringFirstRowUnderPicker(picker, in: app)
+            }
             shot(app, "Recipe page › \(kind) › \(tab)")
             // Which rows' thumbnails the tab's top shot shows whole, for the middle shot below.
             let topPlace = tab == "Ingredients" ? MenuQAChecks.ingredientPlace(app) : nil
@@ -233,6 +251,9 @@ final class ScreensQATests: XCTestCase {
             if tab == "Ingredients" {
                 // Ingredients without a photo show their lettered tile, down to the list's end.
                 let screen = "Recipe page › \(kind) › Ingredients"
+                // At rest, the row after the last whole one peeks out above the bottom bar's fade,
+                // so the list doesn't look finished (Hark's build 123 review, round 10, item 1).
+                problems += FadeQAChecks.checkPeek(ingredientThumbs(app), in: app, screen: "\(screen) (\(mode))")
                 problems += MenuQAChecks.checkIngredientFallbacks(app, screen: screen)
                 problems += MenuQAChecks.checkIngredientPhotos(app, screen: screen)
                 app.swipeUp()
@@ -619,9 +640,10 @@ final class ScreensQATests: XCTestCase {
         back(app)
     }
 
-    /// The next field, Amount, shows whole above the keyboard and its Done while the name is
-    /// typed, and Done sits on no field (Hark's build 123 review: Done sat over Amount on a small
-    /// iPhone).
+    /// The next field, Amount, and the help line under it show whole above the keyboard, its
+    /// Done and the fade over Done's strip while the name is typed, and Done sits on no field
+    /// (Hark's build 123 review: Done sat over Amount on a small iPhone; round 10, item 5: then
+    /// over the help line).
     @MainActor
     private func pantryNextFieldProblems(_ app: XCUIApplication, name: XCUIElement, keyboard: XCUIElement)
         -> [String]
@@ -629,6 +651,8 @@ final class ScreensQATests: XCTestCase {
         let screen = "Pantry › Add an Item (\(mode))"
         let amount = app.textFields["pantry.amount"].firstMatch
         guard amount.exists, !amount.frame.isEmpty else { return ["\(screen): no Amount field"] }
+        let help = app.staticTexts["pantry.amountHelp"].firstMatch
+        guard help.exists, !help.frame.isEmpty else { return ["\(screen): no help line under Amount"] }
         var problems: [String] = []
         var bottom = keyboard.frame.minY
         // The keyboard's Done, below the fields (not a Done in the sheet's own bar).
@@ -636,14 +660,24 @@ final class ScreensQATests: XCTestCase {
             .first { $0.exists && !$0.frame.isEmpty && $0.frame.minY > name.frame.maxY }
         if let done {
             bottom = min(bottom, done.frame.minY)
-            for (field, title) in [(name, "Name"), (amount, "Amount")] where done.frame.intersects(field.frame) {
-                problems.append("\(screen): the keyboard’s Done covers the \(title) field")
+            for (field, title) in [(name, "Name field"), (amount, "Amount field"), (help, "help under Amount")]
+            where done.frame.intersects(field.frame) {
+                problems.append("\(screen): the keyboard’s Done covers the \(title)")
             }
         }
+        // Done sits on a strip with a fade above it (the app reports it): what rests in that
+        // fade is washed out. Without the report, the fade's height above Done.
+        // Only the one ending at Done's strip: the screen under the sheet reports its own.
+        let fades = (FadeQAChecks.covers(app) ?? []).filter {
+            $0.isFade && $0.frame.minY > name.frame.maxY && abs($0.frame.maxY - bottom) < 24
+        }
+        let fadeTop = fades.map(\.frame.minY).min() ?? bottom - 32
         print(
-            "QA-INFO: \(screen): Amount \(amount.frame), Done \(done?.frame ?? .null), keyboard \(keyboard.frame)")
-        if amount.frame.maxY > bottom {
-            problems.append("\(screen): the Amount field is under the keyboard or its Done")
+            "QA-INFO: \(screen): Amount \(amount.frame), help \(help.frame), Done \(done?.frame ?? .null), "
+                + "keyboard \(keyboard.frame), fade from \(fadeTop)")
+        for (frame, title) in [(amount.frame, "the Amount field"), (help.frame, "the help under Amount")]
+        where frame.maxY > min(bottom, fadeTop) + FadeQAChecks.slack {
+            problems.append("\(screen): \(title) is under the keyboard, its Done or the fade over Done")
         }
         return problems
     }
@@ -749,11 +783,11 @@ final class ScreensQATests: XCTestCase {
         if !heading.label.contains(counted) {
             problems.append("\(screen): the Ingredients heading says “\(heading.label)”, want “\(counted)”")
         }
-        // Two shots in every config, each at a place that doesn't turn on a few points: the heading
-        // up under the top bars, and the list's last row resting just above the bottom bar. Light
-        // and dark took different shots when the end shot hung on whether the first showed every
-        // row whole (Hark's build 123 review, round 9, item 10). A list too long for the two gets
-        // a middle shot for each row they leave out.
+        // The heading up under the top bars, then (where the list doesn't fit there) the list's
+        // last row resting just above the bottom bar. Light and dark took different shots when the
+        // end shot hung on whether the first showed every row whole in its pixels (Hark's build
+        // 123 review, round 9, item 10), so the end turns on the layout alone. A list too long
+        // for the two gets a middle shot for each row they leave out.
         var shownWhole = Set<Int>()
         func look(_ name: String) {
             let shot = capture(app)
@@ -769,10 +803,46 @@ final class ScreensQATests: XCTestCase {
             keep(shot, "\(screen) › Ingredients\(name) (\(mode))")
         }
         bringNearTop(heading, in: app)
-        look("")
         let last = rows.element(boundBy: count - 1)
-        bringNearTop(last, in: app, atBottom: true)
-        look(" › end")
+        // Whether the whole list fits between the bars under its heading: from the layout (the
+        // heading's top to the last row's bottom), not from where the drag left the page, so light
+        // and dark decide alike. Where it fits, the end would be the top shot again, and the
+        // end's drag pulled the page back down, scrolled less than the top shot (Hark's build 123
+        // review, round 10, item 7): there's one shot (qa-screenshots.py SHOWN_IN).
+        let (barTop, barBottom) = barEdges(app)
+        let span = last.frame.maxY - heading.frame.minY
+        let room = (barBottom - 8) - (barTop + 8)
+        print(
+            "QA-INFO: \(screen): the list runs \(Int(span)) pt, with \(Int(room)) pt between the bars; "
+                + "its heading at \(Int(heading.frame.minY)), the top bars end at \(Int(barTop))")
+        // Under its heading, the list says it goes on (Hark's build 123 review, round 10, item 1).
+        // This page scrolls freely, with no tabs and no place it settles at, so where a row falls
+        // against Add to Library's fade turns on where a drag stops: when the next row doesn't
+        // peek, the heading's count ("15 items") is what says there's more, and it must be there.
+        let peek = FadeQAChecks.checkPeek(
+            FadeQAChecks.frames("catalogRecipe.ingredient", in: app), in: app,
+            screen: "\(screen) › Ingredients (\(mode))")
+        if !peek.isEmpty {
+            print("QA-INFO: \(peek.joined(separator: "; ")); the heading says “\(heading.label)”")
+            if !heading.label.contains(counted) { problems += peek }
+        }
+        look("")
+        if span <= room {
+            print("QA-SKIP: “\(screen) › Ingredients › end” left out: the whole list fits under its heading")
+        } else {
+            let topShotEnd = last.frame.maxY
+            bringNearTop(last, in: app, atBottom: true)
+            // The end shot is never scrolled less than the top shot, and its last row is whole.
+            if last.frame.maxY > topShotEnd + 2 {
+                problems.append(
+                    "\(screen): the Ingredients end is scrolled less than the top shot (the last row at "
+                        + "\(Int(last.frame.maxY)) pt, \(Int(topShotEnd)) pt in the top shot)")
+            }
+            look(" › end")
+            if !shownWhole.contains(count - 1) {
+                problems.append("\(screen): the Ingredients end doesn’t show the last row whole")
+            }
+        }
         for page in 0..<3 {
             guard let missing = (0..<count).first(where: { !shownWhole.contains($0) }) else { break }
             let before = shownWhole.count
@@ -795,21 +865,65 @@ final class ScreensQATests: XCTestCase {
         }
     }
 
+    /// Where the top bars end and the bottom bar (with its fade) starts.
+    @MainActor
+    private func barEdges(_ app: XCUIApplication) -> (top: CGFloat, bottom: CGFloat) {
+        let screen = app.frame
+        let covers = FadeQAChecks.covers(app) ?? []
+        let top =
+            covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max()
+            ?? max(screen.minY + 100, navigationBottom(app))
+        let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY - 100
+        return (top, bottom)
+    }
+
+    /// Where the navigation bar stops covering the page, for a page that reports no top bar: the
+    /// bar's bottom, or on an iPad, where the tabs take the top row and the recipe's name drops
+    /// to a row under the bar's own frame (bar 32-86, name 97-118 in landscape), 20 points under
+    /// the name, where its fade ends. Aiming 100 points down left the Ingredients heading under
+    /// the bar on a large iPhone and faded under the name on an iPad (Hark's build 123 review,
+    /// round 10, item 7).
+    @MainActor
+    private func navigationBottom(_ app: XCUIApplication) -> CGFloat {
+        guard let root = try? app.snapshot() else { return 0 }
+        let screen = root.frame
+        let edges = Self.all(in: root, of: .navigationBar)
+            .filter { !$0.frame.isEmpty && $0.frame.intersects(screen) && $0.frame.midY < screen.midY }
+            .map { bar in
+                let below = Self.all(in: bar, of: .staticText).map(\.frame)
+                    .filter { !$0.isEmpty && $0.maxY > bar.frame.maxY + 1 }.map { $0.maxY + 20 }
+                return max(bar.frame.maxY, below.max() ?? 0)
+            }
+        return edges.max() ?? 0
+    }
+
     /// Drags the page so `element` rests just under the top bars, each drag starting on the
     /// content above the bottom bar's fade: on a small phone the element starts under Add to
     /// Library, and a drag from there (`FadeQAChecks.bringUnderTopBars`) didn't move the page.
     @MainActor
     /// With `atBottom`, the element's bottom rests just above the bottom bar instead.
     private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication, atBottom: Bool = false) {
-        for _ in 0..<6 {
+        // What a drag loses before the page moves (the touch's slop), learned from the last drag
+        // and added to the next: a 15-point correction moved the page only a few points, so
+        // light and dark stopped 30 points apart on the upright iPad (Hark's build 123 review,
+        // round 10, item 7).
+        var lost: CGFloat = 0
+        for _ in 0..<8 {
+            // Measured once the page has stopped: on a landscape iPad a drag carried on after its
+            // check and left the heading 90 points up under the bar in one appearance only, so
+            // that appearance alone took a middle shot (Hark's build 123 review, round 10, item 7).
+            waitForFrame(element)
             let screen = app.frame
-            let covers = FadeQAChecks.covers(app) ?? []
-            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY + 100
-            let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY - 100
-            let distance = atBottom ? element.frame.maxY - (bottom - 8) : element.frame.minY - (top + 8)
-            guard abs(distance) > 12 else { return }
+            let (top, bottom) = barEdges(app)
+            // At the bottom it aims 20 points above the bar's fade, so a drag that stops within
+            // the 8 points allowed still leaves the element whole (on a small phone the last
+            // ingredient stopped 1 point into the fade).
+            let distance = atBottom ? element.frame.maxY - (bottom - 20) : element.frame.minY - (top + 8)
+            guard abs(distance) > 8 else { return }
             let room = bottom - top - 60
-            let move = distance > 0 ? min(distance, room) : max(distance, -room)
+            let wanted = distance > 0 ? min(distance, room) : max(distance, -room)
+            let move = wanted > 0 ? min(wanted + lost, room) : max(wanted - lost, -room)
+            let before = atBottom ? element.frame.maxY : element.frame.minY
             let startY = move > 0 ? bottom - 20 : top + 40
             let start = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: screen.width * 0.5, dy: startY))
@@ -818,6 +932,24 @@ final class ScreensQATests: XCTestCase {
                 forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -move)), withVelocity: .slow,
                 thenHoldForDuration: 0.3)
             sleep(1)
+            waitForFrame(element)
+            let moved = before - (atBottom ? element.frame.maxY : element.frame.minY)
+            // Only a drag that moved less than it asked, the same way: one that carried on past
+            // the mark teaches nothing about the slop.
+            if moved * move > 0 { lost = min(max(abs(move) - abs(moved), 0), 40) }
+        }
+        waitForFrame(element)
+    }
+
+    /// Waits (up to 3 seconds) until `element` stops moving between two looks half a second apart.
+    @MainActor
+    private func waitForFrame(_ element: XCUIElement) {
+        var last = element.frame
+        for _ in 0..<6 {
+            usleep(500_000)
+            let now = element.frame
+            if abs(now.minY - last.minY) < 1 { return }
+            last = now
         }
     }
 
@@ -900,6 +1032,13 @@ final class ScreensQATests: XCTestCase {
             app.swipeUp(velocity: .slow)
         }
         sleep(1)
+    }
+
+    /// The ingredient photos on the screen's list (a row can carry the identifier too, with a
+    /// wider frame).
+    @MainActor
+    private func ingredientThumbs(_ app: XCUIApplication) -> [CGRect] {
+        FadeQAChecks.frames(QAMarkers.ingredientThumb, in: app).filter { abs($0.width - $0.height) < 4 }
     }
 
     /// After `pinPicker`: a tab whose first row went up under the pinned picker (Bow Tie Pasta

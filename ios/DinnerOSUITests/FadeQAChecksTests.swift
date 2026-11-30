@@ -77,4 +77,49 @@ final class FadeQAChecksTests: XCTestCase {
         XCTAssertEqual(FadeQAChecks.cover(over: frame, in: covers), covers[2])
         XCTAssertNil(FadeQAChecks.cover(over: CGRect(x: 16, y: 300, width: 368, height: 30), in: covers))
     }
+
+    // MARK: The next row peeks
+
+    private func rows(_ count: Int, from top: CGFloat = 200, pitch: CGFloat = 62) -> [CGRect] {
+        (0..<count).map { CGRect(x: 16, y: top + CGFloat($0) * pitch, width: 48, height: 48) }
+    }
+
+    func testTheBottomEdgeIsTheBottomFade() {
+        XCTAssertEqual(FadeQAChecks.bottomEdge(covers: covers, screen: screen), 628)
+        let bars = covers.filter { !$0.isFade }
+        XCTAssertEqual(FadeQAChecks.bottomEdge(covers: bars, screen: screen), 660)
+        XCTAssertNil(FadeQAChecks.bottomEdge(covers: [], screen: screen))
+    }
+
+    /// The imported recipe on a large iPhone: the eighth row 9 points into the fade.
+    func testARowHiddenInTheFadeFails() {
+        let list = rows(17)
+        let problems = FadeQAChecks.peekProblems(rows: list, fadeTop: list[7].minY - 9, screen: "Recipe")
+        XCTAssertEqual(problems.count, 1)
+        XCTAssertTrue(problems[0].contains("7 of 17"), problems[0])
+    }
+
+    /// A blank band: the next row starts below the fade's top.
+    func testABlankBandAboveTheFadeFails() {
+        let list = rows(17)
+        XCTAssertEqual(FadeQAChecks.peekProblems(rows: list, fadeTop: list[7].minY - 2, screen: "R").count, 1)
+        XCTAssertEqual(FadeQAChecks.peekProblems(rows: list, fadeTop: list[6].maxY + 4, screen: "R").count, 1)
+    }
+
+    /// Pine Nuts, 23 points out: passes.
+    func testAPeekingRowPasses() {
+        let list = rows(13)
+        XCTAssertTrue(FadeQAChecks.peekProblems(rows: list, fadeTop: list[8].minY + 23, screen: "R").isEmpty)
+    }
+
+    /// A row with only its last few points under the fade reads as whole: fails.
+    func testANearlyWholeRowFails() {
+        let list = rows(13)
+        XCTAssertEqual(FadeQAChecks.peekProblems(rows: list, fadeTop: list[8].maxY - 6, screen: "R").count, 1)
+    }
+
+    func testAWholeListPasses() {
+        XCTAssertTrue(FadeQAChecks.peekProblems(rows: rows(4), fadeTop: 600, screen: "R").isEmpty)
+        XCTAssertTrue(FadeQAChecks.peekProblems(rows: [], fadeTop: 600, screen: "R").isEmpty)
+    }
 }

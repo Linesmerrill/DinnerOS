@@ -66,26 +66,13 @@ ALLOWED_PAIRS = {
     # On an iPad, the cooking screen at rest from Start Cooking on a scrolled recipe page and from
     # the recipe page at its top: both panes at their tops (Hark's review, build 121 round 2, item 1).
     "iPad cooking screen at its top, from either way in": frozenset({"start-cooking-steps", "cooking-imported"}),
-    # Where the freeze card and both cards under it fit (the upright iPad), both shots frame the
-    # freeze card at the top (Hark's build 123 review, round 2, item 9).
-    "Freeze card with both cards in view": frozenset(
-        {"shop-freeze-card-order", "shop-freeze-card-this-week-s-cost"}),
     # The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
     "Imported ingredients that fit on the screen": frozenset(
         {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end"}),
-    # The starter's end shot is taken in every config (Hark's build 123 review, round 9, item 10):
-    # where its list fits and the page can't go further, it is the top shot.
-    "Starter ingredients that fit on the screen": frozenset(
-        {"recipe-page-starter-shared-recipes-ingredients", "recipe-page-starter-shared-recipes-ingredients-end"}),
     "Imported ingredients that fit, middle and end": frozenset(
         {"recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end"}),
     "Imported ingredients that fit, top and middle": frozenset(
         {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle"}),
-    # Where the whole Shop page fits as it opens (the upright iPad), the freeze card already sits
-    # just under the week bar with the order card whole, so the order shot is the screen as it
-    # opens (Hark's build 123 review, round 8).
-    "Shop that fits, as it opens and at the order card": frozenset(
-        {"shop-freeze-card", "shop-freeze-card-order"}),
     # On a landscape iPad the middle of the imported list is where Start Cooking from a scrolled
     # recipe page lands (Hark's build 123 review, round 8).
     "iPad imported list middle, from either way in": frozenset(

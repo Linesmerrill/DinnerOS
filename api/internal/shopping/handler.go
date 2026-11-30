@@ -950,6 +950,17 @@ func amounts(list []Amount) ([]AmountResponse, string) {
 	return out, strings.Join(texts, " + ")
 }
 
+// kitchenText is a stored amount as a person says what's at home, or "" when
+// it can't be read.
+func kitchenText(a Amount) string {
+	q, err1 := ingredients.ParseQuantity(a.Quantity)
+	u, err2 := ingredients.LookupUnit(a.Unit)
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	return ingredients.KitchenAmountText(q, u)
+}
+
 // haveText says what's at home when the pantry has some but not enough:
 // "You have 12 oz of the 20 oz needed." Empty otherwise.
 func haveText(s LineSource) string {
@@ -959,10 +970,15 @@ func haveText(s LineSource) string {
 	if s.OnHand == nil || s.Needed == nil {
 		return ""
 	}
-	_, have := amounts([]Amount{*s.OnHand})
+	have := kitchenText(*s.OnHand)
 	_, need := amounts([]Amount{*s.Needed})
 	if have == "" || need == "" {
 		return ""
+	}
+	// What's at home reads as a kitchen amount, "6 oz" not "6.08 oz" (Hark's
+	// build 123 review), unless rounding makes it read as all that's needed.
+	if have == need {
+		_, have = amounts([]Amount{*s.OnHand})
 	}
 	// No-break spaces keep "10 oz" on one line when the row wraps.
 	keep := strings.NewReplacer(" ", "\u00a0")

@@ -250,6 +250,13 @@ func TestGroceryItemShortOfWhatTheWeekNeeds(t *testing.T) {
 		t.Errorf("amounts = %+v", got.Amounts)
 	}
 
+	// What's at home reads as a kitchen amount (Hark's build 123 review: 6.08 oz).
+	odd := grocery.Amount{Quantity: ingredients.NewQuantity(152, 25), Unit: oz}
+	item.OnHand = &odd
+	if got := newGroceryItemResponse(item); got.OnHandText != "You have 6\u00a0oz. Buy more." {
+		t.Errorf("rounded on-hand text = %q", got.OnHandText)
+	}
+
 	item.OnHand, item.Needed = nil, nil
 	if got := newGroceryItemResponse(item); got.QuantityText != "8 oz" || got.OnHandText != "" {
 		t.Errorf("covered text = %q / %q", got.QuantityText, got.OnHandText)

@@ -16,6 +16,10 @@ final class ShopSameAsQATests: XCTestCase {
 
     private var mode: String { ProcessInfo.processInfo.environment["QA_MODE"] ?? "light" }
 
+    /// The least brightness range across the search field's inside: about 200 drawn normally,
+    /// under 30 faded out.
+    static let searchFieldContrast = 60
+
     @MainActor
     func testSameAsOffersAPastWeeksItem() throws {
         let own = try ownHousehold("same-as") { own in
@@ -70,7 +74,20 @@ final class ShopSameAsQATests: XCTestCase {
             choice("White Wine Vinegar", in: app).exists, "The picker offers White Wine Vinegar as the same as itself")
         XCTAssertTrue(choice("Udon Noodles", in: app).exists, "Udon Noodles from last week isn’t offered")
         XCTAssertTrue(choice("Shallot", in: app).exists, "Shallot from this week isn’t offered")
-        snap(app, "Shop › Same As › This week, past weeks and pantry (\(mode))")
+        // The search field is drawn at full strength, its "Search" and magnifier plain against
+        // the field: on iPad it showed at about 1.1:1 (Hark's build 123 review, round 10, item
+        // 4). Where it shows before it's tapped (the Duo folds it into a button).
+        let picked = capture(app)
+        let field = app.searchFields.firstMatch
+        if field.exists, !field.frame.isEmpty, let image = picked.image {
+            let frame = field.frame
+            let inside = frame.insetBy(dx: frame.height / 2, dy: frame.height / 4)
+            let range = QAShotCompare.brightnessRange(image, in: inside)
+            print("QA-INFO: Same As search field at \(frame), brightness range \(range)")
+            XCTAssertGreaterThanOrEqual(
+                range, Self.searchFieldContrast, "The search field’s “Search” is faded (brightness range \(range))")
+        }
+        keep(picked, "Shop › Same As › This week, past weeks and pantry (\(mode))")
 
         // Search covers past weeks.
         let search = app.searchFields.firstMatch

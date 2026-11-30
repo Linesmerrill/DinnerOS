@@ -141,10 +141,16 @@ final class QAShotCompareTests: XCTestCase {
         // shot are never allowed to match (Hark's build 123 review, round 2, item 9).
         XCTAssertFalse(QAShotCompare.isAllowedPair("Pantry (light)", "Pantry › scrolled to Butter (light)"))
         XCTAssertFalse(QAShotCompare.isAllowedPair("Shop › scrolled to Flour (dark)", "Shop (dark)"))
-        XCTAssertTrue(
+        // A freeze card shot or the starter's end that repeats the shot before it is left out,
+        // never allowed (Hark's build 123 review, round 10, item 7).
+        XCTAssertFalse(
             QAShotCompare.isAllowedPair(
                 "Shop › Freeze card › order (light)", "Shop › Freeze card › this week’s cost (light)"))
-        XCTAssertTrue(QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › order (light)"))
+        XCTAssertFalse(QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › order (light)"))
+        XCTAssertFalse(
+            QAShotCompare.isAllowedPair(
+                "Recipe page › starter (Shared Recipes) › Ingredients (dark)",
+                "Recipe page › starter (Shared Recipes) › Ingredients › end (dark)"))
         XCTAssertFalse(
             QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › this week’s cost (light)"))
         XCTAssertFalse(QAShotCompare.isAllowedPair("Pantry", "Shop › scrolled to Flour"))

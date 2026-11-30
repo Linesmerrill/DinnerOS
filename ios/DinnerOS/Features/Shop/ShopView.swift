@@ -2382,7 +2382,10 @@ private struct SameItemSheet: View {
                 offered = await loadOffered()
                 isLoading = false
             }
-            .searchable(text: $query, prompt: "Search")
+            // On iPad the field sits under the title, and there iOS fades it as the list moves
+            // under the bar: at rest its "Search" showed at about 1.1:1 (Hark's build 123 review,
+            // round 10, item 4). Always shown, it's drawn in the system's own colors.
+            .searchable(text: $query, placement: Self.searchPlacement, prompt: "Search")
             .navigationTitle(SameItemChoice.pickerTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2393,6 +2396,11 @@ private struct SameItemSheet: View {
         }
         // Full height, so the search field shows without dragging the sheet up first.
         .presentationDetents([.large])
+    }
+
+    /// Under the title, always shown, on iPad; where iOS puts it (the bottom) on iPhone.
+    @MainActor private static var searchPlacement: SearchFieldPlacement {
+        UIDevice.current.userInterfaceIdiom == .pad ? .navigationBarDrawer(displayMode: .always) : .automatic
     }
 }
 

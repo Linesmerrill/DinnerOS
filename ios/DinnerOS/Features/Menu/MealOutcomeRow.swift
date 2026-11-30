@@ -33,8 +33,14 @@ struct MealOutcomeRow: View {
         case nothing
     }
 
-    nonisolated static func content(outcome: MealOutcome?, nightHasPassed: Bool, holdsSpace: Bool) -> Content {
-        if case .skipped = outcome { return .madeIt }
+    /// A meal marked not made on a day still ahead can't be made yet, so it offers nothing.
+    nonisolated static func content(
+        outcome: MealOutcome?, nightHasPassed: Bool, holdsSpace: Bool, dayIsAhead: Bool = false
+    ) -> Content {
+        if case .skipped = outcome {
+            if !dayIsAhead { return .madeIt }
+            return holdsSpace ? .heldSpace : .nothing
+        }
         if shows(outcome: outcome, nightHasPassed: nightHasPassed) { return .didntMakeIt }
         return holdsSpace ? .heldSpace : .nothing
     }
@@ -58,7 +64,8 @@ struct MealOutcomeRow: View {
                 undoRow(undoable)
             } else {
                 switch Self.content(
-                    outcome: outcome, nightHasPassed: MealNight.hasPassed(date: entry.date), holdsSpace: holdsSpace)
+                    outcome: outcome, nightHasPassed: MealNight.hasPassed(date: entry.date), holdsSpace: holdsSpace,
+                    dayIsAhead: !events.canMarkMade(entry))
                 {
                 case .madeIt:
                     Button("I Made It", systemImage: "checkmark") {

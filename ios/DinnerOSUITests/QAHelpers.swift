@@ -195,14 +195,6 @@ enum QAShotCompare {
         "Menu search, one card each": ["menu-search-typed-imported", "menu-search-typed-typed-by-hand"],
         "Household with and without Plus": ["household-new-household", "household"],
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
-        // Where the freeze card and both cards under it fit (the upright iPad), both shots frame
-        // the freeze card at the top (Hark's build 123 review, round 2, item 9).
-        "Freeze card with both cards in view": [
-            "shop-freeze-card-order", "shop-freeze-card-this-week-s-cost",
-        ],
-        // Where the whole Shop page fits as it opens (the upright iPad), the order shot is the
-        // screen as it opens (Hark's build 123 review, round 8).
-        "Shop that fits, as it opens and at the order card": ["shop-freeze-card", "shop-freeze-card-order"],
         // On a landscape iPad the middle of the imported list is where Start Cooking from a
         // scrolled recipe page lands (Hark's build 123 review, round 8).
         "iPad imported list middle, from either way in": [
@@ -222,11 +214,6 @@ enum QAShotCompare {
         // The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
         "Imported ingredients that fit on the screen": [
             "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end",
-        ],
-        // The starter's end shot is taken in every config (Hark's build 123 review, round 9,
-        // item 10): where its list fits and the page can't go further, it is the top shot.
-        "Starter ingredients that fit on the screen": [
-            "recipe-page-starter-shared-recipes-ingredients", "recipe-page-starter-shared-recipes-ingredients-end",
         ],
         "Imported ingredients that fit, middle and end": [
             "recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end",
@@ -471,7 +458,9 @@ extension XCTestCase {
 
     /// Whether this test's screenshots go to Hark (scripts/qa-screenshots.py TESTS).
     var publishesScreenshots: Bool {
-        let published = ["AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests"]
+        let published = [
+            "AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests", "ShopPrepQATests",
+        ]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
     }
 

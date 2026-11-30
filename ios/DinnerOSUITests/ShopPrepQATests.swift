@@ -87,9 +87,14 @@ final class ShopPrepQATests: XCTestCase {
         // shows both whole (Hark's build 123 review, round 2, item 9: the upright iPad's shots
         // had scrolled the freeze card away). Where they can't both fit, the card comes up under
         // the week bar on its own.
+        // A card the last kept shot already shows whole, clear of the week bar and the Walmart
+        // note's fade, gets no shot of its own: it would repeat that shot (Hark's build 123
+        // review, round 10, item 7: on the upright iPad all three shots were one screen). The
+        // publisher lets it be left out beside that shot (qa-screenshots.py SHOWN_IN).
         // The freeze card's title ("2 bags to freeze"): the card's own element starts below it.
         let title = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' to freeze'")).firstMatch
         let importPrices = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Import Prices'")).firstMatch
+        var shown = "Shop › Freeze card"
         for next in cards {
             let screen = "Shop › Freeze card › \(next.shot)"
             guard next.top.exists, let last = next.rows.last?.1 else {
@@ -98,6 +103,15 @@ final class ShopPrepQATests: XCTestCase {
             }
             // The whole card, down to its last row.
             let end = next.shot == "order" || !importPrices.exists ? last : importPrices
+            let whole = [next.top, end] + next.rows.map(\.1)
+            if Self.allClear(whole, in: app, screen: screen) {
+                print("QA-SKIP: “\(screen)” left out: “\(shown)” already shows the card whole")
+                let still = capture(app)
+                for (what, row) in next.rows {
+                    fades += FadeQAChecks.checkClear(row, what: what, in: app, screen: shown, image: still.image)
+                }
+                continue
+            }
             if Self.fitsWith(title, through: end, in: app) {
                 Self.bringJustUnderTopBars(title, in: app)
                 print("QA-INFO: \(screen): the freeze card and the card fit together")
@@ -116,6 +130,7 @@ final class ShopPrepQATests: XCTestCase {
                 fades += FadeQAChecks.checkClear(row, what: what, in: app, screen: screen, image: shot.image)
             }
             keep(shot, "\(screen) (\(mode))")
+            shown = screen
         }
         // The end of the list: its last rows rest whole above the Walmart note, not ghosted in
         // its fade (Add Prices on a large iPhone).
@@ -123,6 +138,15 @@ final class ShopPrepQATests: XCTestCase {
         fades += FadeQAChecks.checkRest(app, screen: "Shop, scrolled to the end", edges: .bottom)
         XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
         app.terminate()
+    }
+
+    /// Whether every one of `elements` rests whole on the screen, clear of the bars and fades.
+    /// From the layout alone, never the pixels, so light and dark decide alike.
+    @MainActor
+    static func allClear(_ elements: [XCUIElement], in app: XCUIApplication, screen: String) -> Bool {
+        elements.allSatisfy {
+            $0.exists && FadeQAChecks.checkClear($0, what: "a row", in: app, screen: screen).isEmpty
+        }
     }
 
     /// The room a card leaves above its title and below its last row, with a little to spare.
