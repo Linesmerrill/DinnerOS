@@ -34,9 +34,8 @@ const (
 	AASAPath   = "/.well-known/apple-app-site-association"
 )
 
-// TestFlightURL is TestFlight on the App Store. DinnerOS is distributed
-// through TestFlight while it's in private testing.
-const TestFlightURL = "https://apps.apple.com/app/testflight/id899247664"
+// AppStoreURL is DinnerOS's App Store listing.
+const AppStoreURL = "https://apps.apple.com/app/id6812159676"
 
 const (
 	defaultAppName   = "DinnerOS"
@@ -87,9 +86,9 @@ func NewHandler(opts Options) *Handler {
 
 	var page bytes.Buffer
 	err := invitePage.Execute(&page, map[string]any{
-		"AppName":       appName,
-		"Scheme":        scheme,
-		"TestFlightURL": TestFlightURL,
+		"AppName":     appName,
+		"Scheme":      scheme,
+		"AppStoreURL": AppStoreURL,
 		// Both are constants in this file, hashed into the CSP below.
 		"Style":  template.CSS(inviteStyle), //nolint:gosec // constant
 		"Script": template.JS(inviteScript), //nolint:gosec // constant
@@ -233,10 +232,8 @@ var invitePage = template.Must(template.New("invite").Parse(`<!doctype html>
 <a id="open" class="button" href="#" hidden>Open in {{.AppName}}</a>
 <div id="help">
 <h2>Don't have {{.AppName}} yet?</h2>
-<p class="note">{{.AppName}} is in private testing.</p>
 <ol>
-<li>Install <a href="{{.TestFlightURL}}">TestFlight</a> from the App Store.</li>
-<li>Accept the TestFlight invite email to install {{.AppName}}.</li>
+<li>Download <a href="{{.AppStoreURL}}">{{.AppName}}</a> from the App Store.</li>
 <li>Come back to this page and tap <strong>Open in {{.AppName}}</strong>.</li>
 </ol>
 <h2>Or enter your invite code</h2>
