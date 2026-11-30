@@ -161,24 +161,49 @@ private struct DSMenuLayer: View {
     }
 
     /// What a list row's menu keeps clear of, over the whole screen: the status bar and the
-    /// toolbar at the top, the tab bar and home indicator at the bottom (on an iPad the tabs are
-    /// at the top, so only a margin), with a margin so the last row isn't flush with the tab bar
-    /// (Hark's build 123 review, round 8).
-    private func screenInsets(width: CGFloat, pageTop: CGFloat) -> EdgeInsets {
-        let window =
-            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets ?? .zero
+    /// toolbar at the top, and the tab bar at the bottom, measured where it's drawn (on iOS 26 a
+    /// small iPhone's floating bar starts 83 points up; an iPad's tabs are at the top, and the
+    /// iPhone Duo's cover screen has them in its side rail), with a margin so the last row isn't
+    /// flush with it (Hark's build 123 review, round 8).
+    private func screenInsets(width: CGFloat, height: CGFloat, pageTop: CGFloat) -> EdgeInsets {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+        let safe = window?.safeAreaInsets ?? .zero
         let isWide = width >= 700
+        let tabBarTop = window.flatMap { Self.bottomTabBarTop(in: $0) }
+        let bottom =
+            tabBarTop.map { max(0, (window?.bounds.height ?? height) - $0) }
+            ?? (safe.bottom + (isWide ? 0 : 49))
         return EdgeInsets(
-            top: max(window.top + (isWide ? 72 : 52), pageTop) + DS.Space.s, leading: window.left,
-            bottom: window.bottom + (isWide ? 0 : 49) + DS.Space.m, trailing: window.right)
+            top: max(safe.top + (isWide ? 72 : 44), pageTop) + DS.Space.s, leading: safe.left,
+            bottom: bottom + DS.Space.s, trailing: safe.right)
+    }
+
+    /// The top of a tab bar shown along the bottom of the window, if there is one.
+    private static func bottomTabBarTop(in window: UIWindow) -> CGFloat? {
+        var found: CGFloat?
+        func visit(_ view: UIView) {
+            if let bar = view as? UITabBar, !bar.isHidden, bar.alpha > 0.01, bar.window != nil {
+                let frame = bar.convert(bar.bounds, to: window)
+                if frame.height > 0, frame.minY > window.bounds.midY {
+                    found = min(found ?? frame.minY, frame.minY)
+                }
+                return
+            }
+            view.subviews.forEach(visit)
+        }
+        visit(window)
+        return found
     }
 
     private func layer(pageTop: CGFloat) -> some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             let local = anchor.offsetBy(dx: -origin.x, dy: -origin.y)
-            let insets = flips ? screenInsets(width: proxy.size.width, pageTop: pageTop) : proxy.safeAreaInsets
+            let insets =
+                flips
+                ? screenInsets(width: proxy.size.width, height: proxy.size.height, pageTop: pageTop)
+                : proxy.safeAreaInsets
             let trailing = DSMenuPlacement.trailingEdge(
                 anchor: local, containerWidth: proxy.size.width, trailingInset: insets.trailing)
             let roomBottom = proxy.size.height - insets.bottom
@@ -275,7 +300,7 @@ private struct DSMenuCard: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if let group = item.group, index > 0 {
                     // A wider gap than a row's line, like a system menu's groups.
-                    DS.Colors.menuGroupGap.frame(height: DS.Space.s)
+                    DS.Colors.menuGroupGap.frame(height: DS.Space.xs)
                     if !group.isEmpty { groupHeading(group) }
                 } else if let group = item.group, !group.isEmpty {
                     groupHeading(group)
@@ -310,7 +335,6 @@ private struct DSMenuCard: View {
                 .accessibilityAddTraits(item.isChecked ? .isSelected : [])
             }
         }
-        .padding(.vertical, DS.Space.xxs)
         .frame(minWidth: DS.Size.menuMinWidth, alignment: .leading)
     }
 
@@ -319,7 +343,7 @@ private struct DSMenuCard: View {
             .font(DS.Typography.footnote.weight(.semibold))
             .foregroundStyle(DS.Colors.secondaryText)
             .padding(.horizontal, DS.Space.l)
-            .padding(.top, DS.Space.s)
+            .padding(.top, DS.Space.xs)
             .padding(.bottom, DS.Space.xxs)
             .accessibilityAddTraits(.isHeader)
     }

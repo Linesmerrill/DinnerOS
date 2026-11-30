@@ -7,6 +7,8 @@ struct ShopView: View {
     @Environment(HouseholdStore.self) private var households
     @Environment(UsualsStore.self) private var usuals: UsualsStore?
 
+    /// A Shop line's menu, while it's open (`ShopWeekList` sets it).
+    @State private var rowMenu: ShopRowMenu?
     @State private var choice: ProductChoice?
     @State private var isEditingStore = false
     @State private var isShowingSavedProducts = false
@@ -57,6 +59,13 @@ struct ShopView: View {
                 }
             }
             .dsMenuPopover(isPresented: $showsOptions, anchor: optionsAnchor, items: optionItems)
+            // A line's menu, over the list, the week bar and the Open in Walmart bar, as a system
+            // menu would be: under the week bar a small iPhone had room for part of Change
+            // Product's menu (Hark's build 123 review, round 8). It's placed wholly on screen.
+            .dsMenuPopover(
+                isPresented: Binding(get: { rowMenu != nil }, set: { if !$0 { rowMenu = nil } }),
+                anchor: rowMenu?.anchor ?? .zero, items: rowMenu?.items ?? [], flips: true
+            )
             // Bell, +, more (`TabHeader`): the bell's modifier outside the tab's own toolbar.
             .toolbar { toolbar }
             .notificationsToolbar()
@@ -155,7 +164,7 @@ struct ShopView: View {
             if shopping.isConfigured {
                 // Its own scrim, under its Walmart bar (`ShopWeekList`).
                 ShopWeekList(
-                    choose: { choice = $0 }, openStoreSetup: { isEditingStore = true },
+                    rowMenu: $rowMenu, choose: { choice = $0 }, openStoreSetup: { isEditingStore = true },
                     openWeekCost: { weekCostSheet = $0 }, openPrep: { isShowingPrep = true })
             } else {
                 ShopSetupView()
@@ -214,6 +223,9 @@ struct ShopView: View {
 /// The week's match: lines needing a product, ready lines with package counts, and lines
 /// left out, with the handoff button pinned below.
 private struct ShopWeekList: View {
+    /// A line's menu, while it's open: its rows and where its button is. Drawn by `ShopView`,
+    /// over the week bar too.
+    @Binding var rowMenu: ShopRowMenu?
     let choose: (ProductChoice) -> Void
     let openStoreSetup: () -> Void
     let openWeekCost: (WeekCostSheet) -> Void
@@ -231,8 +243,6 @@ private struct ShopWeekList: View {
     @State private var showsNotIncluded = false
     /// The item being linked to another, while the picker is open.
     @State private var sameItemTarget: SameItemTarget?
-    /// A line's menu, while it's open: its rows and where its button is.
-    @State private var rowMenu: ShopRowMenu?
     @State private var isRequestingStore = false
     @State private var showsLeftOut = false
     /// Lines with a leave-out or put-back in flight, by row ID.
@@ -384,12 +394,6 @@ private struct ShopWeekList: View {
                 ShopHandoffBar(proposal: proposal)
             }
         }
-        // A line's menu, over the list and the Open in Walmart bar. It opens above a line low on
-        // the screen, and scrolls when it's taller than the room it has, so every row of it can
-        // be reached on a small iPhone and an iPad on its side (Hark's build 123 review).
-        .dsMenuPopover(
-            isPresented: Binding(get: { rowMenu != nil }, set: { if !$0 { rowMenu = nil } }),
-            anchor: rowMenu?.anchor ?? .zero, items: rowMenu?.items ?? [], flips: true)
     }
 
     @ViewBuilder
@@ -1109,7 +1113,13 @@ private struct ReadyLineRow: View {
                 remove.lineMeals = options.meals
             }
             var more = remove.menuItems
-            if !items.isEmpty, more[0].group == nil { more[0].group = "" }
+            // Same As Another Item… is about what's bought, so it joins Change Product's group
+            // with no gap: the whole menu fits a small iPhone (Hark's build 123 review, round 8).
+            if !items.isEmpty, more[0].group == "", more[0].title == ShopRemoveOptions.sameAsTitle {
+                more[0].group = nil
+            } else if !items.isEmpty, more[0].group == nil {
+                more[0].group = ""
+            }
             items += more
         }
         return items
