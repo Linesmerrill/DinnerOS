@@ -72,6 +72,33 @@ var keyPhotos = map[string]string{
 	"pork chop":         "554a3a04fd2cb9324b8b456e-d68749c2.png",
 	"pork chops":        "554a3a04fd2cb9324b8b456e-d68749c2.png",
 	"tofu":              "68d57d91d232ff05cfc441d1-8909ca87.png",
+	// Every protein a recipe can be swapped to (customize's table), so a swap never shows letters
+	// where its photo goes (build 123 round 9 sweep: Ground Turkey on a catalog copy without its
+	// photo). Production's catalog photos; the catalog has none of sirloin or cod and none stored
+	// for salmon fillets, so those show the same food under the catalog's name (Ranch Steak,
+	// Tilapia, Salmon, Italian Chicken Sausage Mix).
+	"ground beef":             "554a35754dab71d76f8b4568-701b4bc8.png",
+	"ground pork":             "64b6744ba7c1f8a1e13bab68-2ee8d35b.png",
+	"ground turkey":           "5613edecf8b25e003c8b4567-98a80922.png",
+	"ground chicken":          "64b67450d4684302b8753ec4-0fea2ffd.png",
+	"chopped chicken breast":  "64aee763bf53a3eb58aab739-0eed08c8.png",
+	"chicken breast strips":   "5ab2a22030006c610e61b892-5690f4a0.png",
+	"chicken cutlets":         "59c2b202c288007f56514711-4f7e3ff4.png",
+	"chicken breasts":         "554a2efafd2cb9ce488b4567.png",
+	"diced chicken thighs":    "642c39c6a0dc9f0d1209205f-0ffca9bc.png",
+	"pork tenderloin":         "5567235df8b25e472f8b4567-07475c37.png",
+	"pork cutlets":            "5a562d47c2880076fb73e771-04ac922b.jpg",
+	"sirloin steak":           "5a5fb3c32c3e084568258352-44ec0f84.png",
+	"ranch steak":             "5a5fb3c32c3e084568258352-44ec0f84.png",
+	"bavette steak":           "5d702b677d730d00082aa80a-bb748105.png",
+	"beef tenderloin steak":   "64b67450a7c1f8a1e13bad71-a1b8ba5e.png",
+	"italian pork sausage":    "64b67453a7c1f8a1e13baeca-c3c3c5a6.png",
+	"italian chicken sausage": "595d109099052d17e837c322-626ae324.png",
+	"shrimp":                  "696fc1e7384e652ce6a4ba1d-9d081bf6.png",
+	"salmon fillets":          "68d57e85d232ff05cfc441e8-f7e339d4.png",
+	"tilapia":                 "64b6744fa7c1f8a1e13bad23-7dd86625.png",
+	"barramundi":              "5c1aab73c445fa389b7b1c02-af92a197.png",
+	"cod":                     "64b6744fa7c1f8a1e13bad23-7dd86625.png",
 	// The catalog has no pine nuts (Hark's build 121 review, round 5): a public domain photo of
 	// shelled pine nuts on Wikimedia Commons (File:P_armandii_nuts.jpg, "released into the
 	// public domain ... worldwide").

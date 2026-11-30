@@ -281,9 +281,9 @@ func TestOptionsServings(t *testing.T) {
 	if beef.IngredientName != "Ground Beef" || beef.ImageURL != "https://img.example.com/beef.png" || beef.Quantity.String() != "10" {
 		t.Errorf("beef choice = %+v", beef)
 	}
-	// A swap without a catalog ingredient still offers the protein's name.
+	// A swap without a catalog ingredient still offers the protein's name, with its known photo.
 	turkey := pork.Choices[slices.IndexFunc(pork.Choices, func(c ChoiceOption) bool { return c.ID == "swap:ground-turkey:double" })]
-	if turkey.IngredientName != "Ground Turkey" || turkey.ImageURL != "" || turkey.Quantity.String() != "20" {
+	if turkey.IngredientName != "Ground Turkey" || turkey.ImageURL != recipes.IngredientPhotoFor("Ground Turkey", "") || turkey.ImageURL == "" || turkey.Quantity.String() != "20" {
 		t.Errorf("turkey choice = %+v", turkey)
 	}
 
@@ -646,7 +646,7 @@ func TestServiceWithoutOptionalDependencies(t *testing.T) {
 	svc := NewService(ServiceOptions{Plans: plans, Recipes: fakeRecipes{householdTacos().ID: householdTacos()}})
 	ctx := context.Background()
 	o, err := svc.Options(ctx, hhAda, householdTacos().ID, Query{})
-	if err != nil || len(o.Groups) != 2 || o.Groups[0].ImageURL != "" {
+	if err != nil || len(o.Groups) != 2 || o.Groups[0].ImageURL != recipes.IngredientPhotoFor(o.Groups[0].Line.Name, "") {
 		t.Fatalf("Options() = %+v, %v", o, err)
 	}
 	beef := o.Groups[0].Choices[slices.IndexFunc(o.Groups[0].Choices, func(c ChoiceOption) bool { return c.ID == "swap:ground-beef" })]
@@ -688,7 +688,7 @@ func TestAmountTextRendering(t *testing.T) {
 
 // Hark's build 121 review, round 4: a swap whose ingredient has no photo
 // (Tofu, Pork Chops on the Street Cart bowls) showed a letter. One the
-// catalog has a photo for shows it; an unknown one still has none.
+// catalog has a photo for shows it, and so does every protein a swap can be to.
 func TestASwapWithNoPhotoGetsTheCatalogsKnownPhoto(t *testing.T) {
 	svc := NewService(ServiceOptions{Plans: newFakePlans(), Recipes: fakeRecipes{householdTacos().ID: householdTacos()}})
 	o, err := svc.Options(context.Background(), hhAda, householdTacos().ID, Query{})
@@ -706,10 +706,7 @@ func TestASwapWithNoPhotoGetsTheCatalogsKnownPhoto(t *testing.T) {
 			t.Errorf("%s shows %q, want the catalog's %q", name, seen[name], want)
 		}
 	}
-	if seen["Ground Turkey"] != "" {
-		t.Errorf("Ground Turkey got a photo: %q", seen["Ground Turkey"])
-	}
-	for _, name := range []string{"Tofu", "Pork Chops"} {
+	for _, name := range []string{"Tofu", "Pork Chops", "Ground Turkey"} {
 		if seen[name] == "" {
 			t.Errorf("%s has no photo: %v", name, seen)
 		}

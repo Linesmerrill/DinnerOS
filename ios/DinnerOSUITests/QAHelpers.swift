@@ -704,7 +704,15 @@ extension XCTestCase {
     func waitForPushToSettle(_ app: XCUIApplication) {
         let back = backButton(app)
         let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, !(back.exists && back.isHittable) { usleep(100_000) }
+        // Asking a button with no point on screen whether it can be tapped fails the test (the
+        // landscape iPad, build 123 round 9), so its frame has to be on screen first.
+        func tappable() -> Bool {
+            guard back.exists else { return false }
+            let frame = back.frame
+            guard !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+            return back.isHittable
+        }
+        while Date() < deadline, !tappable() { usleep(100_000) }
         var last = back.exists ? back.frame : .zero
         while Date() < deadline {
             usleep(300_000)
