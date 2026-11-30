@@ -139,4 +139,27 @@ final class CookingQAChecksTests: XCTestCase {
         XCTAssertEqual(MenuQAChecks.moved(from: a, to: b), 200)
         XCTAssertNil(MenuQAChecks.moved(from: a, to: MenuQAChecks.ListPlace(shown: [], minY: ["Basil": 1])))
     }
+
+    /// The iPad's middle shots come from the list and the screen alone, so light and dark keep
+    /// the same ones (build 123 round 10).
+    func testMiddleTargetsAreEvenAndCloseEnough() {
+        XCTAssertEqual(CookingQAChecks.middleTargets(startLast: 2000, endLast: 1000, stride: 600), [1500])
+        let three = CookingQAChecks.middleTargets(startLast: 3000, endLast: 900, stride: 600)
+        XCTAssertEqual(three.count, 3)
+        let stops = [3000] + three + [900]
+        for (a, b) in zip(stops, stops.dropFirst()) { XCTAssertLessThanOrEqual(a - b, 600) }
+        XCTAssertEqual(CookingQAChecks.middleTargets(startLast: 1100, endLast: 1000, stride: 600), [1050])
+        XCTAssertEqual(CookingQAChecks.middleTargets(startLast: 1000, endLast: 1000, stride: 600), [])
+        XCTAssertEqual(CookingQAChecks.middleStride(top: 100, bottom: 1000, tallest: 80), 660)
+    }
+
+    func testMiddleGapsNameShotsTooFarApart() {
+        XCTAssertEqual(CookingQAChecks.middleGaps([0, 400, 800], space: 500), [])
+        XCTAssertEqual(
+            CookingQAChecks.middleGaps([0, 300, 900], space: 500),
+            ["middle shot 1 and the end shot are 600 points apart, more than the 500 a row stays whole in"])
+        XCTAssertEqual(
+            CookingQAChecks.middleGaps([0, 600, 900], space: 500),
+            ["the top shot and middle shot 1 are 600 points apart, more than the 500 a row stays whole in"])
+    }
 }

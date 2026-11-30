@@ -170,6 +170,11 @@ enum CookingQAChecks {
         var lastWhole = false
         // Asked once: each ask is a query of the app, and a long list has hundreds of elements.
         let screenFrame = app.frame
+        var space: (top: CGFloat, bottom: CGFloat) = (0, screenFrame.maxY)
+        var tallestRow: CGFloat = 0
+        // How far the last drag asked the list to move: what it moved when no row with a name of
+        // its own is on both screens (the imported recipe's Salt and Pepper under every step).
+        var lastDrag: CGFloat = 0
         for _ in 0..<24 {
             let shot = capture()
             guard let image = shot.image else { break }
@@ -178,6 +183,7 @@ enum CookingQAChecks {
             // of rounding there still counts as clear of it.
             let top = bar + fadeRoom - 2
             let bottom = screenFrame.maxY - fadeRoom - 60
+            space = (top, bottom)
             // One snapshot of the screen, walked here: asking each row for its frame took
             // minutes on a long list.
             var rows: [(label: String, frame: CGRect)] = []
@@ -198,7 +204,11 @@ enum CookingQAChecks {
                 once[label] = group[0].frame.minY
             }
             let shifts = once.compactMap { label, y in lastOnce[label].map { $0 - y } }.sorted()
-            if !shifts.isEmpty { moved += shifts[shifts.count / 2] }
+            if !shifts.isEmpty {
+                moved += shifts[shifts.count / 2]
+            } else if let previous, !QAShotCompare.isSameScreen(image, previous) {
+                moved += lastDrag
+            }
             lastOnce = once
             for row in rows {
                 everyRow.insert(row.label)
@@ -256,12 +266,11 @@ enum CookingQAChecks {
             // On a phone, the third of a screen at a time that every phone config has passed with;
             // only an iPad, where the 10 minutes ran out, takes the longer drags (build 121 round 2).
             let tallest = rows.map(\.frame.height).filter { $0 < bottom - top }.max() ?? 56
+            tallestRow = max(tallestRow, tallest)
             let pad = UIDevice.current.userInterfaceIdiom == .pad
-            drag(
-                app, column: column,
-                by: pad
-                    ? step(top: top, bottom: bottom, tallest: tallest, screen: screenFrame)
-                    : screenFrame.height * 0.33)
+            lastDrag =
+                pad ? step(top: top, bottom: bottom, tallest: tallest, screen: screenFrame) : screenFrame.height * 0.33
+            drag(app, column: column, by: lastDrag)
             sleep(1)
         }
         for label in everyRow.subtracting(seen).subtracting(blank).subtracting(tooTall).sorted() {
@@ -283,7 +292,37 @@ enum CookingQAChecks {
                 "\(screen): the list shows \(expected.count - gone.count) of the recipe’s \(expected.count) "
                     + "ingredients; missing \(gone.joined(separator: ", "))")
         }
-        if let middle, let startLast, let endLast {
+        if let middle, startLast != nil, UIDevice.current.userInterfaceIdiom == .pad {
+            // On an iPad the middles are set by the list, not by where the drags happened to land:
+            // light and dark kept different numbers of them when one mode's drags went further
+            // (build 123 round 10). How many, and where, comes from the list's length and the
+            // screen, the same in both modes; each is steered to its place and checked there.
+            // How far down the list each is, in the points the list moved from the top shot: its
+            // rows are built only near the screen, so its last row can't tell (build 123 round 10).
+            let stride = middleStride(top: space.top, bottom: space.bottom, tallest: tallestRow)
+            var at = moved
+            print(
+                "QA-NOTE: \(screen): list moved \(Int(moved)) from the top shot, stride \(Int(stride)), "
+                    + "middles at \(middleTargets(startLast: moved, endLast: 0, stride: stride).map { Int($0) })")
+            var seenRows = onceRows(app, column: column, screen: screenFrame)
+            // Top first: each target is how far down the list that shot rests. A drag can land a
+            // row's height off (the same in light and dark); what counts is that no two kept shots
+            // are too far apart for a row between them to rest whole in one.
+            var stops: [CGFloat] = [0]
+            for (n, target) in middleTargets(startLast: moved, endLast: 0, stride: stride).reversed().enumerated() {
+                at = steer(app, column: column, from: at, to: target, rows: &seenRows, screen: screenFrame)
+                stops.append(at)
+                middle(capture(), n)
+            }
+            stops.append(moved)
+            for gap in middleGaps(stops, space: space.bottom - space.top - tallestRow) {
+                problems.append("\(screen): \(gap)")
+            }
+            for _ in 0..<3 {
+                drag(app, column: column, by: screenFrame.height * 0.5)
+                sleep(1)
+            }
+        } else if let middle, let startLast, let endLast {
             // Halfway from where the last row started to where it ends.
             let target = (startLast + endLast) / 2
             let near = max((startLast - endLast) / 4, 24)
@@ -334,6 +373,82 @@ enum CookingQAChecks {
     /// space on some screen. Never shorter than a drag that's taken as a tap.
     static func step(top: CGFloat, bottom: CGFloat, tallest: CGFloat, screen: CGRect) -> CGFloat {
         min(max(bottom - top - tallest - settleShift, 60), screen.height * 0.55)
+    }
+
+    /// How far a middle shot may rest from its place: a slow, held drag still settles a few points off.
+    static let middleTolerance: CGFloat = 24
+
+    /// How far a middle shot can land from its place and still leave no row unseen: steered drags
+    /// fell up to 116 points short on the landscape iPad (build 123 round 10).
+    static let landingRoom: CGFloat = 160
+
+    /// How far apart kept shots may be and still show every row whole between them: the checked
+    /// space less its tallest row and the room a drag can land off by.
+    static func middleStride(top: CGFloat, bottom: CGFloat, tallest: CGFloat) -> CGFloat {
+        max(bottom - top - tallest - landingRoom, 60)
+    }
+
+    /// Kept shots too far apart, by how far down the list each rests (top, middles, end): a row
+    /// between two is whole in one of them only when they're no further apart than `space`, the
+    /// checked space less the tallest row.
+    static func middleGaps(_ stops: [CGFloat], space: CGFloat) -> [String] {
+        zip(stops, stops.dropFirst()).enumerated().compactMap { n, pair in
+            let apart = pair.1 - pair.0
+            guard apart > space else { return nil }
+            let from = n == 0 ? "the top shot" : "middle shot \(n)"
+            let to = n == stops.count - 2 ? "the end shot" : "middle shot \(n + 1)"
+            return "\(from) and \(to) are \(Int(apart)) points apart, more than the \(Int(space)) a row stays whole in"
+        }
+    }
+
+    /// Where each middle shot rests: evenly between the top shot (`startLast`) and the end shot
+    /// (`endLast`), at least one and no further apart than `stride`.
+    static func middleTargets(startLast: CGFloat, endLast: CGFloat, stride: CGFloat) -> [CGFloat] {
+        let span = startLast - endLast
+        guard span > 0, stride > 0 else { return [] }
+        let count = max(1, Int((span / stride).rounded(.up)) - 1)
+        return (1...count).map { startLast - span * CGFloat($0) / CGFloat(count + 1) }
+    }
+
+    /// The rows the list shows once in the column, by where each rests: what tells how far the
+    /// list moved between two looks.
+    @MainActor
+    static func onceRows(_ app: XCUIApplication, column: CGFloat, screen: CGRect) -> [String: CGFloat] {
+        var stack = (try? app.snapshot()).map { [$0] } ?? []
+        var rows: [String: [CGFloat]] = [:]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            let frame = element.frame
+            guard element.identifier == QAMarkers.cookIngredient, !frame.isEmpty,
+                inColumn(frame, width: screen.width, column: column)
+            else { continue }
+            rows[element.label, default: []].append(frame.minY)
+        }
+        return rows.compactMapValues { $0.count == 1 ? $0[0] : nil }
+    }
+
+    /// Slow, held drags from `from` points down the list until it rests at `to`; where it ended up.
+    @MainActor
+    static func steer(
+        _ app: XCUIApplication, column: CGFloat, from: CGFloat, to target: CGFloat,
+        rows: inout [String: CGFloat], screen: CGRect
+    ) -> CGFloat {
+        var at = from
+        // Close enough stops it: a drag of a few points moved the list a whole row (100 points).
+        for _ in 0..<6 where abs(at - target) > middleTolerance {
+            let distance = min(abs(at - target), screen.height * 0.3)
+            let up = target > at
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: column, dy: up ? 0.8 : 0.3))
+            let to = from.withOffset(CGVector(dx: 0, dy: up ? -distance : distance))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: dragSpeed, thenHoldForDuration: 0.3)
+            sleep(1)
+            let now = onceRows(app, column: column, screen: screen)
+            let shifts = now.compactMap { label, y in rows[label].map { $0 - y } }.sorted()
+            rows = now
+            // No row with a name of its own on both screens: it moved as far as it was dragged.
+            at += shifts.isEmpty ? (up ? distance : -distance) : shifts[shifts.count / 2]
+        }
+        return at
     }
 
     /// Drags the list up by `distance` points from low on the screen, held at the end.
