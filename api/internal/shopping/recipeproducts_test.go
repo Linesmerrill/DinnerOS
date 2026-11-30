@@ -128,6 +128,11 @@ func TestBuildProposalRecipeProduct(t *testing.T) {
 	if productNote(tacos.LineSource) != "Just for Tacos" {
 		t.Errorf("note = %q", productNote(tacos.LineSource))
 	}
+	// The usual line says it's every recipe's once a meal has its own, so
+	// the two Salsa rows tell themselves apart (Hark's build 123 review).
+	if !usual.OthersHaveOwn || productNote(usual.LineSource) != "Every Recipe" {
+		t.Errorf("usual note = %q, want Every Recipe", productNote(usual.LineSource))
+	}
 	// Each line offers only the meals it is bought for: Tacos's own line
 	// offers Tacos, and the usual line Chili, never the meal that has a line
 	// of its own (Hark's build 123 review).

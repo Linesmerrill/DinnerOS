@@ -69,26 +69,40 @@ struct DSMenuPopoverTests {
         #expect(past.group == "")
     }
 
-    /// A Shop line's menu opens above a line low on the screen, where there's more room, and
-    /// scrolls inside what's above it: on a small iPhone the menu under a low line cut off Every
-    /// Recipe (Hark's build 123 review).
-    @Test func aRowsMenuOpensAboveALowRow() {
-        // iPhone SE: 667 points, 20 at the top, the tab bar's 49 at the bottom.
-        let low = CGRect(x: 300, y: 480, width: 44, height: 44)
+    /// A Shop line's menu is always wholly on screen: under the line when it fits, else above
+    /// it, else as low as it fits, over the line. On a small iPhone "Same As Another Item…" was
+    /// cut off above the tab bar (Hark's build 123 review, round 8).
+    @Test func aRowsMenuIsWhollyOnScreen() {
+        // iPhone SE: room from 80 (under the toolbar) to 667 - 49 - 12 (above the tab bar).
+        let roomTop: CGFloat = 80
+        let roomBottom: CGFloat = 606
+        let s = DS.Space.s
         let high = CGRect(x: 300, y: 140, width: 44, height: 44)
-        #expect(DSMenuPlacement.opensUpward(anchor: low, containerHeight: 667, topInset: 20, bottomInset: 49))
-        #expect(!DSMenuPlacement.opensUpward(anchor: high, containerHeight: 667, topInset: 20, bottomInset: 49))
-        #expect(!DSMenuPlacement.opensUpward(anchor: .zero, containerHeight: 667, topInset: 20, bottomInset: 49))
-        // A Shop row mid-screen on an iPhone SE, with the Open in Walmart bar and the tab bar under
-        // the list (about 290 points): under it there's no room at all, above it there's plenty.
-        let shopRow = CGRect(x: 300, y: 323, width: 44, height: 44)
-        #expect(DSMenuPlacement.opensUpward(anchor: shopRow, containerHeight: 667, topInset: 130, bottomInset: 290))
-        // The same row with nothing under the list opens downward.
-        #expect(!DSMenuPlacement.opensUpward(anchor: shopRow, containerHeight: 667, topInset: 130, bottomInset: 0))
-        #expect(DSMenuPlacement.maxHeightAbove(anchor: low, topInset: 20) == 480 - 20 - 2 * DS.Space.s)
         #expect(
-            DSMenuPlacement.maxHeightAbove(anchor: CGRect(x: 0, y: 30, width: 44, height: 44), topInset: 20)
-                == DS.Size.tapTarget)
+            DSMenuPlacement.flippingTop(anchor: high, cardHeight: 300, roomTop: roomTop, roomBottom: roomBottom)
+                == 184 + s)
+        let low = CGRect(x: 300, y: 480, width: 44, height: 44)
+        #expect(
+            DSMenuPlacement.flippingTop(anchor: low, cardHeight: 300, roomTop: roomTop, roomBottom: roomBottom)
+                == 480 - s - 300)
+        // Too tall for either side of a mid-screen line: as low as it fits, its bottom at the room's.
+        let mid = CGRect(x: 300, y: 323, width: 44, height: 44)
+        let top = DSMenuPlacement.flippingTop(anchor: mid, cardHeight: 420, roomTop: roomTop, roomBottom: roomBottom)
+        #expect(top == roomBottom - 420)
+        #expect(top >= roomTop)
+        // Taller than the whole room: it starts at the room's top and scrolls.
+        #expect(
+            DSMenuPlacement.flippingTop(anchor: mid, cardHeight: 700, roomTop: roomTop, roomBottom: roomBottom)
+                == roomTop)
+        // Every card that fits the room ends inside it, wherever its line is.
+        for y in stride(from: CGFloat(60), through: 640, by: 20) {
+            for height in [CGFloat(150), 250, 350, 450, 526] {
+                let row = CGRect(x: 300, y: y, width: 44, height: 44)
+                let t = DSMenuPlacement.flippingTop(
+                    anchor: row, cardHeight: height, roomTop: roomTop, roomBottom: roomBottom)
+                #expect(t >= roomTop && t + height <= roomBottom, "row at \(y), card \(height)")
+            }
+        }
     }
 
     /// A checked row is the choice in effect; two rows with one title tell themselves apart.

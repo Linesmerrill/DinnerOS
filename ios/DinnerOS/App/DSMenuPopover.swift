@@ -72,22 +72,18 @@ nonisolated enum DSMenuPlacement {
         max(DS.Size.tapTarget, containerHeight - bottomInset - top - DS.Space.s)
     }
 
-    /// Whether a menu that may flip (a list row's) opens above its button: when there's more room
-    /// above it than under it, down to the bottom of the safe area. Halfway down the screen
-    /// wasn't enough: under a Shop row the Open in Walmart bar left a small iPhone room for two
-    /// of Change Product's choices, with Every Recipe out of view (Hark's build 123 review).
-    static func opensUpward(anchor: CGRect, containerHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat)
-        -> Bool
-    {
-        guard anchor.height > 0 else { return false }
-        let below = containerHeight - bottomInset - (max(anchor.maxY, 0) + DS.Space.s) - DS.Space.s
-        let above = anchor.minY - topInset - 2 * DS.Space.s
-        return above > below
-    }
-
-    /// An upward card's tallest: from just above its button to the top of the safe area.
-    static func maxHeightAbove(anchor: CGRect, topInset: CGFloat) -> CGFloat {
-        max(DS.Size.tapTarget, anchor.minY - topInset - 2 * DS.Space.s)
+    /// A list row's card's top edge, for a card `cardHeight` tall, so the whole card is on screen
+    /// between `roomTop` and `roomBottom`: under the button when it fits there, else above it,
+    /// else as low as it fits, over the row. Under a low Shop row a small iPhone had room for
+    /// part of Change Product's menu either way, and "Same As Another Item…" was cut off above
+    /// the tab bar (Hark's build 123 review, round 8). Only a card taller than the whole room
+    /// starts at its top (and scrolls).
+    static func flippingTop(anchor: CGRect, cardHeight: CGFloat, roomTop: CGFloat, roomBottom: CGFloat) -> CGFloat {
+        let below = max(anchor.maxY, roomTop) + DS.Space.s
+        if below + cardHeight <= roomBottom { return below }
+        let above = min(anchor.minY - DS.Space.s, roomBottom) - cardHeight
+        if above >= roomTop { return above }
+        return max(roomTop, roomBottom - cardHeight)
     }
 }
 
@@ -145,6 +141,8 @@ private struct DSMenuLayer: View {
     let anchor: CGRect
     let items: [DSMenuItem]
     var flips = false
+    /// The card's height as drawn, for placing a list row's card wholly on screen.
+    @State private var cardHeight: CGFloat = 0
 
     var body: some View {
         // A list row's menu may cover the screen's pinned bars (Shop's week bar and Open in
@@ -164,15 +162,16 @@ private struct DSMenuLayer: View {
 
     /// What a list row's menu keeps clear of, over the whole screen: the status bar and the
     /// toolbar at the top, the tab bar and home indicator at the bottom (on an iPad the tabs are
-    /// at the top, so only a margin).
+    /// at the top, so only a margin), with a margin so the last row isn't flush with the tab bar
+    /// (Hark's build 123 review, round 8).
     private func screenInsets(width: CGFloat, pageTop: CGFloat) -> EdgeInsets {
         let window =
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets ?? .zero
         let isWide = width >= 700
         return EdgeInsets(
-            top: max(window.top + (isWide ? 72 : 52), pageTop), leading: window.left,
-            bottom: window.bottom + (isWide ? DS.Space.s : 84), trailing: window.right)
+            top: max(window.top + (isWide ? 72 : 52), pageTop) + DS.Space.s, leading: window.left,
+            bottom: window.bottom + (isWide ? 0 : 49) + DS.Space.m, trailing: window.right)
     }
 
     private func layer(pageTop: CGFloat) -> some View {
@@ -182,12 +181,12 @@ private struct DSMenuLayer: View {
             let insets = flips ? screenInsets(width: proxy.size.width, pageTop: pageTop) : proxy.safeAreaInsets
             let trailing = DSMenuPlacement.trailingEdge(
                 anchor: local, containerWidth: proxy.size.width, trailingInset: insets.trailing)
-            let top = DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
-            let upward =
+            let roomBottom = proxy.size.height - insets.bottom
+            let top =
                 flips
-                && DSMenuPlacement.opensUpward(
-                    anchor: local, containerHeight: proxy.size.height, topInset: insets.top,
-                    bottomInset: insets.bottom)
+                ? DSMenuPlacement.flippingTop(
+                    anchor: local, cardHeight: cardHeight, roomTop: insets.top, roomBottom: roomBottom)
+                : DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
             ZStack(alignment: .topLeading) {
                 if isPresented {
                     // A tap anywhere else closes it, as with the system menu.
@@ -198,21 +197,24 @@ private struct DSMenuLayer: View {
                         .accessibilityHidden(true)
                     DSMenuCard(
                         items: items,
-                        maxHeight: upward
-                            ? DSMenuPlacement.maxHeightAbove(anchor: local, topInset: insets.top)
+                        maxHeight: flips
+                            ? max(DS.Size.tapTarget, roomBottom - insets.top)
                             : DSMenuPlacement.maxHeight(
                                 top: top, containerHeight: proxy.size.height, bottomInset: insets.bottom)
                     ) { isPresented = false }
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: { height in
+                        if height != cardHeight { cardHeight = height }
+                    }
+                    // Placed once it's measured, so it doesn't open in one place and jump.
+                    .opacity(flips && cardHeight == 0 ? 0 : 1)
                     .frame(
                         maxWidth: DSMenuPlacement.maxWidth(trailingEdge: trailing, leadingInset: insets.leading),
                         alignment: .trailing
                     )
-                    // Above the button, its bottom edge just over it; else under the button.
-                    .frame(
-                        width: trailing, height: upward ? max(0, local.minY - DS.Space.s) : nil,
-                        alignment: upward ? .bottomTrailing : .trailing
-                    )
-                    .offset(y: upward ? 0 : top)
+                    .frame(width: trailing, alignment: .trailing)
+                    .offset(y: top)
                     // Gone at once on closing, so the row tapped can't be found again
                     // (or tapped) while whatever it opened comes up.
                     .transition(

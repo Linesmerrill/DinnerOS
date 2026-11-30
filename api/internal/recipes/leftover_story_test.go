@@ -117,13 +117,16 @@ func leftOverStory(in Instructions) []string {
 			problems = append(problems, fmt.Sprintf("%s: Have Ready says %q, not %s left over", st.Name, row.Prep, st.LeftOver.Text()))
 		}
 		// A step's row that shows the whole amount ("1 | Lime, halved") says
+		// (Have Ready listing what its one step uses, "for step 1", is not the
+		// whole: round 8)
 		// what's left of it too, so it doesn't read as all of it used (build
 		// 123, Hark's review item 8: "Halve 1 lime", "Zest and quarter 1
 		// lemon").
 		for _, g := range in.Checklist.ByStep {
 			for _, it := range g.Items {
 				if g.Index == 0 || it.IngredientIndex != st.Index || it.AmountText == "" ||
-					it.AmountText != row.AmountText || strings.Contains(it.Prep, "from step") {
+					it.AmountText != row.AmountText || strings.HasPrefix(row.Prep, "for step ") ||
+					strings.Contains(it.Prep, "from step") {
 					continue
 				}
 				if !strings.Contains(it.Prep, st.LeftOver.Text()+" left over") {

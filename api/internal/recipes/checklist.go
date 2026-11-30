@@ -454,6 +454,16 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 		// review item 10).
 		if ci.LeftOver != "" && row.Prep == "" && len(row.Parts) == 0 {
 			row.Prep = leftOverNote(groups, ci)
+			// One step uses one measured amount of it: Have Ready lists that
+			// amount, "¼ tsp Turmeric, for step 1, ¾ tsp left over", not the
+			// packet's 1 tsp the steps never use (Hark's build 123 review,
+			// round 8). A counted one (an onion, a lime) keeps the whole: the
+			// cook takes out the whole one.
+			if used, rest, ok := strings.Cut(row.Prep, " for step "); ok && !strings.HasPrefix(row.Prep, "for ") &&
+				!strings.HasPrefix(rest, "s ") && strings.ContainsFunc(used, unicode.IsLetter) {
+				row.AmountText = used
+				row.Prep = "for step " + rest
+			}
 		}
 		// Butter cut up ahead for a step that uses only some of it says
 		// what's left too: "cut into pieces, for step 4, 1 ½ tsp left over".

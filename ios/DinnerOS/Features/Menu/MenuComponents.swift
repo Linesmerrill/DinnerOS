@@ -375,14 +375,16 @@ struct MenuChip: View {
     var isProminent = false
 
     var body: some View {
-        Label {
-            Text(text)
-        } icon: {
+        // The icon close to its word: a Label's own gap left the "Made" check floating off it
+        // (Hark's build 123 review, round 8).
+        HStack(spacing: DS.Space.xxs) {
             if let systemImage {
                 Image(systemName: systemImage)
+                    .accessibilityHidden(true)
             }
+            Text(text)
         }
-        .labelStyle(.titleAndIcon)
+        .accessibilityElement(children: .combine)
         .font(.caption2.weight(.semibold))
         .padding(.horizontal, DS.Space.s)
         .padding(.vertical, DS.Space.xxs)

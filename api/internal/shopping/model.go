@@ -396,6 +396,10 @@ type LineSource struct {
 	// of the item that has no line of its own (recipeproducts.go). Not
 	// stored.
 	ProductRecipes []RecipeRef
+	// OthersHaveOwn is set on the usual line when another meal has a line
+	// of its own for the ingredient, so it says it's every recipe's
+	// (Hark's build 123 review). Not stored.
+	OthersHaveOwn bool
 }
 
 // RecipeRef names a recipe a line is for.

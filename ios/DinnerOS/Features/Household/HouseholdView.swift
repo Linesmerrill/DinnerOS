@@ -470,14 +470,14 @@ struct HouseholdView: View {
             Button {
                 Task { await push.requestAuthorizationIfNeeded() }
             } label: {
-                DSIconRow(systemImage: "bell.badge") { Text("Turn on notifications") }
+                DSIconRow(systemImage: "bell.badge") { Text("Turn On Notifications") }
             }
             .accessibilityHint("Lets order-day and low-stock reminders reach this phone.")
         case .denied:
             Button {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
             } label: {
-                DSIconRow(systemImage: "bell.slash") { Text("Turn on notifications in Settings") }
+                DSIconRow(systemImage: "bell.slash") { Text("Turn On Notifications in Settings") }
             }
             .accessibilityHint("Notifications are off for DinnerOS on this phone.")
         }

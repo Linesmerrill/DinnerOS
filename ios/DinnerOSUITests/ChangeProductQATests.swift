@@ -65,6 +65,12 @@ final class ChangeProductQATests: XCTestCase {
         XCTAssertTrue(app.buttons["Just for \(bowls)"].exists, "The menu has no Just for \(bowls)")
         XCTAssertTrue(app.buttons["Every Recipe"].exists, "The menu has no Every Recipe")
         XCTAssertFalse(app.buttons["Use the Usual Product"].exists, "The usual product offers to go back to itself")
+        // Skip It in the Recipe offers the same meals as Change Product (Hark's build 123 review).
+        for meal in [tacos, bowls] {
+            XCTAssertEqual(
+                app.buttons.matching(NSPredicate(format: "label == %@", "Just for \(meal)")).count, 2,
+                "Change Product and Skip It don’t both offer Just for \(meal)")
+        }
         // The usual product is every recipe's: that row is checked, and no meal's is.
         XCTAssertEqual(checked("Every Recipe", in: app).count, 1, "Every Recipe isn’t checked on the usual product")
         XCTAssertEqual(checked("Just for \(tacos)", in: app).count, 0, "Just for \(tacos) is checked on the usual")
@@ -98,18 +104,34 @@ final class ChangeProductQATests: XCTestCase {
             let row = salsaRow(buying: product, in: app)
             let screen = "Shop › Salsa \(meal == tacos ? "just for \(tacos)" : "for \(bowls)")"
             reveal(row, in: app, maxSwipes: 10)
-            bringToTop(row, in: app, margin: 12)
+            // Its meal's header just under the week bar, then the row whole under it, so the shot
+            // says whose row it is (Hark's build 123 review, round 8).
+            if let header = header(of: meal, above: row, in: app) {
+                bringToTop(header, in: app, margin: 8)
+                bringWhole(header, in: app)
+            } else {
+                bringToTop(row, in: app, margin: 12)
+            }
             // A drag can carry it past the week bar (the iPad on its side): back down, whole.
             bringWhole(row, in: app)
+
             XCTAssertTrue(row.exists, "\(screen): its Salsa row left the screen")
             if meal == tacos {
                 XCTAssertTrue(row.label.contains("Just for \(tacos)"), "The tacos’ row: \(row.label)")
             } else {
                 XCTAssertFalse(row.label.contains("Just for"), "The bowls’ row says it’s just for a meal: \(row.label)")
+                XCTAssertTrue(
+                    row.label.contains("Every Recipe"), "The bowls’ row doesn’t say Every Recipe: \(row.label)")
             }
             let shot = capture(app)
             fades += FadeQAChecks.checkClear(
                 row, what: "\(meal)’s Salsa row", in: app, screen: screen, image: shot.image)
+            if let header = header(of: meal, above: row, in: app) {
+                fades += FadeQAChecks.checkClear(
+                    header, what: "\(meal)’s header", in: app, screen: screen, image: shot.image)
+            } else {
+                fades.append("\(screen): \(meal)’s header isn’t above its Salsa row")
+            }
             if let stepper = stepper(under: row, in: app) {
                 fades += FadeQAChecks.checkClear(
                     stepper, what: "\(meal)’s Salsa count", in: app, screen: screen, image: shot.image)
@@ -219,47 +241,55 @@ final class ChangeProductQATests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", title)).allElementsBoundByIndex
     }
 
-    /// Every row of the open menu can be reached: Change Product's rows are on the screen, and
-    /// the last row (Skip It › Every Recipe) is too, or comes into view by scrolling the card
-    /// (Hark's build 123 review: the menu cut Every Recipe off on a small iPhone and an iPad on
-    /// its side).
+    /// The whole open menu is on the screen, no scrolling: its first row, Same As Another Item…
+    /// and its last row (Skip It › Every Recipe) all whole, above the tab bar with room to spare
+    /// (Hark's build 123 review, round 8: Same As was cut off above the tab bar on a small iPhone
+    /// and the Duo, and the last row sat flush with a large iPhone's tab bar).
     @MainActor
     private func assertMenuFits(in app: XCUIApplication, menu: String) {
         let screen = app.frame
-        let rows = app.buttons.matching(NSPredicate(format: "label == 'Every Recipe'"))
-        let change = rows.element(boundBy: 0)
-        if !reachable(change, in: app) {
-            // What was on the screen, for the report: the test's own failure capture comes too late.
+        let tabBar = app.tabBars.firstMatch
+        // The tab bar at the bottom (an iPad's tabs are at the top), else the screen's bottom.
+        let bottom = tabBar.exists && tabBar.frame.minY > screen.midY ? tabBar.frame.minY : screen.maxY
+        let everyRecipe = app.buttons.matching(NSPredicate(format: "label == 'Every Recipe'"))
+        let rows: [(String, XCUIElement)] = [
+            (
+                "its first row",
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Just for'")).firstMatch
+            ),
+            ("Same As Another Item…", app.buttons["Same As Another Item…"].firstMatch),
+            ("its last row", everyRecipe.element(boundBy: max(0, everyRecipe.count - 1))),
+        ]
+        var problems: [String] = []
+        for (what, row) in rows {
+            guard row.exists, !row.frame.isEmpty else {
+                problems.append("\(menu): \(what) isn’t there")
+                continue
+            }
+            if !screen.contains(row.frame) || row.frame.maxY > bottom - 4 {
+                problems.append(
+                    "\(menu): \(what) isn’t whole above the tab bar (row \(row.frame), tab bar top \(bottom))")
+            }
+            if !reachable(row, in: app) {
+                problems.append("\(menu): \(what) is scrolled out of the menu")
+            }
+        }
+        if !problems.isEmpty {
             let picture = XCTAttachment(screenshot: app.screenshot())
-            picture.name = "\(menu): Every Recipe not tappable"
+            picture.name = "\(menu) doesn’t fit"
             picture.lifetime = .keepAlways
             add(picture)
-            let tree = XCTAttachment(string: app.debugDescription)
-            tree.name = "\(menu): screen when Every Recipe wasn't tappable"
-            tree.lifetime = .keepAlways
-            add(tree)
         }
-        XCTAssertTrue(reachable(change, in: app), "\(menu): Change Product’s Every Recipe can’t be tapped")
-        XCTAssertTrue(screen.contains(change.frame), "\(menu): Every Recipe is off the screen at \(change.frame)")
-        let last = rows.element(boundBy: 1)
-        XCTAssertTrue(last.exists, "\(menu): no Skip It in the Recipe › Every Recipe")
-        for _ in 0..<4 where !reachable(last, in: app) {
-            let start = cardCenter(in: app)
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)))
-            sleep(1)
-        }
-        XCTAssertTrue(
-            reachable(last, in: app), "\(menu): Skip It › Every Recipe can’t be reached")
-        // Back to the top of the card for the shot and the taps after it: until Change Product's
-        // first row shows, not only its Every Recipe (the first row stayed 23 points above the
-        // card's top on a large iPhone).
-        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Just for'")).firstMatch
-        for _ in 0..<5 where !(reachable(first, in: app) && reachable(change, in: app)) {
-            // From inside the card: a row scrolled out of it is over the page behind.
-            let start = cardCenter(in: app)
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)))
-            sleep(1)
-        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+    }
+
+    /// The header of `meal`'s section nearest above `row`.
+    @MainActor
+    private func header(of meal: String, above row: XCUIElement, in app: XCUIApplication) -> XCUIElement? {
+        guard row.exists else { return nil }
+        return app.staticTexts.matching(NSPredicate(format: "label == %@", meal)).allElementsBoundByIndex
+            .filter { $0.exists && !$0.frame.isEmpty && $0.frame.maxY <= row.frame.minY + 2 }
+            .max { $0.frame.minY < $1.frame.minY }
     }
 
     /// A menu row a finger can reach: on the screen and inside the menu card's visible part (a
@@ -276,15 +306,6 @@ final class ChangeProductQATests: XCTestCase {
             .allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && $0.width < app.frame.width - 1 }
         guard let card = holders.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return true }
         return card.insetBy(dx: -1, dy: -1).contains(row.frame)
-    }
-
-    /// The middle of the menu card's scrolling part (or of the screen when the card fits).
-    @MainActor
-    private func cardCenter(in app: XCUIApplication) -> XCUICoordinate {
-        let holders = app.scrollViews.containing(NSPredicate(format: "label == 'Change Product'"))
-            .allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && $0.width < app.frame.width - 1 }
-        let card = holders.min(by: { $0.width * $0.height < $1.width * $1.height }) ?? app.frame
-        return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card.midX, dy: card.midY))
     }
 
     /// Taps a menu row where it is drawn (see `reachable`).

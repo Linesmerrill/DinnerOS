@@ -27,8 +27,23 @@ nonisolated struct ProductChangeOptions: Equatable, Sendable {
         var id: String { everyRecipe ? "every|\(key)" : key }
     }
 
+    /// A meal the line is bought for.
+    struct Meal: Equatable, Sendable {
+        let recipeID: String
+        let name: String
+    }
+
     /// "Just for <meal>", one per meal the line is bought for, in plan order.
     let justFor: [Option]
+
+    /// The meals the line is bought for, in plan order: what its Skip It in the Recipe offers.
+    var meals: [Meal] {
+        justFor.compactMap { option in
+            guard let name = option.recipeName else { return nil }
+            let parts = option.key.split(separator: ShoppingLineKey.recipeSeparator, maxSplits: 1)
+            return parts.count == 2 ? Meal(recipeID: String(parts[1]), name: name) : nil
+        }
+    }
     let everyRecipe: Option
     /// Goes back to the usual product: set on a meal's own line only.
     let usualKey: String?

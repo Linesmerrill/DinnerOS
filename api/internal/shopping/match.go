@@ -189,6 +189,15 @@ func buildProposal(p providers.GroceryProvider, settings Settings, g planning.Gr
 	listPage := p.HandoffKind() == providers.HandoffListPage
 	checkedOff, excluded := keySet(in.CheckedOffKeys), keySet(in.ExcludeKeys)
 	onList := map[string]bool{}
+	// Ingredients with a meal's own line, so the usual line says it's every recipe's.
+	hasOwn := map[string]bool{}
+	for _, category := range g.Categories {
+		for _, item := range category.Items {
+			if base := baseIngredientKey(item.IngredientKey); base != item.IngredientKey {
+				hasOwn[base] = true
+			}
+		}
+	}
 
 	for _, category := range g.Categories {
 		for _, item := range category.Items {
@@ -198,6 +207,7 @@ func buildProposal(p providers.GroceryProvider, settings Settings, g planning.Gr
 			base := baseIngredientKey(item.IngredientKey)
 			src := lineSource(category.Category, item)
 			src.ProductRecipes = productRecipes[item.IngredientKey]
+			src.OthersHaveOwn = base == item.IngredientKey && hasOwn[base]
 			sel, isSelected := selected[item.IngredientKey]
 			pref, hasPref := byKey[item.IngredientKey]
 			reason := ExclusionReason("")

@@ -146,7 +146,7 @@ func TestIntegrationRecipeProducts(t *testing.T) {
 		t.Errorf("recipe choice = %v", first)
 	}
 	usualChoices := byKey[beef]["productChoices"].(map[string]any)
-	if usualChoices["forRecipe"] != nil || usualChoices["note"] != nil {
+	if usualChoices["forRecipe"] != nil || usualChoices["note"] != "Every Recipe" {
 		t.Errorf("usual choices = %v", usualChoices)
 	}
 	// The usual line offers the meals still on it, not the chili.

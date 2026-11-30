@@ -622,6 +622,9 @@ private struct ShopWeekList: View {
                 leaveOut(.leaveOut(ingredientKey: key, name: name, recipeID: recipeID), key: key, rowID: row.id)
             }
         }
+        options.skipForMeal = { recipeID in
+            leaveOut(.leaveOut(ingredientKey: key, name: name, recipeID: recipeID), key: key, rowID: row.id)
+        }
         options.thisWeek = {
             leaveOut(
                 GrocerySkipRequest(ingredientKey: key, name: name, scope: .week, week: shopping.week.description),
@@ -1100,7 +1103,11 @@ private struct ReadyLineRow: View {
                         action: changeProduct))
             }
         }
-        if let remove {
+        if var remove {
+            // A shared line offers to skip it for each meal its Change Product offers.
+            if let options = ProductChangeOptions(choices: line.productChoices, ownLines: ownLines) {
+                remove.lineMeals = options.meals
+            }
             var more = remove.menuItems
             if !items.isEmpty, more[0].group == nil { more[0].group = "" }
             items += more
@@ -1438,6 +1445,11 @@ struct ShopRemoveOptions {
     var mealName: String?
     /// Leaves it out of this meal only; `nil` when it can't be (a pairing, a shared batch).
     var justThisMeal: (() -> Void)?
+    /// Leaves it out of one of the meals the line is bought for, by recipe ID: a shared line's
+    /// Skip It offers each of them, as its Change Product does (Hark's build 123 review).
+    var skipForMeal: ((String) -> Void)? = nil
+    /// The meals a shared line is bought for, in plan order; empty for a line under one meal.
+    var lineMeals: [ProductChangeOptions.Meal] = []
     var thisWeek: () -> Void
     /// Adds it to the pantry as a staple, so it stays off every list until it runs low.
     var alwaysHave: (() -> Void)? = nil
@@ -1486,7 +1498,15 @@ struct ShopRemoveOptions {
                 DSMenuItem(title: String(localized: "Always Have It"), systemImage: "cabinet", action: alwaysHave))
         }
         var skip: [DSMenuItem] = []
-        if let justThisMeal, let mealName {
+        if let skipForMeal, lineMeals.count > 1 {
+            for meal in lineMeals {
+                skip.append(
+                    DSMenuItem(
+                        title: String(localized: "Just for \(meal.name)"), systemImage: "fork.knife",
+                        identity: "skip|meal|\(meal.recipeID)"
+                    ) { skipForMeal(meal.recipeID) })
+            }
+        } else if let justThisMeal, let mealName {
             skip.append(
                 DSMenuItem(
                     title: String(localized: "Just for \(mealName)"), systemImage: "fork.knife",
