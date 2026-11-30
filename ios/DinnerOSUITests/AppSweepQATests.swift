@@ -157,7 +157,7 @@ final class AppSweepQATests: XCTestCase {
         }
     }
 
-    /// Household's last line names the build as TestFlight numbers it ("Version 1.0 (121)"), the
+    /// Household's last line names the version and the build as TestFlight numbers it ("Version 1.0.1 (123)"), the
     /// number the matrix built with (BUILD_NUMBER), so a screenshot can be matched to a phone. The
     /// Household shot shows it.
     @MainActor
@@ -169,8 +169,11 @@ final class AppSweepQATests: XCTestCase {
             problems.append("Household (\(mode)): no version line")
             return
         }
-        if build.isEmpty || !version.label.hasSuffix("(\(build))") {
-            problems.append("Household (\(mode)): shows “\(version.label)”, want build \(build)")
+        // The marketing version too: 1.0 is live, so this build must say 1.0.1 (Hark, build 123).
+        let marketing = ProcessInfo.processInfo.environment["QA_MARKETING_VERSION"] ?? ""
+        let want = "Version \(marketing) (\(build))"
+        if build.isEmpty || marketing.isEmpty || version.label != want {
+            problems.append("Household (\(mode)): shows “\(version.label)”, want “\(want)”")
         }
     }
 

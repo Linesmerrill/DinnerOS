@@ -11,9 +11,23 @@ import SwiftUI
 /// A card shows one suggestion, the first; once it's added or turned down, the next one shows.
 /// A neighbour without one keeps no room for it: held room left an empty band under its servings
 /// control (Hark, build 123, the iPad upright), so that card simply ends at its last row.
-struct MealCardPairingRow: View {
+///
+/// On a wide card (the iPad's grid) it sits beside the servings control instead, passed in as
+/// `beside`: "Add Caesar Salad Kit?" over small Add and Not This Week buttons, and the reason
+/// on one line under both. The card grows by about that line, not by a whole box, so its
+/// neighbour shows no empty band under its own servings control (Hark's build 123 review,
+/// round 11: the box made the card 110 points taller).
+struct MealCardPairingRow<Beside: View>: View {
     let entry: PlanEntry
     let pairing: Pairing
+    /// The servings control to sit beside, on a wide card; nil keeps the row under it.
+    let beside: Beside?
+
+    init(entry: PlanEntry, pairing: Pairing, beside: Beside) {
+        self.entry = entry
+        self.pairing = pairing
+        self.beside = beside
+    }
 
     @Environment(PairingsStore.self) private var pairings
     @Environment(AutopilotStore.self) private var autopilot
@@ -22,30 +36,45 @@ struct MealCardPairingRow: View {
     @State private var actionError: String?
 
     /// For the UI tests: a companion's suggestion and any other add-on's.
-    static let companionID = "CompanionSuggestion"
-    static let pairingID = "PairingSuggestion"
+    static var companionID: String { MealCardPairingIDs.companion }
+    static var pairingID: String { MealCardPairingIDs.pairing }
 
     var body: some View {
         let isBusy = pairings.isBusy(entryID: entry.id, key: pairing.key)
-        MealCardPairingLayout(
-            prompt: PairingFormat.addPrompt(pairing),
-            reason: PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary),
-            isBusy: isBusy,
-            add: { perform { try await pairings.accept(entryID: entry.id, key: pairing.key) } },
-            notThisWeek: { perform { try await pairings.dismiss(entryID: entry.id, key: pairing.key) } }
-        )
+        let add = { perform { try await pairings.accept(entryID: entry.id, key: pairing.key) } }
+        let notThisWeek = { perform { try await pairings.dismiss(entryID: entry.id, key: pairing.key) } }
+        Group {
+            if let beside {
+                MealCardPairingBesideLayout(
+                    beside: beside, prompt: PairingFormat.shortAddPrompt(pairing),
+                    reason: PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary),
+                    isBusy: isBusy, add: add, notThisWeek: notThisWeek,
+                    label: accessibilityLabel, identifier: identifier
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(MealCardPairingIDs.servingsWithSuggestion)
+            } else {
+                MealCardPairingLayout(
+                    prompt: PairingFormat.addPrompt(pairing),
+                    reason: PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary),
+                    isBusy: isBusy, add: add, notThisWeek: notThisWeek
+                )
+                .modifier(SuggestionElement(label: accessibilityLabel, identifier: identifier))
+            }
+        }
         .disabled(isBusy)
         .alert("Couldn’t Change Your Week", isPresented: Binding(presenting: $actionError)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(actionError ?? "")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(
-            "\(PairingFormat.addPrompt(pairing)) \(MealCardPairing.withMeal(name: entry.recipe.name, day: entry.day))"
-        )
-        .accessibilityIdentifier(pairing.isCompanion ? Self.companionID : Self.pairingID)
     }
+
+    private var accessibilityLabel: String {
+        "\(PairingFormat.addPrompt(pairing)) \(MealCardPairing.withMeal(name: entry.recipe.name, day: entry.day))"
+    }
+
+    private var identifier: String { pairing.isCompanion ? Self.companionID : Self.pairingID }
 
     private func perform(_ change: @escaping () async throws -> Void) {
         Task {
@@ -55,6 +84,107 @@ struct MealCardPairingRow: View {
                 return
             } catch {
                 actionError = HouseholdStore.message(for: error)
+            }
+        }
+    }
+}
+
+extension MealCardPairingRow where Beside == EmptyView {
+    /// The row under the servings control.
+    init(entry: PlanEntry, pairing: Pairing) {
+        self.entry = entry
+        self.pairing = pairing
+        self.beside = nil
+    }
+}
+
+/// For the UI tests: a companion's suggestion and any other add-on's, and on a wide card the
+/// servings control with the suggestion beside it.
+enum MealCardPairingIDs {
+    static let companion = "CompanionSuggestion"
+    static let pairing = "PairingSuggestion"
+    static let servingsWithSuggestion = "menu.servingsWithSuggestion"
+}
+
+/// The suggestion as one element VoiceOver reads by its question and meal.
+private struct SuggestionElement: ViewModifier {
+    let label: String
+    let identifier: String
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Which way a card lays its suggestion out (`MealCardPairingRow`).
+enum MealCardSuggestionPlacement: Equatable {
+    /// Under the servings control, in a box of its own: phones and the Duo.
+    case below
+    /// Beside the servings control: a wide card, where the box would make the card far taller
+    /// than its neighbours.
+    case beside
+
+    /// iPad grid cards (a regular-width screen) and any card at least `wideCard` points across
+    /// put it beside; text larger than the default size keeps it below, where it has the
+    /// card's whole width. Beside, an iPad card (352 points) has about 10 points to spare.
+    static func of(cardWidth: CGFloat, regularWidth: Bool, largeText: Bool) -> Self {
+        guard !largeText, cardWidth > 0 else { return .below }
+        return regularWidth || cardWidth >= wideCard ? .beside : .below
+    }
+
+    static let wideCard: CGFloat = 480
+}
+
+/// The suggestion beside the servings control: the question over Add and Not This Week, and
+/// the reason on one line under both. Two lines of text at most.
+private struct MealCardPairingBesideLayout<Beside: View>: View {
+    let beside: Beside
+    let prompt: String
+    let reason: String?
+    let isBusy: Bool
+    let add: () -> Void
+    let notThisWeek: () -> Void
+    /// The question and its buttons are one element, read by this label.
+    let label: String
+    let identifier: String
+
+    private static var buttonFont: Font { .caption.weight(.semibold) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.hairline) {
+            HStack(alignment: .center, spacing: DS.Space.s) {
+                beside
+                VStack(alignment: .leading, spacing: 0) {
+                    // A long name shrinks a little, then ends in "…": the full question is the
+                    // element's label.
+                    Text(prompt)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    HStack(spacing: DS.Space.xxs) {
+                        Button("Add", action: add)
+                            .buttonStyle(.dsPrimary(.small, font: Self.buttonFont))
+                        Button("Not This Week", action: notThisWeek)
+                            .buttonStyle(.dsSecondary(.small, font: Self.buttonFont))
+                        if isBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(SuggestionElement(label: label, identifier: identifier))
+            }
+            if let reason {
+                Text(reason)
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
         }
     }

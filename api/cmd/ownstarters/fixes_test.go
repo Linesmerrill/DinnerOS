@@ -180,6 +180,11 @@ func TestGingerChickenLeadsWithWhatItsWordsName(t *testing.T) {
 		t.Error("production's fix should match the local one but for its key")
 	}
 	f := fixes[0]
+	// "East Asian" is a region and never shows, so the card showed no cuisine
+	// (Hark's build 123 review, round 11): ponzu and ginger read Japanese.
+	if strings.Join(f.Cuisines, ",") != "Japanese" {
+		t.Errorf("cuisines = %v, want Japanese", f.Cuisines)
+	}
 	if f.CatalogKey != old[0].CatalogKey || f.Description != old[0].Description || strings.Join(f.Steps, "|") != strings.Join(old[0].Steps, "|") {
 		t.Error("build 123 should only reorder build 122's Ginger Chicken")
 	}

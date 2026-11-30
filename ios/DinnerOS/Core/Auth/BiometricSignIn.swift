@@ -38,7 +38,7 @@ nonisolated enum BiometryKind: String, Equatable, Sendable {
         String(localized: "Use \(name) to sign in next time?")
     }
 
-    /// The sign-in buttons' title, in sentence case like "Sign in with email" (build 121).
+    /// The sign-in buttons' title, cased like the email one, "Sign in with Email" (build 123 round 11).
     var signInTitle: String {
         String(localized: "Sign in with \(name)")
     }

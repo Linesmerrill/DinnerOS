@@ -106,6 +106,12 @@ nonisolated enum PairingFormat {
     }
 
     /// "Add Garlic Bread?" / "Add Club Crackers to the list?" — what the prompt asks.
+    /// The question beside a wide card's servings control, where there's room for a few words:
+    /// "Add Caesar Salad Kit?", a grocery item too (Hark's build 123 review, round 11).
+    static func shortAddPrompt(_ pairing: Pairing) -> String {
+        String(localized: "Add \(pairing.name)?")
+    }
+
     static func addPrompt(_ pairing: Pairing) -> String {
         switch pairing.target {
         case .recipe: String(localized: "Add \(pairing.name)?")

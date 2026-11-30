@@ -34,7 +34,7 @@ final class ReviewAccountQATests: XCTestCase {
         // Apple first, then the small email link under it.
         let open = app.buttons["signIn.email.open"]
         XCTAssertTrue(
-            open.waitForExistence(timeout: 15), "No Sign in with email: is the review account set on the API?")
+            open.waitForExistence(timeout: 15), "No Sign in with Email: is the review account set on the API?")
         let apple = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Apple'")).firstMatch
         if apple.exists { XCTAssertLessThan(apple.frame.minY, open.frame.minY, "Sign in with Apple should come first") }
         snap(app, "Review account › sign-in")

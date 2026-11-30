@@ -410,6 +410,8 @@ struct ServingsStepper: View {
     /// What the label shortens to when it doesn't fit ("Serves 2"), instead of being cut off.
     var shortLabel: String?
     var style: Style = .card
+    /// Less padding at the capsule's ends, so a suggestion fits beside it on an iPad's card.
+    var tight = false
     var isBusy = false
     var canIncrease = true
     let decrease: () -> Void
@@ -452,7 +454,7 @@ struct ServingsStepper: View {
                 .opacity(canIncrease ? 1 : 0.4)
         }
         .foregroundStyle(foreground)
-        .padding(.horizontal, style == .bar ? 16 : 10)
+        .padding(.horizontal, style == .bar ? 16 : (tight ? 6 : 10))
         // The buttons carry the height now, so the capsule adds almost none of its own.
         .padding(.vertical, style == .bar ? 4 : 0)
         .background(.tint, in: .capsule)

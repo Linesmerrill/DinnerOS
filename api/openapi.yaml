@@ -9461,7 +9461,7 @@ components:
       properties:
         reviewSignIn:
           type: boolean
-          description: The server has the App Review account set up, so the sign-in screen offers Sign in with email.
+          description: The server has the App Review account set up, so the sign-in screen offers Sign in with Email.
     RefreshTokenRequest:
       type: object
       additionalProperties: false

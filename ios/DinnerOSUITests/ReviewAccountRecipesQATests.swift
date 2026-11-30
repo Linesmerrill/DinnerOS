@@ -104,7 +104,7 @@ final class ReviewAccountRecipesQATests: XCTestCase {
         app.launch()
         if app.buttons["Week Menu"].waitForExistence(timeout: 8) { return app }
         let open = app.buttons["signIn.email.open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 15), "No Sign in with email")
+        XCTAssertTrue(open.waitForExistence(timeout: 15), "No Sign in with Email")
         open.tap()
         let field = app.textFields["signIn.email.address"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

@@ -64,6 +64,8 @@ RUNTIME_IPAD=${RUNTIME_IPAD:-com.apple.CoreSimulator.SimRuntime.iOS-26-4}
 RUNTIME_DUO=${RUNTIME_DUO:-com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4}
 mkdir -p "$OUT"
 [ -n "${PLAN_ONLY:-}" ] || echo "$BUILD_NUMBER" >"$OUT/build-number"
+# The version the app shows ("1.0.1"), from the build settings, so the sweep checks the line whole.
+MARKETING_VERSION=$(sed -n 's/^MARKETING_VERSION = //p' ios/Config/Shared.xcconfig)
 # The commit the app is built from, so the published set names the code it shows (Hark's qa/124
 # review, item 1: the set only named the commit its publishing workflow ran on). "+changes" when
 # the app, API or scripts have changes not yet committed; the publisher refuses those.
@@ -135,7 +137,7 @@ run_test() {
     # Keychain outlives an uninstall: clear it so every test starts signed out.
     xcrun simctl keychain "$id" reset 2>/dev/null
     rm -rf "$OUT/$name.xcresult"
-    TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_PHOTO_SEARCH=$search TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
+    TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_MARKETING_VERSION=$MARKETING_VERSION TEST_RUNNER_QA_PHOTO_SEARCH=$search TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
         TEST_RUNNER_QA_APP_QA_HUD_SECONDS=3 TEST_RUNNER_QA_APP_QA_BUILD_CHANNEL=appStore TEST_RUNNER_QA_APP_QA_MOMENT_SECONDS=12 TEST_RUNNER_QA_MANUAL_NAME="Pesto Bow Tie Pasta" \
         TEST_RUNNER_QA_IMPORTED_NAME="Street Cart-Style Chicken Bowls" TEST_RUNNER_QA_EXPECT_START_COOKING=$cook \
         TEST_RUNNER_QA_REVIEW_EMAIL="${REVIEW_ACCOUNT_EMAIL:-}" TEST_RUNNER_QA_REVIEW_PASSWORD="${REVIEW_ACCOUNT_PASSWORD:-}" \

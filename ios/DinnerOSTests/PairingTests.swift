@@ -373,6 +373,9 @@ struct PairingTests {
         let crackers = try decode(Pairing.self, PairingFixtures.crackersPairing())
         #expect(PairingFormat.reason(crackers, vocabulary: nil) == "Your rule for soup")
         #expect(PairingFormat.addPrompt(crackers) == "Add Club Crackers to the list?")
+        // Beside a wide card's servings control, the short question, a grocery item's too.
+        #expect(PairingFormat.shortAddPrompt(pairing) == "Add Sample Garlic Bread?")
+        #expect(PairingFormat.shortAddPrompt(crackers) == "Add Club Crackers?")
     }
 
     /// Without a server reason the stand-in is as short as the server's: it sits on one line on

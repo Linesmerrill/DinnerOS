@@ -92,8 +92,39 @@ enum MenuQAChecks {
         }
         let gap = next.minY - contentBottom
         let limit = sectionSpacing + allowedExtraGap
-        guard gap > limit else { return [] }
-        return ["\(screen): \(Int(gap)) points of blank space under the meal cards (allowed \(Int(limit)))"]
+        // Each card ends at what it shows too: a card next to a taller one (a suggestion on its
+        // neighbour) keeps no room under its servings control (Hark's build 123 review, round 11).
+        let held = heldRoomProblems(
+            cards.map { card in
+                MeasuredCard(
+                    name: cardName(card.label.isEmpty ? card.identifier : card.label),
+                    frame: firstDescendant(of: card, identifier: cardFrameMarker)?.frame ?? card.frame,
+                    contentBottom: laidOutBottom(of: card))
+            }, screen: screen)
+        guard gap > limit else { return held }
+        return held + ["\(screen): \(Int(gap)) points of blank space under the meal cards (allowed \(Int(limit)))"]
+    }
+
+    /// A meal card as the held-room check sees it: the whole card (`cardFrameMarker`) and the
+    /// lowest thing laid out in it (`laidOutBottom`).
+    struct MeasuredCard {
+        var name: String
+        var frame: CGRect
+        var contentBottom: CGFloat
+    }
+
+    /// Room a card may keep under what it shows: rounding and the last row's own padding.
+    static let allowedHeldRoom: CGFloat = 12
+
+    /// Cards that end lower than what they show: stretched to a taller neighbour's height, the
+    /// room under their last row is an empty band. Cards of their own heights, top-aligned, are
+    /// the look on every screen (round 11).
+    static func heldRoomProblems(_ cards: [MeasuredCard], screen: String) -> [String] {
+        cards.compactMap { card in
+            let room = card.frame.maxY - card.contentBottom
+            guard !card.frame.isEmpty, room > allowedHeldRoom else { return nil }
+            return "\(screen): “\(card.name)” keeps \(Int(room)) points of empty card under what it shows"
+        }
     }
 
     /// (6) The meal cards in a row are one height, their stars level, and "Didn't make it?" (or
@@ -114,17 +145,60 @@ enum MenuQAChecks {
             element.children.forEach(walk)
         }
         walk(root)
-        return lineUpProblems(
-            cards.map { card in
-                LinedUpCard(
-                    name: cardName(card.label.isEmpty ? card.identifier : card.label),
-                    frame: firstDescendant(of: card, identifier: cardFrameMarker)?.frame ?? card.frame,
-                    outcome: outcomeControl(in: card)?.frame,
-                    stars: firstDescendant(of: card, identifier: ratingRow)?.frame
-                ).withoutSuggestion(
-                    (firstDescendant(of: card, identifier: suggestionIDs[0])
-                        ?? firstDescendant(of: card, identifier: suggestionIDs[1]))?.frame)
-            }, screen: screen)
+        let measured = cards.map { card in
+            let lined = LinedUpCard(
+                name: cardName(card.label.isEmpty ? card.identifier : card.label),
+                frame: firstDescendant(of: card, identifier: cardFrameMarker)?.frame ?? card.frame,
+                outcome: outcomeControl(in: card)?.frame,
+                stars: firstDescendant(of: card, identifier: ratingRow)?.frame)
+            // On a wide card the suggestion sits beside the servings control: what it adds is
+            // how much taller than the control alone the two are together (the reason's line).
+            if let both = firstDescendant(of: card, identifier: servingsWithSuggestion),
+                let servings = firstDescendant(labelled: "Servings", of: both)
+            {
+                return (lined, max(0, both.frame.height - servings.frame.height) as CGFloat?)
+            }
+            let row =
+                (firstDescendant(of: card, identifier: suggestionIDs[0])
+                ?? firstDescendant(of: card, identifier: suggestionIDs[1]))?.frame
+            return (lined.withoutSuggestion(row), nil)
+        }
+        return besideGrowthProblems(measured.map { ($0.0, $0.1) }, screen: screen)
+            + lineUpProblems(measured.map { $0.0.withoutBesideSuggestion($0.1) }, screen: screen)
+    }
+
+    /// The servings control with the suggestion beside it, on a wide card
+    /// (`MealCardPairingIDs.servingsWithSuggestion` in the app).
+    static let servingsWithSuggestion = "menu.servingsWithSuggestion"
+    /// How much taller a wide card with a suggestion beside its servings control may be than a
+    /// neighbour without one (Hark's build 123 review, round 11: the box under it made it 110
+    /// points taller, an empty band under the neighbour).
+    static let besideSuggestionAllowance: CGFloat = 24
+
+    /// Cards with a suggestion beside their servings control (`extra` the points it reaches
+    /// below the control) that are more than `besideSuggestionAllowance` taller than a
+    /// neighbour without a suggestion.
+    static func besideGrowthProblems(_ cards: [(card: LinedUpCard, extra: CGFloat?)], screen: String) -> [String] {
+        let plain = cards.filter { $0.extra == nil }.map(\.card.frame.height)
+        guard let shortest = plain.min() else { return [] }
+        return cards.compactMap { card, extra in
+            guard extra != nil else { return nil }
+            let taller = card.frame.height - shortest
+            guard taller > besideSuggestionAllowance + lineUpTolerance else { return nil }
+            return
+                "\(screen): “\(card.name)” is \(Int(taller)) points taller than its neighbour with its suggestion beside Serves (allowed \(Int(besideSuggestionAllowance)))"
+        }
+    }
+
+    /// The first element under `element` labelled `label`.
+    static func firstDescendant(labelled label: String, of element: any XCUIElementSnapshot)
+        -> (any XCUIElementSnapshot)?
+    {
+        for child in element.children {
+            if child.label == label { return child }
+            if let found = firstDescendant(labelled: label, of: child) { return found }
+        }
+        return nil
     }
 
     /// A meal card as the line-up check sees it: its frame, its "Didn't make it?" control's, and
@@ -138,6 +212,16 @@ enum MenuQAChecks {
         /// The card as if it had no suggestion row: only the card that goes with a suggestion
         /// shows one, and its neighbours keep no room for it (Hark, build 123: held room was an
         /// empty band under their servings control). What's below the row moves up by its height.
+        /// The card as if its suggestion beside the servings control weren't there: `extra`
+        /// points shorter, and "Didn't make it?", the card's last row, moved up by as much.
+        func withoutBesideSuggestion(_ extra: CGFloat?) -> LinedUpCard {
+            guard let extra, extra > 0 else { return self }
+            var card = self
+            card.frame.size.height -= extra
+            card.outcome = outcome?.offsetBy(dx: 0, dy: -extra)
+            return card
+        }
+
         func withoutSuggestion(_ row: CGRect?) -> LinedUpCard {
             guard let row, !row.isEmpty else { return self }
             let taken = row.height + MenuQAChecks.cardRowSpacing
@@ -245,13 +329,28 @@ enum MenuQAChecks {
         return ["\(name): the add button is \(Int(inset)) points in from the right edge, not at the margin"]
     }
 
+    /// The lowest edge of anything laid out in a card, rows that hold a line for their
+    /// neighbours included ("Didn't make it?"'s line on a meal still ahead, decision 662): those
+    /// are the card's on purpose. Room below them is the card stretched taller than its rows.
+    /// Not the card's own frame marker, which spans the whole card.
+    static func laidOutBottom(of card: any XCUIElementSnapshot) -> CGFloat {
+        func bottoms(_ element: any XCUIElementSnapshot) -> [CGFloat] {
+            element.children.flatMap { child in
+                (child.frame.isEmpty || child.identifier == cardFrameMarker ? [] : [child.frame.maxY]) + bottoms(child)
+            }
+        }
+        return bottoms(card).max() ?? card.frame.maxY
+    }
+
     /// The lowest edge of what a card shows: its photo and title, its servings control, its
     /// "Didn't make it?" and its stars. Space held for a row that isn't shown is in the tree too,
     /// as an element with no name, value or identifier (build 122's band was two of them), so
-    /// only elements that say something count.
+    /// only elements that say something count. Not the card's own frame marker: it spans the
+    /// whole card, held room included, so counting it hid any room a card kept (round 11).
     static func contentBottom(of card: any XCUIElementSnapshot) -> CGFloat {
         func says(_ element: any XCUIElementSnapshot) -> Bool {
-            !element.label.isEmpty || !element.identifier.isEmpty || !((element.value as? String) ?? "").isEmpty
+            guard element.identifier != cardFrameMarker else { return false }
+            return !element.label.isEmpty || !element.identifier.isEmpty || !((element.value as? String) ?? "").isEmpty
         }
         func bottoms(_ element: any XCUIElementSnapshot) -> [CGFloat] {
             element.children.flatMap { child in

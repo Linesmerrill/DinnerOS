@@ -27,6 +27,9 @@ struct RecipePlanBar: View {
     /// Puts Start Cooking in its own row above the planning controls rather than beside them:
     /// iPhone Duo's cover screen is too narrow for both in one row.
     var stacksStartCooking = false
+    /// The fade over the page above the bar: taller or shorter so it starts just under the name
+    /// of the ingredient row it crosses (`IngredientPeek`).
+    var fadeHeight: CGFloat = DS.Size.edgeFade
 
     @Environment(PlanStore.self) private var plans
     @Environment(MenuStore.self) private var menu
@@ -79,8 +82,8 @@ struct RecipePlanBar: View {
                 }
             }
             // Rows fade into the bar instead of being cut mid-line at its edge; the page keeps
-            // the same height clear at its end, so its last row comes fully out of the fade.
-            .dsEdgeFade(.top)
+            // the tallest fade's height clear at its end, so its last row comes fully out of it.
+            .dsEdgeFade(.top, height: fadeHeight, eased: true)
             .dsSheet(isPresented: $isChoosingWeek) {
                 AddEntrySheet(recipeID: summary.id, recipeName: summary.name, fixedWeek: nil)
             }
