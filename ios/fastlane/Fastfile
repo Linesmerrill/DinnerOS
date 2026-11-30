@@ -21,6 +21,7 @@ require "tempfile"
 default_platform(:ios)
 
 require_relative "sdk_check"
+require_relative "release_policy"
 
 PROJECT = "DinnerOS.xcodeproj"
 SCHEME = "DinnerOS"
@@ -185,7 +186,7 @@ def set_listing(app_id, meta, contact)
   version = Spaceship::ConnectAPI::App.find(CompactAppID).get_edit_app_store_version
   client.patch("v1/appStoreVersions/#{version.id}", {
     data: { type: "appStoreVersions", id: version.id,
-            attributes: { copyright: asc_text(meta, "copyright.txt"), releaseType: "MANUAL" } }
+            attributes: { copyright: asc_text(meta, "copyright.txt"), releaseType: RELEASE_TYPE } }
   })
   loc = client.get("v1/appStoreVersions/#{version.id}/appStoreVersionLocalizations").body["data"].find { |l| l.dig("attributes", "locale") == "en-US" }
   client.patch("v1/appStoreVersionLocalizations/#{loc['id']}", {
@@ -530,7 +531,7 @@ platform :ios do
         notes: File.read(File.join(review, "notes.txt")).strip
       }.merge(demo ? { demo_user: demo[:user], demo_password: demo[:password], demo_required: true } : { demo_required: false }),
       submission_information: { export_compliance_uses_encryption: false, add_id_info_uses_idfa: false },
-      automatic_release: false,
+      automatic_release: true,
       precheck_include_in_app_purchases: false,
       run_precheck_before_submit: false,
       skip_binary_upload: true,
@@ -587,6 +588,9 @@ platform :ios do
     end
     UI.success("Version #{version.version_string} is in review submission #{submission['id']}.")
     attach_plus_subscriptions(File.join(root, "docs/app-store"), queue: true)
+    # Released as soon as Apple approves it: check App Store Connect agrees before sending.
+    release_type = client.get("v1/appStoreVersions/#{version.id}").body.dig("data", "attributes", "releaseType")
+    require_auto_release(release_type, version.version_string)
     client.patch("v1/reviewSubmissions/#{submission['id']}", {
       data: { type: "reviewSubmissions", id: submission["id"], attributes: { submitted: true } }
     })

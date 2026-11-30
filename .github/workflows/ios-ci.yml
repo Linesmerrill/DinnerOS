@@ -56,6 +56,9 @@ jobs:
       - name: Upload SDK check tests
         run: ruby ios/fastlane/test/sdk_check_test.rb
 
+      - name: App Store versions release on approval
+        run: ruby ios/fastlane/test/release_policy_test.rb
+
       - name: Unit tests
         env:
           # Reaches the tests as DINNEROS_CI: the runner's web view never loads a page, so the
