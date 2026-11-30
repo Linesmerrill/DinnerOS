@@ -94,6 +94,7 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | POST | `/api/v1/auth/dev/email-account` `{email, password, displayName}` → `204` (development only, [authentication](authentication.md#development-login)) | rate limited | 2 | ✅ |
 | GET | `/api/v1/me` → `{user, identities}` | bearer | 2 | ✅ |
 | DELETE | `/api/v1/me` → `204` ([delete account](#delete-account)) | bearer | 7 | ✅ |
+| GET | `/api/v1/app-config` → `{testFlightUrl?}`: the public beta's join link (`TESTFLIGHT_PUBLIC_URL`), left out when unset; the app's Household tab shows **Join the Beta** only when it's there, and offline from the saved answer | bearer | 9 | ✅ |
 | PUT | `/api/v1/me/device-tokens` `{token, environment, platform?}` → device token | bearer | 7 | ✅ |
 | DELETE | `/api/v1/me/device-tokens` `{token}` → `204` | bearer | 7 | ✅ |
 | POST | `/api/v1/households` `{name, timeZone, defaultServings?, deviceCheck?}` → `201 {household, membership}`. When `STARTER_RECIPES_HOUSEHOLD_ID` is set, the new household's recipes are copied from that household; the response waits up to 3 s for the copy (typically under a second), and a slower copy finishes in the background | bearer | 3 | ✅ |
@@ -568,30 +569,15 @@ phone called. Put that in a draft's `imageUrl` on save, or in an edit.
 `GET /api/v1/recipe-photos/{id}` needs no sign-in (the ID is 128 random bits)
 and serves the image, cached for a year. Photos are deleted with the household.
 
-Photo search (decisions 692, 705), both `recipes.edit`, from Unsplash:
-`GET /api/v1/households/{householdId}/recipe-photos/search?q=brownies&page=1`
-answers `{"photos": [{"id", "thumbnailUrl", "width", "height", "credit",
-"creditUrl"}], "nextPage": 2, "sourceName": "Unsplash", "sourceUrl"}` (30 a
-page; `nextPage` 0 when there are no more, and past page 50 the list is empty;
-family-safe results only). `credit` is the photographer's name and `creditUrl`
-their Unsplash page; both links carry `utm_source=dinneros&utm_medium=referral`.
-Thumbnails load straight from Unsplash. A blank `q` is 400 "Type what to search
-for."; a provider failure is 502 `photo_search_failed`; with no
-`UNSPLASH_ACCESS_KEY` both routes answer 503 `photo_search_off` "Photo search
-isn't available right now."
-`GET /api/v1/households/{householdId}/recipe-photos/search-status` answers
-`{"available": true}` (false with no key) without asking the provider, so the
-app offers Search the Web only when it will work.
-`POST /api/v1/households/{householdId}/recipe-photos/from-search` `{"id":
-"Dwu85P9SOIk"}` looks the result up on Unsplash by its ID (never trusting an
-address from the phone), calls its `download_location` as Unsplash's
-guidelines ask, keeps the photographer's credit by the photo's address, and
-answers 201 `{"imageUrl", "credit": {"name", "profileUrl", "sourceName",
-"sourceUrl"}}`. The photo is hotlinked, not copied: `imageUrl` is Unsplash's
-own `urls.regular` address on images.unsplash.com, which a recipe save or
-edit accepts as its `imageUrl`. Every recipe response (and a shared recipe's
-detail) with such a photo carries `imageCredit` in the same shape. A result that's gone is 404
-"That photo isn't there anymore. Pick another one."
+Search the Web (build 124) runs in the app: it shows Google Images in a web view
+and uploads the photo a member taps through `POST .../recipe-photos` like any
+other, so the API has no photo search routes (the Unsplash ones, decisions 692
+and 705, are gone). Recipes that already show an Unsplash photo keep it: a save
+or edit still accepts an `imageUrl` on images.unsplash.com, and every recipe
+response (and a shared recipe's detail) with a credited one carries
+`imageCredit` `{"name", "profileUrl", "sourceName", "sourceUrl"}`. A
+development server with developer sign-in also serves a stand-in Google Images
+page for the UI tests at `GET /api/v1/dev/image-search?q=` (no sign-in).
 
 `POST /api/v1/households/{householdId}/recipes/swap-preview` (`recipes.edit`)
 stores nothing: `{oldName, newName, steps, minutes?}` returns the steps with

@@ -453,9 +453,33 @@ The job runs `bundle exec fastlane beta`, which:
 
 1. authenticates with an App Store Connect API key (no Apple ID password or 2FA)
 2. installs the shared certificate and profile with **fastlane match**, read-only
-3. sets the build number to the latest TestFlight build + 1
-4. archives a Release build with manual signing, using the match profile
-5. uploads to TestFlight, where the internal group receives it automatically
+3. picks the version (below), committing and tagging a patch bump when one is needed
+4. sets the build number to the latest TestFlight build + 1
+5. archives a Release build with manual signing, using the match profile
+6. checks the built app's version is `VERSION`
+7. uploads to TestFlight, where the internal group receives it automatically
+
+### Version numbers
+
+`VERSION` at the repo root is the App Store version (semantic: `1.1.0`). Xcode
+can't read a file, so `scripts/version.py` writes it into
+`ios/Config/Shared.xcconfig`'s `MARKETING_VERSION`; iOS CI fails, naming both
+numbers, when they disagree. The build number stays automatic.
+
+- `make version-bump PART=patch|minor|major` bumps both files; commit the result.
+- A merge commit whose message has `[minor]` or `[major]` bumps that part on its
+  next upload, counted from the newest version Apple has approved.
+- Otherwise, when App Store Connect already has `VERSION` live or approved and
+  waiting, `fastlane beta` bumps the patch, commits "Version X.Y.Z" (with
+  `[skip ci]`) to `main`, tags `vX.Y.Z`, pushes both, and builds that version.
+  The `testflight` job has `contents: write` for this; if `main` is protected
+  against the Actions bot, allow it to push or bump by hand before Apple
+  approves a version. `submit_review` does the same check: it commits and tags
+  locally and stops, since that version needs a build first.
+- `submit_review` submits `VERSION` (`deliver app_version`, and the build is
+  looked up under it) and stops if App Store Connect's version being prepared
+  has another number. The logic is `ios/fastlane/version_policy.rb`, tested by
+  `ios/fastlane/test/version_policy_test.rb` with a fake App Store Connect and git.
 
 ### Screenshot review (Hark, from build 120)
 
@@ -611,7 +635,7 @@ vars or GitHub Secrets.
 | `WALMART_IMPACT_PUBLISHER_ID`, `WALMART_IMPACT_AD_ID`, `WALMART_IMPACT_CAMPAIGN_ID` | optional (Phase 8) | Walmart affiliate program on Impact (affiliates.walmart.com) → Impact dashboard. Numeric identifiers, not secrets. Set all three to wrap Walmart cart links in `goto.walmart.com` tracking links, or none (the default: untracked links). Walmart handoffs need no other Walmart setting. See [shopping-providers.md](shopping-providers.md#credentials). |
 | `KROGER_CLIENT_ID`, `KROGER_CLIENT_SECRET` | optional (Fry's) | developer.kroger.com → create a production application with the **Cart** and **Products** APIs. The secret is a **secret**. Set both to offer Fry's (or the `KROGER_BANNER` store) in the Shop tab; unset, only Walmart shows. See [shopping-providers.md](shopping-providers.md#implemented-for-kroger). |
 | `INSTACART_ENABLED`, `INSTACART_API_KEY` | optional (Instacart) | Instacart developer dashboard (dashboard.instacart.com) → API keys. The key is a **secret**. Instacart shows as a store only when `INSTACART_ENABLED=true` and the key is set; the flag is off by default. A development key also needs `INSTACART_API_BASE=https://connect.dev.instacart.tools`. Set `INSTACART_AFFILIATE=true` once Instacart has tied the key to the Impact account. See [shopping-providers.md](shopping-providers.md#instacart-developer-platform). |
-| `UNSPLASH_ACCESS_KEY` | optional (recipe photo search) | The **Access Key** of an app at unsplash.com/oauth/applications. It is a **secret**: never print or commit it. Unset leaves "Search the Web" for recipe photos hidden in the app; the search routes answer 503 `photo_search_off`. A new Unsplash app is in demo mode (50 requests an hour); apply for production (5,000 an hour) once attribution is in place. Search pages are cached for an hour. Decision 705. |
+| `UNSPLASH_ACCESS_KEY` | no longer used (build 124) | Search the Web now shows Google Images in the app, so the API has no photo search. The variable is ignored; remove it from Heroku when convenient. |
 | `PLUS_ENABLED`, `REVENUECAT_WEBHOOK_SECRET` | optional (DinnerOS Plus) | `PLUS_ENABLED=true` turns on the paywall; off, every feature is open. The webhook secret is a **secret** (`openssl rand -hex 24`, at least 24 characters): RevenueCat → Project → Integrations → Webhooks → URL `https://api.tlps.dev/api/v1/webhooks/revenuecat`, Authorization header set to the same value. Unset, the webhook route answers 404. |
 | `KROGER_REDIRECT_URL` | with Kroger | The callback registered with the application: `https://api.tlps.dev/api/v1/shopping/kroger/callback`. |
 | `KROGER_API_BASE`, `KROGER_BANNER` | optional | `https://api.kroger.com` (or `https://api-ce.kroger.com` for a certification app) and `frys` by default. `KROGER_BANNER` is one of `frys`, `kroger`, `ralphs`, `kingsoopers`, `smiths`, `fredmeyer`, `qfc`, `dillons`, `citymarket`, `marianos`, `picknsave`, `metromarket`, `bakers`, `food4less`, `foodsco`. |
@@ -628,6 +652,7 @@ vars or GitHub Secrets.
 | `REFERRAL_QUALIFY_DAYS`, `REFERRAL_MIN_DINNERS`, `REFERRAL_MIN_RECIPES`, `REFERRAL_MAX_PER_30_DAYS` | optional | Referral thresholds, defaults 14, 1, 1, and 3. Not secrets. |
 | `APP_STORE_APP_ID` | optional (free month codes) | The app's numeric **Apple ID**: App Store Connect → the app → App Information → General Information → Apple ID. With it, a revealed free month code also carries Apple's redeem link that fills the code in. Not a secret. Digits only; a bundle ID is refused at boot. |
 | `STARTER_RECIPES_HOUSEHOLD_ID` | optional | The 24-character hex ID of the household whose recipes every new household receives as a starter library. Empty (the default) disables it; a malformed value stops the API at startup. Not a secret. See [Starter recipe library](#starter-recipe-library). |
+| `TESTFLIGHT_PUBLIC_URL` | optional | The public beta's TestFlight link, `https://testflight.apple.com/join/6YfBsjF8` (the Public Beta group). Served at `GET /api/v1/app-config`; the app shows **Join the Beta** on the Household tab's Account page only when it's set, so it can change or go away without an App Store release. Must be an `https://testflight.apple.com/join/<code>` link; anything else stops the API at startup. Not a secret. |
 | `REVIEW_ACCOUNT_EMAIL`, `REVIEW_ACCOUNT_PASSWORD` | optional | The App Review demo account (decision 752): the one email and password that Sign in with email accepts. **Both are secrets** (the repo is public; never commit them). Off unless both are set; a half-set pair, an address that isn't an email, or a password under 16 characters leaves it off with a startup warning and never stops the API. The startup log says `reviewAccount=true` or `false`, never the values. Its household gets eight recipes of our own with Unsplash photos and this week planned (decision 759), no starter library, and no Plus. See docs/app-store.md, App Review notes. |
 | `OPENAI_API_KEY` | future | platform.openai.com → API keys (backend only) |
 

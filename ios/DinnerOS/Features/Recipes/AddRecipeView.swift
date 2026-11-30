@@ -264,18 +264,7 @@ struct RecipeDraftReviewForm: View {
         .keyboardDismissal()
         .recipePhotoPickers(
             photo, imageURL: $store.draft.imageURL, searchText: store.draft.name,
-            source: RecipePhotoSource(
-                upload: { try await store.uploadPhoto($0) },
-                search: { query, page in
-                    do {
-                        return try await store.searchPhotos(query, page: page)
-                    } catch {
-                        library.notePhotoSearchError(error)
-                        throw error
-                    }
-                },
-                useFound: { try await store.useFoundPhoto($0) },
-                searchAvailable: library.photoSearchAvailable)
+            source: RecipePhotoSource(upload: { try await store.uploadPhoto($0) })
         )
         .dsSheet(item: $ingredientSheet) { target in
             ingredientEditor(target)
@@ -284,7 +273,6 @@ struct RecipeDraftReviewForm: View {
             reorderSheet(target)
         }
         .task { await library.loadIngredientNames() }
-        .task { await library.loadPhotoSearchStatus() }
     }
 
     private var form: some View {

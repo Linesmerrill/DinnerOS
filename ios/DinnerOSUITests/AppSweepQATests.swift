@@ -157,20 +157,20 @@ final class AppSweepQATests: XCTestCase {
         }
     }
 
-    /// Household's last line names the build as TestFlight numbers it ("Version 1.0 (121)"), the
-    /// number the matrix built with (BUILD_NUMBER), so a screenshot can be matched to a phone. The
-    /// Household shot shows it.
+    /// Household's last line names the build as TestFlight numbers it ("Version 1.1.0 (124)"), the
+    /// number the matrix built with (BUILD_NUMBER), so a screenshot can be matched to a phone. It's
+    /// a button that copies itself, read as "Version 1.1.0, build 124" (VersionAndBetaQATests).
     @MainActor
     private func checkVersion(_ app: XCUIApplication, mode: String) {
         let build = ProcessInfo.processInfo.environment["QA_BUILD_NUMBER"] ?? ""
-        let version = app.staticTexts["household.version"].firstMatch
+        let version = app.buttons["household.version"].firstMatch
         reveal(version, in: app, maxSwipes: 12)
         guard version.waitForExistence(timeout: 5) else {
             problems.append("Household (\(mode)): no version line")
             return
         }
-        if build.isEmpty || !version.label.hasSuffix("(\(build))") {
-            problems.append("Household (\(mode)): shows “\(version.label)”, want build \(build)")
+        if build.isEmpty || !version.label.hasSuffix(", build \(build)") {
+            problems.append("Household (\(mode)): reads “\(version.label)”, want build \(build)")
         }
     }
 

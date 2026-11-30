@@ -10,7 +10,12 @@ final class AddRecipeQATests: XCTestCase {
     @MainActor
     func testAddARecipeByHandEndToEnd() throws {
         // A household of its own: this test adds and deletes recipes (QAOwnHousehold).
-        let app = launchSignedIn(as: try ownHousehold("addrecipe"))
+        // Search the Web points at the local API's stand-in results page, never Google.
+        let app = launchSignedIn(
+            as: try ownHousehold("addrecipe"),
+            environment: [
+                "QA_IMAGE_SEARCH_URL": QAOwnHousehold.apiBase.appending(path: "dev/image-search").absoluteString
+            ])
         let name = "No Bake Cookies \(Int.random(in: 100...999))"
 
         // Open Add a Recipe and write it myself.
@@ -48,8 +53,8 @@ final class AddRecipeQATests: XCTestCase {
         reveal(total, in: app, maxSwipes: 3)
         XCTAssertTrue(total.waitForExistence(timeout: 3), "Total didn’t add up")
 
-        // Choose Photo opens the chooser. The local API has no photo search key, so there's no
-        // Search the Web, only the library (decision 704).
+        // Choose Photo opens the chooser: Search the Web (GoogleImagesPickerQATests picks from it)
+        // and the library.
         // It's near the top of the form, and checking the total scrolled to the bottom.
         let choose = app.buttons["Choose Photo"]
         for _ in 0..<6 where !(choose.exists && choose.isHittable && choose.frame.minY > app.frame.height * 0.15) {
@@ -57,10 +62,11 @@ final class AddRecipeQATests: XCTestCase {
         }
         choose.tap()
         XCTAssertTrue(app.navigationBars["Choose a Photo"].waitForExistence(timeout: 5), "Choose Photo opened nothing")
+        XCTAssertTrue(app.buttons["Search the Web"].exists, "No Search the Web")
+        app.buttons["Photo Library"].tap()
+        XCTAssertFalse(app.textFields["ImageSearchField"].exists, "The web search box stayed on Photo Library")
         sleep(2)
-        XCTAssertFalse(app.buttons["Search the Web"].exists, "Search the Web showed with photo search off")
-        XCTAssertFalse(app.textFields["Search for a photo"].exists, "The photo search box showed with search off")
-        snap(app, "04 Choose a Photo, library only")
+        snap(app, "04 Choose a Photo, library")
         app.buttons["Cancel"].firstMatch.tap()
 
         // Two ingredients in the New Ingredient sheet, with a suggestion and a note.

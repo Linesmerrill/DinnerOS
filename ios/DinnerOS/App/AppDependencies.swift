@@ -27,6 +27,8 @@ final class AppDependencies {
     let discover: DiscoverStore
     /// What the household should do next, as red dots on the Household tab and its rows.
     let nextSteps: NextStepsStore
+    /// Settings the server holds, such as Join the Beta's link.
+    let appSettings: AppSettingsStore
     let plans: PlanStore
     let widgets: WidgetSync
     let pantry: PantryStore
@@ -109,6 +111,7 @@ final class AppDependencies {
         importReviews = ImportReviewStore(session: session, api: client.map { RecipesAPI(client: $0) })
         discover = DiscoverStore(session: session, api: client.map { CatalogAPI(client: $0) })
         nextSteps = NextStepsStore(session: session, api: client.map { NextStepsAPI(client: $0) })
+        appSettings = AppSettingsStore(session: session, api: client.map { AppSettingsAPI(client: $0) })
         // A recipe added from the catalog is the household's from then on, so
         // the library refreshes rather than guessing at the new row.
         discover.recipeWasAdded = { [recipes] _ in

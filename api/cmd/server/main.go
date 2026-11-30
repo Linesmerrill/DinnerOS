@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/account"
+	"github.com/Linesmerrill/DinnerOS/api/internal/appconfig"
 	"github.com/Linesmerrill/DinnerOS/api/internal/applinks"
 	"github.com/Linesmerrill/DinnerOS/api/internal/auth"
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot/baseline"
@@ -33,7 +34,6 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/nextsteps"
 	"github.com/Linesmerrill/DinnerOS/api/internal/notifications"
 	"github.com/Linesmerrill/DinnerOS/api/internal/pantry"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/planning"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/logging"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/mongodb"
@@ -41,6 +41,7 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/plus"
 	"github.com/Linesmerrill/DinnerOS/api/internal/providers"
 	"github.com/Linesmerrill/DinnerOS/api/internal/push"
+	"github.com/Linesmerrill/DinnerOS/api/internal/qaimagesearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recommendations"
 	"github.com/Linesmerrill/DinnerOS/api/internal/reviewaccount"
@@ -186,17 +187,9 @@ func run() error {
 		WithCollections(catalog.NewMongoCollections(db.Database()))
 	recipeService := recipes.NewService(recipes.NewMongoStore(db.Database())).WithCatalog(catalogService).
 		WithPhotos(recipes.NewMongoStore(db.Database()))
-	// Photo search for recipes runs here so the Unsplash key never ships in
-	// the app; it stays off until UNSPLASH_ACCESS_KEY is set. Credits are read
-	// either way, so photos picked earlier keep theirs.
+	// Recipes that show an Unsplash photo picked before build 124, and the
+	// App Review account's, keep its photographer's credit.
 	recipeService.WithPhotoCredits(recipes.NewMongoStore(db.Database()))
-	if cfg.UnsplashAccessKey != "" {
-		recipeService.WithPhotoSearch(photosearch.NewUnsplash(photosearch.UnsplashOptions{
-			AccessKey: cfg.UnsplashAccessKey, APIBase: cfg.UnsplashAPIBase,
-		}))
-	} else {
-		logger.Info("UNSPLASH_ACCESS_KEY is not set; recipe photo search is off")
-	}
 	catalogService.SetLibrary(recipeService)
 	// New households get a copy of STARTER_RECIPES_HOUSEHOLD_ID's recipes in
 	// the background, so friends who sign up don't start with an empty menu.
@@ -590,11 +583,15 @@ func run() error {
 				shelflife.NewHandler(shelfLifeService, householdService, tokens, logger).Mount(r)
 				behavior.eventHandler.Mount(r)
 				nextStepsHandler.Mount(r)
+				// The app's server-side settings: the public beta link.
+				appconfig.NewHandler(appconfig.Options{Tokens: tokens, TestFlightURL: cfg.TestFlightPublicURL}).Mount(r)
 				// UI tests give their own new household Plus (decision 738).
 				if cfg.DevLoginEnabled() {
 					plus.NewDevCompHandler(plus.NewMongoComps(db.Database()), householdService, tokens, logger).Mount(r)
 					// And made-up free month codes for the local pool (decision 755).
 					plus.NewDevOfferCodesHandler(plusService, tokens, logger).Mount(r)
+					// A stand-in Google Images page for Search the Web's UI test (build 124).
+					qaimagesearch.NewHandler().Mount(r)
 				}
 			},
 		}),

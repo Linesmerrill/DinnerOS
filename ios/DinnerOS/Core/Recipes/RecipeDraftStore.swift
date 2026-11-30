@@ -184,24 +184,6 @@ final class RecipeDraftStore {
         }
     }
 
-    /// Photos on the web for a search, a page at a time.
-    func searchPhotos(_ query: String, page: Int) async throws -> RecipePhotoSearchPage {
-        guard let api else { throw AuthSessionError.notConfigured }
-        let householdID = householdID
-        return try await session.authorized { token in
-            try await api.searchPhotos(householdID: householdID, query: query, page: page, accessToken: token)
-        }
-    }
-
-    /// Picks a photo found with photo search: where to show it from and who to credit.
-    func useFoundPhoto(_ photoID: String) async throws -> RecipePhotoPick {
-        guard let api else { throw AuthSessionError.notConfigured }
-        let householdID = householdID
-        return try await session.authorized { token in
-            try await api.useFoundPhoto(householdID: householdID, photoID: photoID, accessToken: token)
-        }
-    }
-
     /// Goes back to the entry step, dropping the draft.
     func startOver() {
         draft = RecipeDraft()

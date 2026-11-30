@@ -180,8 +180,23 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(qa.shown_elsewhere(have), [(order, opened), (cost, opened)])
         self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED) - {cost}), [(cost, order)])
         self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED)), [])
-        # Only these three may be left out this way.
-        self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end"})
+        # Only these may be left out this way.
+        self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end",
+                                            "Household › Account › Join the Beta"})
+
+    def test_join_the_beta_is_left_out_only_where_an_account_shot_shows_it(self):
+        # VersionAndBetaQATests (Merrill, Nov 30): kept where it rests whole as Account opens or
+        # scrolled up; left out where it only comes up at Account's end.
+        beta, version = "Household › Account › Join the Beta", "Household › Version copied"
+        self.assertIn(beta, qa.REQUIRED)
+        self.assertIn(version, qa.REQUIRED)
+        self.assertIn("VersionAndBetaQATests", qa.TESTS)
+        have = set(qa.REQUIRED) - {beta}
+        self.assertEqual(qa.missing_screens("small-light", have), [])
+        self.assertEqual(qa.shown_elsewhere(have), [(beta, "Face ID › Back from the background › end")])
+        end = "Face ID › Back from the background › end"
+        self.assertEqual(qa.missing_screens("small-light", have - {end}), [end, beta])
+        self.assertEqual(qa.missing_screens("small-light", set(qa.REQUIRED) - {version}), [version])
 
     def test_account_that_fits_may_match_its_end(self):
         import qa_shot_compare

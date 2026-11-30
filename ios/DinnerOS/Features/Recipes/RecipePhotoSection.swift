@@ -1,16 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Where a recipe's photo can come from: one the member uploads, or one found on the web.
+/// Where a recipe's photo goes: every photo, from the camera, the library or the web, is
+/// uploaded and kept with the recipe.
 struct RecipePhotoSource {
     /// Sends a JPEG and returns its link.
     let upload: (Data) async throws -> String
-    /// A page of photos on the web for a search.
-    let search: (String, Int) async throws -> RecipePhotoSearchPage
-    /// Picks a found photo: where to show it from and who to credit.
-    let useFound: (String) async throws -> RecipePhotoPick
-    /// Whether to offer Search the Web. Off when the server has no photo search.
-    var searchAvailable = true
 }
 
 /// The photo being added: what's showing, whether it's sending, and what went wrong. The form
@@ -24,7 +19,8 @@ final class RecipePhotoModel {
     var errorMessage: String?
     /// The picked photo, shown while it uploads and after, so there's no wait to see it.
     private(set) var preview: UIImage?
-    /// Who took the photo, when it came from photo search. Shown under it.
+    /// Who took the photo, for an Unsplash photo picked before build 124. Shown under it until
+    /// the photo is changed.
     var credit: PhotoCredit?
 
     var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
@@ -37,44 +33,25 @@ final class RecipePhotoModel {
         credit = nil
     }
 
-    /// Sends a photo from the camera or the library.
+    /// Sends a photo from the camera, the library or the web.
     func send(_ image: UIImage, to imageURL: Binding<String?>, source: RecipePhotoSource) async {
         guard let jpeg = RecipePhotoPrep.jpeg(from: image) else {
             errorMessage = String(localized: "Couldn’t open that photo. Try another one.")
             return
         }
-        await replace(imageURL, showing: image) { (try await source.upload(jpeg), nil) }
-    }
-
-    /// Uses a photo found with photo search, hotlinked from where it lives, with its credit.
-    func use(_ found: RecipeFoundPhoto, to imageURL: Binding<String?>, source: RecipePhotoSource) async {
-        await replace(imageURL, showing: nil) {
-            let pick = try await source.useFound(found.id)
-            return (pick.imageURL, pick.credit)
-        }
-    }
-
-    private func replace(
-        _ imageURL: Binding<String?>, showing image: UIImage?,
-        link: () async throws -> (String, PhotoCredit?)
-    ) async {
         let previous = (imageURL.wrappedValue, preview, credit)
         preview = image
         isUploading = true
         errorMessage = nil
         defer { isUploading = false }
         do {
-            (imageURL.wrappedValue, credit) = try await link()
+            imageURL.wrappedValue = try await source.upload(jpeg)
+            credit = nil
         } catch is CancellationError {
             (imageURL.wrappedValue, preview, credit) = previous
         } catch {
             (imageURL.wrappedValue, preview, credit) = previous
-            // A found photo can fail for its own reasons ("isn't there anymore"), which the
-            // server says in plain words.
-            errorMessage =
-                image == nil
-                ? HouseholdStore.message(for: error)
-                : String(localized: "Couldn’t add the photo. Check your connection and try again.")
+            errorMessage = String(localized: "Couldn’t add the photo. Check your connection and try again.")
         }
     }
 }
@@ -98,14 +75,10 @@ private struct RecipePhotoPickers: ViewModifier {
         content
             .dsSheet(isPresented: $model.showsChooser) {
                 RecipePhotoChooser(
-                    initialQuery: searchText, searchAvailable: source.searchAvailable, search: source.search,
+                    initialQuery: searchText,
                     onPicked: { image in
                         model.showsChooser = false
                         Task { await model.send(image, to: $imageURL, source: source) }
-                    },
-                    onFound: { found in
-                        model.showsChooser = false
-                        Task { await model.use(found, to: $imageURL, source: source) }
                     })
             }
             .fullScreenCover(isPresented: $model.showsCamera) {
@@ -254,7 +227,8 @@ struct CameraPicker: UIViewControllerRepresentable {
 }
 
 /// "Photo by <name> on Unsplash", with the photographer and Unsplash linked, as Unsplash asks
-/// wherever one of its photos is shown (decision 705).
+/// wherever one of its photos is shown (decision 705): recipes whose Unsplash photo was picked
+/// before build 124 still show it.
 struct PhotoCreditLine: View {
     let credit: PhotoCredit
 

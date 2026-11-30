@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/planning"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 	"github.com/Linesmerrill/DinnerOS/api/internal/users"
@@ -72,8 +71,8 @@ type SeedPhoto struct {
 }
 
 // Credit is the photographer, with Unsplash's referral tags on their page.
-func (p SeedPhoto) Credit() photosearch.Credit {
-	return photosearch.Credit{Name: p.Photographer, ProfileURL: p.ProfileURL + "?utm_medium=referral&utm_source=dinneros"}
+func (p SeedPhoto) Credit() recipes.ImageCredit {
+	return recipes.ImageCredit{Name: p.Photographer, ProfileURL: p.ProfileURL + "?utm_medium=referral&utm_source=dinneros"}
 }
 
 // SeedIngredient is one ingredient line.
@@ -141,7 +140,7 @@ type Households interface {
 // Recipes is what seeding needs from the recipes module.
 type Recipes interface {
 	CreateFromDraft(ctx context.Context, householdID string, d recipes.Draft, fromURL bool) (recipes.Recipe, error)
-	KeepPhotoCredit(ctx context.Context, imageURL string, c photosearch.Credit) error
+	KeepPhotoCredit(ctx context.Context, imageURL string, c recipes.ImageCredit) error
 	List(ctx context.Context, householdID string, q recipes.ListQuery) (recipes.ListPage, error)
 	Delete(ctx context.Context, householdID, userID, recipeID string) (recipes.DeleteResult, error)
 }

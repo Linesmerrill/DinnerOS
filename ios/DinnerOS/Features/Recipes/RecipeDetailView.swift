@@ -180,12 +180,6 @@ struct RecipeDetailView: View {
                         ImportedRecipeBanner(url: url, showsNote: recipe.source == RecipeSourceKey.fromPage)
                             .recipeColumn()
                     }
-                    if let recipe, recipe.imageURLString == nil, canEditRecipe,
-                        recipe.source == RecipeSourceKey.typed || recipe.source == RecipeSourceKey.fromPage
-                    {
-                        SuggestedPhotoBanner(recipe: recipe) { saved in show(saved) }
-                            .recipeColumn()
-                    }
                     if let notes = recipe?.myRating?.notesForNextTime, !notes.isEmpty {
                         RecipeNotesForNextTime(notes: notes)
                             .recipeColumn()

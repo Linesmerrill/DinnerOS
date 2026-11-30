@@ -125,7 +125,6 @@ func (h *Handler) Mount(r chi.Router) {
 		r.With(edit).Post("/households/{householdId}/recipes/swap-preview", h.swapPreview)
 		r.With(edit).Put("/households/{householdId}/recipes/{recipeId}/edits", h.editRecipe)
 		h.mountPhotos(r, edit)
-		h.mountPhotoSearch(r, edit)
 		h.mountDelete(r, edit)
 		r.With(view).Get("/households/{householdId}/recipes/{recipeId}", h.get)
 		r.With(view).Get("/households/{householdId}/recipes/{recipeId}/instructions", h.instructions)

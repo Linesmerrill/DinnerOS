@@ -126,8 +126,8 @@ nonisolated struct Recipe: Decodable, Equatable, Sendable, Identifiable {
     var inCatalog = false
     /// When the household last changed its ingredients or steps; `nil` as imported.
     var editedAt: Date? = nil
-    /// Who took a photo picked from photo search: "Photo by <name> on Unsplash". Nil for the
-    /// household's own photo.
+    /// Who took an Unsplash photo picked before build 124: "Photo by <name> on Unsplash". Nil for
+    /// the household's own photo, web photos picked since included (they're uploaded).
     var imageCredit: PhotoCredit? = nil
     /// The cuisines as the server reads them: canonical values (a guess from the title when the
     /// recipe has none), and the same as shown ("Mexican"). Empty from an older server.

@@ -54,29 +54,6 @@ nonisolated extension RecipesAPI {
             APIRequest.get("/api/v1/households/\(householdID)/ingredient-names").authorized(with: accessToken))
     }
 
-    /// Photos on the web for a search, a page at a time.
-    func searchPhotos(
-        householdID: String, query: String, page: Int, accessToken: String
-    ) async throws -> RecipePhotoSearchPage {
-        var request = APIRequest.get("/api/v1/households/\(householdID)/recipe-photos/search")
-        request.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "page", value: String(page))]
-        return try await client.send(request.authorized(with: accessToken))
-    }
-
-    /// Whether photo search is on. Off when the server has no photo provider.
-    func photoSearchStatus(householdID: String, accessToken: String) async throws -> RecipePhotoSearchStatus {
-        try await client.send(
-            APIRequest.get("/api/v1/households/\(householdID)/recipe-photos/search-status")
-                .authorized(with: accessToken))
-    }
-
-    /// Picks a photo found with photo search: returns where to show it from and who to credit.
-    func useFoundPhoto(householdID: String, photoID: String, accessToken: String) async throws -> RecipePhotoPick {
-        let request = try APIRequest.post(
-            "/api/v1/households/\(householdID)/recipe-photos/from-search", body: ["id": photoID])
-        return try await client.send(request.authorized(with: accessToken))
-    }
-
     /// Turns the global-catalog opt-in on or off for one of the household's recipes.
     func setSharing(
         householdID: String, recipeID: String, sharedToCatalog: Bool, accessToken: String

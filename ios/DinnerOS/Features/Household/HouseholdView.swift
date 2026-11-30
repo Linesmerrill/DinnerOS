@@ -22,6 +22,8 @@ struct HouseholdView: View {
     /// Optional so previews needn't supply one.
     @Environment(NextStepsStore.self) private var nextSteps: NextStepsStore?
     @Environment(BiometricLock.self) private var biometricLock: BiometricLock?
+    /// Optional so previews needn't supply one.
+    @Environment(AppSettingsStore.self) private var appSettings: AppSettingsStore?
 
     @State private var me: MeResponse?
     /// Every household's store requests; `nil` for anyone who doesn't run DinnerOS.
@@ -163,11 +165,10 @@ struct HouseholdView: View {
                 operatorSection
             }
             // The number TestFlight shows, so a screenshot can be matched to a phone (Hark, Nov 23).
+            // In every build; tapping it copies it (Merrill, Nov 30).
             Section {
             } footer: {
-                Text("Version \(FeedbackView.versionText)")
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("household.version")
+                AppVersionLine()
             }
         }
         // No tall empty band between the bar and the household card: the list's own top
@@ -183,6 +184,8 @@ struct HouseholdView: View {
         .task { await loadAccount() }
         // Each time the tab shows, including coming back from a step just finished.
         .task { await nextSteps?.load() }
+        // Join the Beta's link, on the Account page; replayed offline like every answer.
+        .task { await appSettings?.load() }
         .task { storeRequests = try? await shopping?.storeRequestSummary() ?? nil }
         .task { referrals = try? await plus?.referralSummary() ?? nil }
         // Only for someone who could act on it: without `recipes.import` the row is hidden and
@@ -535,6 +538,7 @@ struct HouseholdView: View {
         }
         Section {
             FeedbackLink()
+            JoinBetaLink()
             ContactUsLink()
             PrivacyPolicyLink()
         }

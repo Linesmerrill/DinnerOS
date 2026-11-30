@@ -26,6 +26,7 @@ struct DinnerOSApp: App {
                 .environment(dependencies.importReviews)
                 .environment(dependencies.discover)
                 .environment(dependencies.nextSteps)
+                .environment(dependencies.appSettings)
                 .environment(dependencies.plans)
                 .environment(dependencies.pantry)
                 .environment(dependencies.thaw)

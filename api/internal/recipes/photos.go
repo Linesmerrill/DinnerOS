@@ -19,7 +19,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/httpx"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/mongodb"
 )
@@ -261,7 +260,7 @@ type photoCreditDoc struct {
 
 // SavePhotoCredit implements PhotoCreditStore. Picking the same photo again
 // refreshes its credit.
-func (s *MongoStore) SavePhotoCredit(ctx context.Context, imageURL string, c photosearch.Credit) error {
+func (s *MongoStore) SavePhotoCredit(ctx context.Context, imageURL string, c ImageCredit) error {
 	_, err := s.photoCredits.ReplaceOne(ctx, bson.D{{Key: "_id", Value: imageURL}},
 		photoCreditDoc{ImageURL: imageURL, Name: c.Name, ProfileURL: c.ProfileURL, SavedAt: time.Now().UTC()},
 		options.Replace().SetUpsert(true))
@@ -272,14 +271,14 @@ func (s *MongoStore) SavePhotoCredit(ctx context.Context, imageURL string, c pho
 }
 
 // PhotoCredit implements PhotoCreditStore.
-func (s *MongoStore) PhotoCredit(ctx context.Context, imageURL string) (photosearch.Credit, bool, error) {
+func (s *MongoStore) PhotoCredit(ctx context.Context, imageURL string) (ImageCredit, bool, error) {
 	var d photoCreditDoc
 	err := s.photoCredits.FindOne(ctx, bson.D{{Key: "_id", Value: imageURL}}).Decode(&d)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return photosearch.Credit{}, false, nil
+		return ImageCredit{}, false, nil
 	}
 	if err != nil {
-		return photosearch.Credit{}, false, fmt.Errorf("get photo credit: %w", err)
+		return ImageCredit{}, false, fmt.Errorf("get photo credit: %w", err)
 	}
-	return photosearch.Credit{Name: d.Name, ProfileURL: d.ProfileURL}, true, nil
+	return ImageCredit{Name: d.Name, ProfileURL: d.ProfileURL}, true, nil
 }

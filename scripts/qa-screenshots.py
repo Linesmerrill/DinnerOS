@@ -27,7 +27,8 @@ REPO = "Linesmerrill/DinnerOS"
 TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "StartCookingQATests",
          "testComingBackFromTheBackgroundNeverAsksForFaceID", "ShopComponentQATests", "ShopPrepQATests",
          "MenuCardsQATests", "ShopSameAsQATests",
-         "ChangeProductQATests", "MealCardSuggestionQATests")
+         "ChangeProductQATests", "MealCardSuggestionQATests", "GoogleImagesPickerQATests",
+         "VersionAndBetaQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",
@@ -76,7 +77,10 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Shop › Freeze card › this week’s cost",
             # The starter's Ingredients end, in every config where the list doesn't fit under its
             # heading (Hark's build 123 review, round 9, item 10, and round 10, item 7: SHOWN_IN).
-            "Recipe page › starter (Shared Recipes) › Ingredients › end")
+            "Recipe page › starter (Shared Recipes) › Ingredients › end",
+            # The version line copied, and Join the Beta, in every config (Merrill, Nov 30). The
+            # version's number changes each build; nothing compares it.
+            "Household › Version copied", "Household › Account › Join the Beta")
 
 
 def twin_mismatches(files):
@@ -107,6 +111,8 @@ SHOWN_IN = {
     "Shop › Freeze card › this week’s cost": ("Shop › Freeze card › order", "Shop › Freeze card"),
     "Recipe page › starter (Shared Recipes) › Ingredients › end": (
         "Recipe page › starter (Shared Recipes) › Ingredients",),
+    # Where Join the Beta only comes up at Account's end (VersionAndBetaQATests).
+    "Household › Account › Join the Beta": ("Face ID › Back from the background › end",),
 }
 
 

@@ -313,10 +313,9 @@ under 30 minutes. The standard:
 4. **Targeted reruns.** After a fix, rerun only what failed, never the whole matrix:
    `RERUN=<old OUT>/summary.txt OUT=<new folder> scripts/qa-matrix.sh` runs exactly the failed config
    and test pairs from that summary, or name them by hand:
-   `CONFIGS="ipadL-light" TESTS="UnsplashPhotoQATests" scripts/qa-matrix.sh`. Don't edit the script
+   `CONFIGS="ipadL-light" TESTS="GoogleImagesPickerQATests" scripts/qa-matrix.sh`. Don't edit the script
    while a run is going: bash reads it as it runs.
-5. **Local APIs** on local Mongo: 8082 with no photo search key, 8083 with the fake Unsplash
-   (below), both with `REFERRAL_MAX_PER_30_DAYS=1000` and `AUTH_RATE_BURST=1000` (eight simulators sign in and
+5. **Local APIs** on local Mongo: 8082 and 8083, both with `REFERRAL_MAX_PER_30_DAYS=1000` and `AUTH_RATE_BURST=1000` (eight simulators sign in and
    out from one address, and the default of 10 at once turns them away with "Too many attempts").
    8083 also copies a small starter library into new households for `ReviewPathQATests`: make
    it with `scripts/qa-starter-library.sh http://localhost:8082` (it prints the household ID; run it
@@ -341,24 +340,16 @@ under 30 minutes. The standard:
 6. **Report.** `summary.txt` lists each config and test as ok or FAILED with the first error, and
    the time. If a run goes past 30 minutes, say why from the logs before rerunning anything.
 
-## Photo search QA (Unsplash)
+## Search the Web QA (Google Images)
 
-Two cases go on the QA checklist every build (decision 705):
-
-1. **Key missing: search hidden.** A local API without `UNSPLASH_ACCESS_KEY`: Add a Recipe >
-   Choose Photo shows only the photo library, with no Search the Web (`AddRecipeQATests`).
-2. **Key present: search, pick, credit.** Start the stand-in Unsplash and a second API that
-   uses it, then run `UnsplashPhotoQATests` with `TEST_RUNNER_QA_PHOTO_SEARCH=on` against it:
-
-   ```bash
-   go run ./api/cmd/fakeunsplash
-   PORT=8083 UNSPLASH_ACCESS_KEY=qa-not-a-real-key UNSPLASH_API_BASE=http://localhost:8099 go run ./api/cmd/server
-   ```
-
-   Search the Web opens on the recipe's name, each result names its photographer, the chooser
-   links "Photos from Unsplash", a pick calls `download_location` (`GET localhost:8099/qa/downloads`
-   counts them), and "Photo by <name> on Unsplash" shows under the photo in the form, on the
-   recipe page and in Edit Recipe. `UNSPLASH_API_BASE` is ignored in production.
+Choose Photo › Search the Web shows Google Images for the recipe's name in a web view (build 124).
+`GoogleImagesPickerQATests` points it at a stand-in results page on the local API instead
+(`QA_IMAGE_SEARCH_URL`, debug builds only → `GET /api/v1/dev/image-search`, developer sign-in
+only), so a pick is the same every run and never leaves the Mac. The page is laid out like
+Google's: each photo an `<img>` in an `<a href="/imgres?imgurl=<full size>">`. It checks the
+line and the search box, that a new search reloads the page, that a tap closes the sheet, and
+through the API that the recipe's photo is our own upload at full size (1200 wide); photo 2's
+full-size link is a web page, so its `data:` thumbnail (240 wide) is used instead.
 
 ## Referral QA on a local API
 

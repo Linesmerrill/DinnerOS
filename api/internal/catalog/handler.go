@@ -14,7 +14,6 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot"
 	"github.com/Linesmerrill/DinnerOS/api/internal/cuisine"
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/copytext"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/httpx"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
@@ -46,7 +45,7 @@ type ReportAlerter interface {
 
 // PhotoCredits finds the credit kept for a picked photo by its address.
 type PhotoCredits interface {
-	PhotoCredit(ctx context.Context, imageURL string) *photosearch.Credit
+	PhotoCredit(ctx context.Context, imageURL string) *recipes.ImageCredit
 }
 
 // Handler serves the discovery and catalog endpoints.
