@@ -389,7 +389,14 @@ struct MealCard: View {
             MealOutcomeRow(entry: entry, holdsSpace: rows.holdsOutcome)
         }
         .qaMarker(QAMarkers.mealCardFrame, label: "", isShown: true, behind: true)
-        .contextMenu { menuItems }
+        // A short preview, not the lifted card: under the whole card a small iPhone had room for
+        // four of Move To's eight days, and Unscheduled was out of reach (Hark's build 123
+        // review, round 9).
+        .contextMenu {
+            menuItems
+        } preview: {
+            MealCardMenuPreview(summary: summary, day: dayLabel)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
             Self.cardID(
@@ -757,5 +764,36 @@ nonisolated struct MealCardRows: Equatable {
             },
             holdsRating: meals.contains(where: \.canRate),
             holdsFollowUp: meals.contains { $0.canRate && $0.isRated })
+    }
+}
+
+/// What a held meal card lifts above its menu: the photo small, the name and the day. Short, so
+/// the menu has the screen's height for its rows (`MealCard`'s context menu).
+struct MealCardMenuPreview: View {
+    let summary: RecipeSummary
+    let day: String
+
+    static let photoSide: CGFloat = 64
+
+    var body: some View {
+        HStack(spacing: DS.Space.m) {
+            RecipePhoto(
+                url: summary.imageURL, aspectRatio: 1, pointWidth: Self.photoSide, cornerRadius: DS.Radius.medium,
+                title: summary.name, showsTitle: false
+            )
+            .frame(width: Self.photoSide, height: Self.photoSide)
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                Text(summary.name)
+                    .font(DS.Typography.body.weight(.semibold))
+                    .lineLimit(2)
+                Text(day)
+                    .font(DS.Typography.footnote)
+                    .foregroundStyle(DS.Colors.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(DS.Space.m)
+        .frame(width: 300, alignment: .leading)
+        .background(DS.Colors.menuSurface)
     }
 }

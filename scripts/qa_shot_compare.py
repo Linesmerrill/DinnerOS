@@ -73,6 +73,10 @@ ALLOWED_PAIRS = {
     # The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
     "Imported ingredients that fit on the screen": frozenset(
         {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end"}),
+    # The starter's end shot is taken in every config (Hark's build 123 review, round 9, item 10):
+    # where its list fits and the page can't go further, it is the top shot.
+    "Starter ingredients that fit on the screen": frozenset(
+        {"recipe-page-starter-shared-recipes-ingredients", "recipe-page-starter-shared-recipes-ingredients-end"}),
     "Imported ingredients that fit, middle and end": frozenset(
         {"recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end"}),
     "Imported ingredients that fit, top and middle": frozenset(

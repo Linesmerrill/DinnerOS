@@ -90,6 +90,9 @@ final class ReviewAccountQATests: XCTestCase {
         if !autopilot.exists {
             scrollBack(app)
             app.buttons["Week Menu"].tap()
+            // Autopilot's rows open from the menu's Autopilot row (Hark's build 123 review, round 9).
+            let autopilotRow = app.buttons.matching(identifier: MenuFitQAChecks.submenuRowID).firstMatch
+            if autopilotRow.waitForExistence(timeout: 5) { autopilotRow.tap() }
             autopilot = app.buttons["Plan with Autopilot"].firstMatch
             _ = autopilot.waitForExistence(timeout: 5)
         }

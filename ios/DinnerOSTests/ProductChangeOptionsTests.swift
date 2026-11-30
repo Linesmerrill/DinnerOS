@@ -110,7 +110,7 @@ struct ProductChangeOptionsTests {
         // The usual product has nothing to go back to.
         #expect(sharedItems.map(\.title) == ["Just for Chili", "Every Recipe"])
         #expect(sharedItems.map(\.isChecked) == [false, true])
-        // Different ids from Skip It in the Recipe's "Every Recipe" and "Just for" rows.
+        // Different ids from the skip rows (`skip|every`, `skip|meal`).
         #expect(sharedItems.allSatisfy { $0.id.hasPrefix("change|") })
 
         // A line no meal has its own product for offers every meal.

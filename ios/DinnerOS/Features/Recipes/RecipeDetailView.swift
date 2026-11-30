@@ -371,7 +371,7 @@ struct RecipeDetailView: View {
                 offset: geometry.contentOffset.y, top: geometry.contentInsets.top,
                 // The whole container: on iOS 27 it already leaves out the bottom bar and the tab
                 // bar, and taking the inset off again left a short tab 165 points short of
-                // pinning its picker on a large iPhone, resting with "No ratings yet" half under
+                // pinning its picker on a large iPhone, resting with "Not rated yet" half under
                 // the bar (Hark's review, build 121 round 2). Where it doesn't, a short tab only
                 // gets a little more room at its end.
                 visibleHeight: geometry.containerSize.height,

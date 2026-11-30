@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The shared form sections for a pantry item's status, amount, staple flag, where it's kept
+/// The shared form sections for a pantry item's amount, status, staple flag, where it's kept
 /// and its best-by date, and note.
 struct PantryItemFields: View {
     @Binding var draft: PantryItemDraft
@@ -18,16 +18,8 @@ struct PantryItemFields: View {
     }
 
     var body: some View {
-        Section("Status") {
-            Picker("Status", selection: Binding(get: { draft.status }, set: { draft.setStatus($0) })) {
-                ForEach(PantryStatus.allCases) { status in
-                    Text(status.title).tag(status)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-        }
-
+        // Amount right under the name, so the next field shows above the keyboard while the name
+        // is typed (it sat under the keyboard's Done on a small iPhone, Hark's build 123 review).
         Section {
             TextField(
                 "Amount", text: Binding(get: { draft.quantityText }, set: { draft.typeAmount($0) }),
@@ -53,6 +45,16 @@ struct PantryItemFields: View {
             } else {
                 Text("Out. Type an amount and it’s back in stock.")
             }
+        }
+
+        Section("Status") {
+            Picker("Status", selection: Binding(get: { draft.status }, set: { draft.setStatus($0) })) {
+                ForEach(PantryStatus.allCases) { status in
+                    Text(status.title).tag(status)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
         }
 
         Section {

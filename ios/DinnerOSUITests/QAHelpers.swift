@@ -223,6 +223,11 @@ enum QAShotCompare {
         "Imported ingredients that fit on the screen": [
             "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end",
         ],
+        // The starter's end shot is taken in every config (Hark's build 123 review, round 9,
+        // item 10): where its list fits and the page can't go further, it is the top shot.
+        "Starter ingredients that fit on the screen": [
+            "recipe-page-starter-shared-recipes-ingredients", "recipe-page-starter-shared-recipes-ingredients-end",
+        ],
         "Imported ingredients that fit, middle and end": [
             "recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end",
         ],

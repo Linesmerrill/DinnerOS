@@ -218,6 +218,15 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 				}
 				amountText = seg.Amount.Quantity.Format()
 			}
+			// "half the scallion greens": a part of a scallion has no count of
+			// its own, so "1 | Scallion greens" read as one of something that
+			// isn't a whole scallion. The share reads as the step says it
+			// (Hark's build 123 review, round 9, item 4).
+			sharePrep := ""
+			if splitPart(partWord) && seg.Amount != nil && isCountUnit(seg.Amount.Unit) {
+				amountText = ""
+				sharePrep = shareWord(clause)
+			}
 			name := ing.Name
 			if partWord != "" {
 				name = singularName(ing.Name) + " " + partWord
@@ -225,6 +234,10 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 			// "Crushed Tomatoes, crushed" says nothing. "lime zest, half the
 			// cilantro": the zest is the lime's, not done to the cilantro.
 			prep := PrepWords(clause + seg.Prep + " ")
+			if sharePrep != "" {
+				prep = strings.TrimPrefix(sharePrep+", "+prep, ", ")
+				prep = strings.TrimSuffix(prep, ", ")
+			}
 			if i > 1 && step.Segments[i-2].Kind == SegmentIngredient {
 				if lc := strings.ToLower(step.Segments[i-1].Text); strings.HasPrefix(lc, " zest") || strings.HasPrefix(lc, " juice") {
 					prep = ""
@@ -855,6 +868,29 @@ func leadingPart(text string) string {
 	for _, part := range []string{"whites", "greens", "wedges", "zest"} {
 		if strings.HasPrefix(lower, " "+part) {
 			return part
+		}
+	}
+	return ""
+}
+
+// splitPart is true for a part an ingredient was split into ("whites",
+// "greens"), which has no count of its own.
+func splitPart(word string) bool {
+	return word == "whites" || word == "greens"
+}
+
+func isCountUnit(unit string) bool {
+	return unit == "" || unit == "count"
+}
+
+// shareWord is how much of a split part a clause takes, in its own words:
+// "stir in half the" is "half". "" when it names no share.
+func shareWord(clause string) string {
+	lower := strings.TrimSpace(strings.ToLower(clause))
+	lower = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(lower, " the"), " of"))
+	for _, share := range []string{"half", "a third", "a quarter", "a few", "some"} {
+		if strings.HasSuffix(lower, " "+share) || lower == share {
+			return share
 		}
 	}
 	return ""

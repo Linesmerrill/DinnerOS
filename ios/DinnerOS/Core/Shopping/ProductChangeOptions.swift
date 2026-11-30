@@ -36,7 +36,7 @@ nonisolated struct ProductChangeOptions: Equatable, Sendable {
     /// "Just for <meal>", one per meal the line is bought for, in plan order.
     let justFor: [Option]
 
-    /// The meals the line is bought for, in plan order: what its Skip It in the Recipe offers.
+    /// The meals the line is bought for, in plan order: what its "Skip in" rows offer.
     var meals: [Meal] {
         justFor.compactMap { option in
             guard let name = option.recipeName else { return nil }

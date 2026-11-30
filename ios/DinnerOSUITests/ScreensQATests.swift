@@ -137,6 +137,14 @@ final class ScreensQATests: XCTestCase {
             problems.append("Recipe page › \(kind): no name given")
             return
         }
+        // Every ingredient the API gives the recipe, as its pages name it, must be in some shot:
+        // the typed recipe's are known; the imported one's come from the API (Hark's build 123
+        // review, round 9, item 9: "17 items", and no check that Butter was in a shot).
+        let typedRecipe = kind == "typed by hand"
+        let apiNames = typedRecipe ? Self.typedIngredients : apiIngredientNames(recipe: recipe)
+        if apiNames == nil {
+            problems.append("Recipe page › \(kind): couldn’t read \(recipe)’s ingredients from the API")
+        }
         let field = app.textFields["Search meals"].firstMatch
         if !field.exists {
             let search = app.buttons["Search meals"].firstMatch
@@ -289,9 +297,8 @@ final class ScreensQATests: XCTestCase {
                     let picks = MenuQAChecks.middlePicks(
                         top: topPlace?.shown ?? places[0].place.shown, end: endPlace.shown,
                         onTheWay: between.map(\.place.shown),
-                        expected: kind == "typed by hand"
-                            ? Self.typedIngredients
-                            : Array(
+                        expected: apiNames
+                            ?? Array(
                                 places.reduce(endPlace.shown.union(topPlace?.shown ?? [])) { $0.union($1.place.shown) }
                             ).sorted())
                     let indexes = picks.indexes.isEmpty ? (between.isEmpty ? [] : [between.count / 2]) : picks.indexes
@@ -400,9 +407,8 @@ final class ScreensQATests: XCTestCase {
             // recipe's too since Hark's build 123 review, round 2, item 9).
             let top = capture(app)
             let pad = UIDevice.current.userInterfaceIdiom == .pad
-            let typed = kind == "typed by hand"
             problems += CookingQAChecks.checkEveryIngredient(
-                app, expected: typed ? Self.typedIngredients : [],
+                app, expected: apiNames ?? [],
                 screen: "Cooking › \(kind)", column: pad ? 0.2 : 0.5,
                 middle: { shot, n in
                     let name = n == 0 ? "middle of ingredients" : "middle of ingredients \(n + 1)"
@@ -451,11 +457,28 @@ final class ScreensQATests: XCTestCase {
             back(app)
         }
         app.buttons["Week Menu"].tap()
-        if !app.buttons["Run Setup Again"].waitForExistence(timeout: 4) {
+        if !app.buttons["Past Weeks"].waitForExistence(timeout: 4) {
             problems.append("Menu: the ⋯ menu didn’t open")
         }
         waitStill(app)
+        // The whole menu fits, Companions last, above the tab bar; Autopilot's rows open in its
+        // place (Hark's build 123 review, round 9: a small iPhone hid Past Weeks and Companions).
+        problems += menuFitProblems(in: app, menu: "Menu › ⋯ menu (\(mode))")
         shot(app, "Menu › ⋯ menu")
+        let autopilotRow = app.buttons.matching(identifier: MenuFitQAChecks.submenuRowID).matching(
+            NSPredicate(format: "label == 'Autopilot'")
+        ).firstMatch
+        if autopilotRow.exists {
+            autopilotRow.tap()
+            if !app.buttons["Run Setup Again"].waitForExistence(timeout: 4) {
+                problems.append("Menu: the ⋯ menu’s Autopilot row didn’t open Autopilot’s choices")
+            }
+            waitStill(app)
+            problems += menuFitProblems(in: app, menu: "Menu › ⋯ menu › Autopilot (\(mode))")
+            shot(app, "Menu › ⋯ menu › Autopilot")
+        } else {
+            problems.append("Menu: the ⋯ menu has no Autopilot row")
+        }
         if app.buttons["Run Setup Again"].exists {
             // The sheet is up only once its way out shows: a tap the menu swallowed left the menu
             // on screen, and the shot was the ⋯ menu again (build 122, ipadL-dark).
@@ -487,7 +510,7 @@ final class ScreensQATests: XCTestCase {
         // quietly dropping the shot (build 122: iPad landscape light published without it).
         if choose.waitForExistence(timeout: 15) {
             choose.tap()
-            sleep(10)
+            problems += waitForWalmartPage(app)
             shot(app, "Shop › Choose in Walmart (after 10 s)")
             back(app)
         } else {
@@ -538,6 +561,7 @@ final class ScreensQATests: XCTestCase {
         } else {
             keep(shown, "Menu › By Day (\(mode))")
             checkToolbar(app, "Menu › By Day")
+            problems += madeCheckProblems(app, shown: shown)
             // The whole week from its first day, nothing under the strip (build 121 review round
             // 2, Hark's item 9). After the shot: it scrolls.
             problems += MenuQAChecks.checkByDayWholeWeek(app, screen: "Menu › By Day (\(mode))")
@@ -590,8 +614,53 @@ final class ScreensQATests: XCTestCase {
         if name.frame.maxY > keyboard.frame.minY {
             problems.append("Pantry › Add an Item: the keyboard covers the Name field")
         }
+        problems += pantryNextFieldProblems(app, name: name, keyboard: keyboard)
         shot(app, "Pantry › Add an Item")
         back(app)
+    }
+
+    /// The next field, Amount, shows whole above the keyboard and its Done while the name is
+    /// typed, and Done sits on no field (Hark's build 123 review: Done sat over Amount on a small
+    /// iPhone).
+    @MainActor
+    private func pantryNextFieldProblems(_ app: XCUIApplication, name: XCUIElement, keyboard: XCUIElement)
+        -> [String]
+    {
+        let screen = "Pantry › Add an Item (\(mode))"
+        let amount = app.textFields["pantry.amount"].firstMatch
+        guard amount.exists, !amount.frame.isEmpty else { return ["\(screen): no Amount field"] }
+        var problems: [String] = []
+        var bottom = keyboard.frame.minY
+        // The keyboard's Done, below the fields (not a Done in the sheet's own bar).
+        let done = app.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex
+            .first { $0.exists && !$0.frame.isEmpty && $0.frame.minY > name.frame.maxY }
+        if let done {
+            bottom = min(bottom, done.frame.minY)
+            for (field, title) in [(name, "Name"), (amount, "Amount")] where done.frame.intersects(field.frame) {
+                problems.append("\(screen): the keyboard’s Done covers the \(title) field")
+            }
+        }
+        print(
+            "QA-INFO: \(screen): Amount \(amount.frame), Done \(done?.frame ?? .null), keyboard \(keyboard.frame)")
+        if amount.frame.maxY > bottom {
+            problems.append("\(screen): the Amount field is under the keyboard or its Done")
+        }
+        return problems
+    }
+
+    /// By Day's "✓ Made" has its check right by the word (Hark's build 123 review: a wide gap).
+    /// Measured from the shot: the row reads as one element, with no frame for the check.
+    @MainActor
+    private func madeCheckProblems(_ app: XCUIApplication, shown: QAShot) -> [String] {
+        let screen = "Menu › By Day (\(mode))"
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ', Made'")).firstMatch
+        guard row.exists, !row.frame.isEmpty, let image = shown.image else {
+            print("QA-INFO: \(screen): no meal marked Made in view, so the Made check wasn’t measured")
+            return []
+        }
+        let gap = RowLayoutQAChecks.iconWordGap(image, in: row.frame)
+        print("QA-INFO: \(screen): the Made check sits \(gap.map { "\(Int($0)) pt" } ?? "?") from its word")
+        return RowLayoutQAChecks.madeGapProblems(gap, screen: screen)
     }
 
     // MARK: Helpers
@@ -680,14 +749,14 @@ final class ScreensQATests: XCTestCase {
         if !heading.label.contains(counted) {
             problems.append("\(screen): the Ingredients heading says “\(heading.label)”, want “\(counted)”")
         }
-        // The heading up under the top bars, then on to the first row not yet shown whole, until
-        // every row has been.
+        // Two shots in every config, each at a place that doesn't turn on a few points: the heading
+        // up under the top bars, and the list's last row resting just above the bottom bar. Light
+        // and dark took different shots when the end shot hung on whether the first showed every
+        // row whole (Hark's build 123 review, round 9, item 10). A list too long for the two gets
+        // a middle shot for each row they leave out.
         var shownWhole = Set<Int>()
-        var next: XCUIElement = heading
-        for page in 0..<4 {
-            bringNearTop(next, in: app)
+        func look(_ name: String) {
             let shot = capture(app)
-            let before = shownWhole.count
             for index in 0..<count {
                 let row = rows.element(boundBy: index)
                 if FadeQAChecks.checkClear(row, what: "row \(index + 1)", in: app, screen: screen, image: shot.image)
@@ -697,10 +766,19 @@ final class ScreensQATests: XCTestCase {
                 }
             }
             problems += FadeQAChecks.checkRest(app, screen: "\(screen) › Ingredients", edges: .top)
-            guard shownWhole.count > before else { break }
-            keep(shot, "\(screen) › Ingredients\(page == 0 ? "" : " › end") (\(mode))")
+            keep(shot, "\(screen) › Ingredients\(name) (\(mode))")
+        }
+        bringNearTop(heading, in: app)
+        look("")
+        let last = rows.element(boundBy: count - 1)
+        bringNearTop(last, in: app, atBottom: true)
+        look(" › end")
+        for page in 0..<3 {
             guard let missing = (0..<count).first(where: { !shownWhole.contains($0) }) else { break }
-            next = rows.element(boundBy: missing)
+            let before = shownWhole.count
+            bringNearTop(rows.element(boundBy: missing), in: app)
+            look(" › middle\(page == 0 ? "" : " \(page + 1)")")
+            guard shownWhole.count > before else { break }
         }
         let hidden = (0..<count).filter { !shownWhole.contains($0) }.map { rows.element(boundBy: $0).label }
         if !hidden.isEmpty {
@@ -721,13 +799,14 @@ final class ScreensQATests: XCTestCase {
     /// content above the bottom bar's fade: on a small phone the element starts under Add to
     /// Library, and a drag from there (`FadeQAChecks.bringUnderTopBars`) didn't move the page.
     @MainActor
-    private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication) {
+    /// With `atBottom`, the element's bottom rests just above the bottom bar instead.
+    private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication, atBottom: Bool = false) {
         for _ in 0..<6 {
             let screen = app.frame
             let covers = FadeQAChecks.covers(app) ?? []
             let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY + 100
             let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY - 100
-            let distance = element.frame.minY - (top + 8)
+            let distance = atBottom ? element.frame.maxY - (bottom - 8) : element.frame.minY - (top + 8)
             guard abs(distance) > 12 else { return }
             let room = bottom - top - 60
             let move = distance > 0 ? min(distance, room) : max(distance, -room)
@@ -740,6 +819,30 @@ final class ScreensQATests: XCTestCase {
                 thenHoldForDuration: 0.3)
             sleep(1)
         }
+    }
+
+    @MainActor
+    /// Waits for the Walmart page to settle: Walmart's page with something on it, or the page
+    /// saying it didn't load. It's never left blank (build 123, Duo light: white after 10 s). The
+    /// app gives a blank page 15 s before saying so; this allows 30.
+    private func waitForWalmartPage(_ app: XCUIApplication) -> [String] {
+        sleep(10)
+        let loading = app.descendants(matching: .any)["walmartPage.loading"]
+        let shown = app.webViews["walmartPage.shown"]
+        let failed = app.descendants(matching: .any)["walmartPage.failed"]
+        for _ in 0..<20 where !shown.exists && !failed.exists { sleep(1) }
+        waitStill(app)
+        if failed.exists {
+            // Walmart may refuse this Mac; the page must still say so and offer to try again.
+            if !app.buttons["Try Again"].exists { return ["Choose in Walmart: didn’t load, with no Try Again"] }
+            return []
+        }
+        if shown.exists { return [] }
+        return [
+            loading.exists
+                ? "Choose in Walmart: still opening after 30 s"
+                : "Choose in Walmart: blank page, no spinner and no error"
+        ]
     }
 
     @MainActor

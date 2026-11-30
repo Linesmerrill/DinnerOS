@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Change Product rows of a Shop line's menu, like Skip It in the Recipe: a product for one
+/// The Change Product rows of a Shop line's menu, like its "Skip in" rows: a product for one
 /// meal ("Just for Tacos"), or for every recipe, with a checkmark on the one the line buys. A
 /// meal's own product can go back to the usual one. Rows for the line's opaque menu card
 /// (`DSMenuPopover`): the system menu is glass, and the green Open in Walmart button showed

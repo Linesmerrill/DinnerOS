@@ -591,8 +591,10 @@ struct MenuView: View {
                     })
             }
         }
-        items += WeekAutopilotMenuItems.items(
-            flow: autopilotFlow, canEdit: canEdit, autopilot: autopilot, plans: plans)
+        // One Autopilot row that opens its own, so the menu fits a small iPhone (Hark's build
+        // 123 review, round 9).
+        items.append(
+            WeekAutopilotMenuItems.row(flow: autopilotFlow, canEdit: canEdit, autopilot: autopilot, plans: plans))
         var recipes = [
             DSMenuItem(title: SharedRecipes.title, systemImage: SharedRecipes.systemImage, group: "") {
                 tabs?.menuPath.append(DiscoverRoute())

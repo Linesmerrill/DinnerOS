@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -387,11 +388,14 @@ func checklistResponse(c Checklist) ChecklistResponse {
 
 // ingredientNames are names in the app's Title Case ("Scallion Whites"). A
 // Have Ready share ("1 Tbsp for step 1, melted") starts with its amount and is
-// a sentence, so it stays as written.
+// a sentence, so it stays as written, and so does a part with its amount
+// ("⅓ cup Milk", "2 ½ Tbsp Butter"): title-casing it wrote "⅓ Cup" (Hark's
+// build 123 review, round 9, item 5). A vulgar fraction is a number too.
 func ingredientNames(names []string) []string {
 	out := make([]string, 0, len(names))
 	for _, n := range names {
-		if n != "" && (unicode.IsDigit(rune(n[0])) || strings.Contains(n, " for step ")) {
+		first, _ := utf8.DecodeRuneInString(n)
+		if n != "" && (unicode.IsNumber(first) || strings.Contains(n, " for step ")) {
 			out = append(out, n)
 			continue
 		}

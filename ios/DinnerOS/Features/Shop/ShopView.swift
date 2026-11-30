@@ -1443,7 +1443,9 @@ private struct ShopMealHeader: View {
 }
 
 /// What "Remove" offers for a line under a meal: off the list (have it this week, always have it)
-/// or out of the recipe (this meal, every recipe).
+/// or out of the recipe ("Skip in Tacos", "Skip in Every Recipe"). The skip rows say "Skip in" so
+/// they never read like Change Product's "Just for Tacos" and "Every Recipe" in the same menu
+/// (Hark's build 123 review, round 9: two "Every Recipe" rows under "Skip It in the Recipe").
 struct ShopRemoveOptions {
     /// The pantry staple "Always Have It" adds: in stock, by name, which the pantry matches to the
     /// catalog itself (a shop line's key isn't always a catalog ingredient ID).
@@ -1512,21 +1514,23 @@ struct ShopRemoveOptions {
             for meal in lineMeals {
                 skip.append(
                     DSMenuItem(
-                        title: String(localized: "Just for \(meal.name)"), systemImage: "fork.knife",
+                        title: String(localized: "Skip in \(meal.name)"), systemImage: "fork.knife",
                         identity: "skip|meal|\(meal.recipeID)"
                     ) { skipForMeal(meal.recipeID) })
             }
         } else if let justThisMeal, let mealName {
             skip.append(
                 DSMenuItem(
-                    title: String(localized: "Just for \(mealName)"), systemImage: "fork.knife",
+                    title: String(localized: "Skip in \(mealName)"), systemImage: "fork.knife",
                     identity: "skip|meal", action: justThisMeal))
         }
         skip.append(
             DSMenuItem(
-                title: String(localized: "Every Recipe"), systemImage: "nosign", identity: "skip|every", action: always)
+                title: String(localized: "Skip in Every Recipe"), systemImage: "nosign", identity: "skip|every",
+                action: always)
         )
-        skip[0].group = String(localized: "Skip It in the Recipe")
+        // No heading: each row says what it does.
+        skip[0].group = ""
         return linked + have + skip
     }
 }
@@ -1566,11 +1570,11 @@ private struct ShopRemoveMenuItems: View {
             }
         }
         // Out of the dish itself: crossed out in its steps too.
-        Section("Skip It in the Recipe") {
+        Section {
             if let justThisMeal = options.justThisMeal, let meal = options.mealName {
-                Button("Just for \(meal)", systemImage: "fork.knife", action: justThisMeal)
+                Button("Skip in \(meal)", systemImage: "fork.knife", action: justThisMeal)
             }
-            Button("Every Recipe", systemImage: "nosign", action: options.always)
+            Button("Skip in Every Recipe", systemImage: "nosign", action: options.always)
         }
     }
 }

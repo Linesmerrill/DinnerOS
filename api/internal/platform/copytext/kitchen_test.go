@@ -6,6 +6,15 @@ func TestIngredientName(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"", ""},
 		{"bow tie pasta", "Bow Tie Pasta"},
+		// A measure after its number stays the kitchen's spelling (round 9, item 5).
+		{"⅓ cup milk", "⅓ cup Milk"},
+		{"⅓ Cup Milk", "⅓ cup Milk"},
+		{"2 ½ tbsp butter", "2 ½ Tbsp Butter"},
+		{"1 TBSP butter", "1 Tbsp Butter"},
+		{"2 cups broth", "2 cups Broth"},
+		{"10 Oz package spinach", "10 oz Package Spinach"},
+		{"cup noodles", "Cup Noodles"},
+		{"g. garvin's sauce", "G. Garvin’s Sauce"},
 		{"Bow tie pasta", "Bow Tie Pasta"},
 		{"Jasmine Rice", "Jasmine Rice"},
 		{"baby spinach", "Baby Spinach"},

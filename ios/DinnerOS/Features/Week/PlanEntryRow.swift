@@ -52,19 +52,33 @@ struct PlanEntryRow: View {
     private var outcomeLabel: some View {
         switch outcome {
         case .cooked:
-            Label("Made", systemImage: "checkmark.circle.fill")
-                .font(.caption.weight(.semibold))
+            OutcomeLabel(title: String(localized: "Made"), systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.tint)
         case .skipped(let reason):
-            Label(
-                reason.map { String(localized: "Not made: \($0.title)") } ?? String(localized: "Not made"),
+            OutcomeLabel(
+                title: reason.map { String(localized: "Not made: \($0.title)") } ?? String(localized: "Not made"),
                 systemImage: "xmark.circle.fill"
             )
-            .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
         case nil:
             EmptyView()
         }
+    }
+}
+
+/// "✓ Made" with the icon right next to its word. A Label in a list row puts its icon in the
+/// row's wide icon column, which left a big gap before "Made" on By Day (Hark's build 123 review).
+private struct OutcomeLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: DS.Space.xxs) {
+            Image(systemName: systemImage)
+                .accessibilityHidden(true)
+            Text(title)
+        }
+        .font(.caption.weight(.semibold))
     }
 }
 

@@ -397,7 +397,7 @@ type LineSource struct {
 	// stored.
 	ProductRecipes []RecipeRef
 	// OthersHaveOwn is set on the usual line when another meal has a line
-	// of its own for the ingredient, so it says it's every recipe's
+	// of its own for the ingredient, so it says it's the usual product
 	// (Hark's build 123 review). Not stored.
 	OthersHaveOwn bool
 }

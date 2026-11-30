@@ -183,6 +183,36 @@ class CoverageTest(unittest.TestCase):
         self.assertIn('"face-id-back-from-the-background", "face-id-back-from-the-background-end",', helpers)
 
 
+class TwinTest(unittest.TestCase):
+    """Light and dark take the same shots (Hark's build 123 review, round 9, item 10)."""
+
+    def test_the_same_sets_pass(self):
+        files = {"ipadL-light": {"menu.png", "shop.png"}, "ipadL-dark": {"menu.png", "shop.png"},
+                 "small-light": {"menu.png"}}
+        self.assertEqual(qa.twin_mismatches(files), [])
+
+    def test_a_shot_only_one_twin_has_fails(self):
+        end = "recipe-page-starter-shared-recipes-ingredients-end.png"
+        files = {"ipadL-light": {"menu.png", end}, "ipadL-dark": {"menu.png"},
+                 "large-light": {"menu.png"}, "large-dark": {"menu.png", "shop.png"}}
+        self.assertEqual(qa.twin_mismatches(files), [
+            "ipadL-light has what ipadL-dark doesn't: " + end,
+            "large-dark has what large-light doesn't: shop.png",
+        ])
+
+    def test_the_starter_end_is_required_everywhere(self):
+        end = "Recipe page › starter (Shared Recipes) › Ingredients › end"
+        for config in ("ipadL-dark", "ipadL-light", "large-light", "ipadP-dark"):
+            self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - {end}), [end])
+        import qa_shot_compare
+        self.assertEqual(
+            qa_shot_compare.allowed_name("ipadP-dark/recipe-page-starter-shared-recipes-ingredients.png",
+                                         "ipadP-dark/recipe-page-starter-shared-recipes-ingredients-end.png"),
+            "Starter ingredients that fit on the screen")
+        helpers = open(os.path.join(os.path.dirname(__file__), "..", "ios", "DinnerOSUITests", "QAHelpers.swift")).read()
+        self.assertIn('"Starter ingredients that fit on the screen": [', helpers)
+
+
 class DetailTest(unittest.TestCase):
     SKIPPED = "Start Cooking › an ingredient skipped here and used later"
 

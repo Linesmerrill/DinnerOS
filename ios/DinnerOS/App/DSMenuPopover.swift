@@ -25,14 +25,46 @@ struct DSMenuItem: Identifiable {
     var group: String?
     /// The choice in effect, shown with a checkmark, like a system menu's selected row.
     var isChecked = false
-    /// Tells apart two rows with one title in different groups ("Every Recipe" under Change
-    /// Product and under Skip It in the Recipe).
+    /// Tells apart two rows that could share a title in different groups, and keeps a row's id
+    /// steady when its title changes ("Skip in Every Recipe" is `skip|every`).
     var identity: String?
+    /// Rows this one opens in the card's place, under a row back (Autopilot's, on the Menu's
+    /// week menu). On a small iPhone the week menu ran past the bottom of the screen with them
+    /// all at its top level (Hark's build 123 review, round 9).
+    var submenu: [DSMenuItem] = []
+    /// The row back out of a submenu, drawn at its top.
+    var isBackRow = false
     let action: () -> Void
 
     var id: String { identity ?? title }
 
     var isDestructive: Bool { role == .destructive }
+
+    var opensSubmenu: Bool { !submenu.isEmpty }
+
+    /// A row that opens `items` in the card's place, with a row back to the rest.
+    static func submenu(_ title: String, systemImage: String, group: String? = nil, items: [DSMenuItem])
+        -> DSMenuItem
+    {
+        DSMenuItem(
+            title: title, systemImage: systemImage, group: group, identity: "submenu|\(title)", submenu: items,
+            action: {})
+    }
+}
+
+/// The rows a menu card shows: its own, or an open submenu's under a row back.
+enum DSMenuRows {
+    static func shown(_ items: [DSMenuItem], openSubmenu: String?) -> [DSMenuItem] {
+        guard let openSubmenu, let parent = items.first(where: { $0.id == openSubmenu && $0.opensSubmenu })
+        else { return items }
+        var rows = parent.submenu
+        // Its own heading is the row back, so its first row starts a group with none.
+        rows[0].group = ""
+        let back = DSMenuItem(
+            title: parent.title, systemImage: "chevron.left", identity: "back|\(parent.title)", isBackRow: true,
+            action: {})
+        return [back] + rows
+    }
 }
 
 /// Where the menu's card goes, in the coordinates of the screen it covers.
@@ -264,6 +296,10 @@ private struct DSMenuCard: View {
     let items: [DSMenuItem]
     let maxHeight: CGFloat
     let close: () -> Void
+    /// The submenu shown in the card's place, by its row's id.
+    @State private var openSubmenu: String?
+
+    private var shown: [DSMenuItem] { DSMenuRows.shown(items, openSubmenu: openSubmenu) }
 
     var body: some View {
         // As tall as its rows when they fit, and scrolling inside the tallest it may be when
@@ -279,8 +315,29 @@ private struct DSMenuCard: View {
         // At the top of the room it's given, not centered in it: the card hugs its rows.
         .frame(maxHeight: maxHeight, alignment: .top)
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dsMenu.card")
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { close() }
+        .accessibilityAction(.escape) {
+            if openSubmenu != nil { openSubmenu = nil } else { close() }
+        }
+        // VoiceOver starts again at the top of the rows that took the card's place.
+        .onChange(of: openSubmenu) {
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
+    }
+
+    /// What a row does: opens its submenu, goes back out of one, or runs and closes the card.
+    private func tap(_ item: DSMenuItem) {
+        if item.isBackRow {
+            withAnimation(.snappy(duration: 0.2)) { openSubmenu = nil }
+        } else if item.opensSubmenu {
+            withAnimation(.snappy(duration: 0.2)) { openSubmenu = item.id }
+        } else {
+            // Closed first, so whatever the row opens (a sheet, a confirmation) has nothing
+            // over it.
+            close()
+            item.action()
+        }
     }
 
     /// The opaque card around the rows, as wide as its widest row.
@@ -297,7 +354,7 @@ private struct DSMenuCard: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                 if let group = item.group, index > 0 {
                     // A wider gap than a row's line, like a system menu's groups.
                     DS.Colors.menuGroupGap.frame(height: DS.Space.xs)
@@ -308,19 +365,17 @@ private struct DSMenuCard: View {
                     Divider()
                 }
                 Button(role: item.role) {
-                    // Closed first, so whatever the row opens (a sheet, a confirmation) has
-                    // nothing over it.
-                    close()
-                    item.action()
+                    tap(item)
                 } label: {
                     DSIconRow(systemImage: item.systemImage, tint: tint(item)) {
                         HStack(spacing: DS.Space.m) {
                             Text(item.title).foregroundStyle(tint(item))
-                            if item.isChecked {
+                                .fontWeight(item.isBackRow ? .semibold : nil)
+                            if item.isChecked || item.opensSubmenu {
                                 Spacer(minLength: 0)
-                                Image(systemName: "checkmark")
+                                Image(systemName: item.isChecked ? "checkmark" : "chevron.right")
                                     .font(DS.Typography.body.weight(.semibold))
-                                    .foregroundStyle(DS.Colors.accent)
+                                    .foregroundStyle(item.isChecked ? DS.Colors.accent : DS.Colors.secondaryText)
                                     .accessibilityHidden(true)
                             }
                         }
@@ -333,6 +388,10 @@ private struct DSMenuCard: View {
                 .buttonStyle(.plain)
                 .disabled(item.isDisabled)
                 .accessibilityAddTraits(item.isChecked ? .isSelected : [])
+                .accessibilityLabel(item.isBackRow ? Text("Back") : Text(item.title))
+                .accessibilityHint(item.opensSubmenu ? Text("Shows more choices") : Text(""))
+                .accessibilityIdentifier(
+                    item.isBackRow ? "dsMenu.back" : item.opensSubmenu ? "dsMenu.submenu" : "")
             }
         }
         .frame(minWidth: DS.Size.menuMinWidth, alignment: .leading)

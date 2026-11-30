@@ -775,7 +775,7 @@ extension ScrollPosition {
     /// Scrolls to `y` (from the content's resting place), even when `y` is the last point this
     /// position was sent to. A position keeps that point after a person scrolls away, so asking
     /// for it again changed nothing: a recipe page let go short of pinning its picker stayed
-    /// there, with "No ratings yet" half under the bar (Hark's review, build 121 round 2). A
+    /// there, with "Not rated yet" half under the bar (Hark's review, build 121 round 2). A
     /// hundredth of a point off makes it a new point; nobody can see the difference.
     mutating func dsScroll(toY y: CGFloat) {
         scrollTo(y: Self.target(y, last: point?.y))

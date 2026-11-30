@@ -72,7 +72,30 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # screen's two cards brought up under the week bar. The typed recipe's Add Nutrition
             # shows whole in its Nutrition shot, so its More menu has no end shot.
             "Face ID › Back from the background › end", "Shop › Freeze card › order",
-            "Shop › Freeze card › this week’s cost")
+            "Shop › Freeze card › this week’s cost",
+            # The starter's Ingredients end, taken in every config whether or not its first shot
+            # showed every row (Hark's build 123 review, round 9, item 10: only iPad landscape light).
+            "Recipe page › starter (Shared Recipes) › Ingredients › end")
+
+
+def twin_mismatches(files):
+    """Each light config whose published files differ from its dark twin's ("large-light" and
+    "large-dark"), given config -> set of file names: light and dark take the same shots at the
+    same places (Hark's build 123 review, round 9, item 10). A config with no twin is left to the
+    coverage check."""
+    problems = []
+    for light in sorted(c for c in files if c.endswith("-light")):
+        dark = light[:-len("light")] + "dark"
+        if dark not in files:
+            continue
+        only_light, only_dark = sorted(files[light] - files[dark]), sorted(files[dark] - files[light])
+        if only_light:
+            problems.append(f"{light} has what {dark} doesn't: {', '.join(only_light)}")
+        if only_dark:
+            problems.append(f"{dark} has what {light} doesn't: {', '.join(only_dark)}")
+    return problems
+
+
 def missing_screens(config, screens):
     """The required screens `config` ("small-dark") lacks, given the screen names it has. Every
     config must have the same set (Hark's build 123 review, item 3)."""
@@ -282,6 +305,16 @@ def main():
         print("\n".join(problems), file=sys.stderr)
         if os.environ.get("MISSING_OK") != "1":
             sys.exit("Screenshot coverage is incomplete (MISSING_OK=1 to publish anyway)")
+    # Light and dark have the same shots: a difference means a decision in the harness turned on
+    # a few points, and the review can't compare the pair. Never published.
+    files = collections.defaultdict(set)
+    for m in manifest:
+        config, name = m["file"].split("/", 1)
+        files[config].add(name)
+    twins = twin_mismatches(files)
+    if twins:
+        print("\n".join(twins), file=sys.stderr)
+        sys.exit("Light and dark screenshot sets differ: not publishing")
     # The same screen twice in one config (status bar and home indicator aside, under 1% changed)
     # is never published: build 122 passed four such pairs because the clock had moved on.
     try:

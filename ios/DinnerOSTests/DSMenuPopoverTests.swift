@@ -114,6 +114,55 @@ struct DSMenuPopoverTests {
     }
 }
 
+/// The Menu's week menu folds Autopilot's rows under one row that opens them in the card's
+/// place, so it fits a small iPhone (Hark's build 123 review, round 9).
+@MainActor
+struct DSMenuSubmenuTests {
+    private func autopilotRows() -> [DSMenuItem] {
+        var rows = [
+            DSMenuItem(title: "Review Suggestions", systemImage: "sparkles") {},
+            DSMenuItem(title: "Shuffle the Week", systemImage: "shuffle") {},
+            DSMenuItem(title: "Fine-Tune Autopilot", systemImage: "slider.horizontal.3") {},
+        ]
+        rows[0].group = "Autopilot"
+        return rows
+    }
+
+    private func menu() -> [DSMenuItem] {
+        [
+            DSMenuItem(title: "Finalize Week", systemImage: "lock") {},
+            .submenu("Autopilot", systemImage: "sparkles", group: "", items: autopilotRows()),
+            DSMenuItem(title: "Past Weeks", systemImage: "clock", group: "") {},
+        ]
+    }
+
+    @Test func theTopLevelShowsOneRowForTheSubmenu() {
+        let shown = DSMenuRows.shown(menu(), openSubmenu: nil)
+        #expect(shown.map(\.title) == ["Finalize Week", "Autopilot", "Past Weeks"])
+        #expect(shown[1].opensSubmenu)
+        #expect(!shown[0].opensSubmenu && !shown[2].opensSubmenu)
+        #expect(shown[1].group == "")
+    }
+
+    @Test func anOpenSubmenuShowsARowBackThenItsRows() {
+        let items = menu()
+        let shown = DSMenuRows.shown(items, openSubmenu: items[1].id)
+        #expect(shown.map(\.title) == ["Autopilot", "Review Suggestions", "Shuffle the Week", "Fine-Tune Autopilot"])
+        #expect(shown[0].isBackRow)
+        #expect(shown[0].systemImage == "chevron.left")
+        // The row back names it, so its first row has a gap over it but no heading.
+        #expect(shown[1].group == "")
+        #expect(Set(shown.map(\.id)).count == shown.count)
+        #expect(shown.dropFirst().allSatisfy { !$0.isBackRow && !$0.opensSubmenu })
+    }
+
+    @Test func anUnknownOrPlainRowOpensNothing() {
+        let items = menu()
+        #expect(DSMenuRows.shown(items, openSubmenu: "nothing").map(\.title) == items.map(\.title))
+        #expect(DSMenuRows.shown(items, openSubmenu: items[0].id).map(\.title) == items.map(\.title))
+    }
+}
+
 /// The solid band under the tab bar goes where the bar is (Hark's review item 10, build 122).
 struct TabBarPlacementTests {
     @Test func theBarIsAlongTheTopOnAnIPadWithRoom() {

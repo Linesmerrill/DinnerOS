@@ -286,8 +286,13 @@ struct HouseholdView: View {
 
     private var signOutSection: some View {
         Section {
-            Button("Sign Out", role: .destructive) {
+            Button(role: .destructive) {
                 isConfirmingSignOut = true
+            } label: {
+                // In the icon column like Delete Account under it, so the words line up.
+                DSIconRow(systemImage: "rectangle.portrait.and.arrow.right", tint: DS.Colors.destructive) {
+                    Text("Sign Out")
+                }
             }
             .accessibilityHint("Signs you out of \(configuration.displayName) on this device.")
             // Attached to the button, not the list: on iOS 26 the dialog is a popover
@@ -465,7 +470,9 @@ struct HouseholdView: View {
     private func notificationsRow(_ push: PushNotificationStore) -> some View {
         switch push.authorization {
         case .authorized:
-            LabeledContent("Notifications", value: String(localized: "On"))
+            AccountInfoRow(title: String(localized: "Notifications"), systemImage: "bell") {
+                Text("On")
+            }
         case .notDetermined:
             Button {
                 Task { await push.requestAuthorizationIfNeeded() }
@@ -488,10 +495,12 @@ struct HouseholdView: View {
         let user = me?.user ?? session.currentUser
         Section {
             if let user {
-                LabeledContent("Name") {
+                // Every row has an icon, so the words start at the same place in each (Hark's build
+                // 123 review: Name and Email sat left of Turn On Notifications).
+                AccountInfoRow(title: String(localized: "Name"), systemImage: "person") {
                     Text(user.displayName.isEmpty ? String(localized: "Not provided") : user.displayName)
                 }
-                LabeledContent("Email") {
+                AccountInfoRow(title: String(localized: "Email"), systemImage: "at") {
                     Text(user.primaryEmail ?? String(localized: "Not shared"))
                 }
             }
@@ -502,7 +511,7 @@ struct HouseholdView: View {
                 biometricRow(biometricLock, kind: kind)
             }
             if let me, !me.identities.isEmpty {
-                LabeledContent("Signed in with") {
+                AccountInfoRow(title: String(localized: "Signed in with"), systemImage: "key") {
                     Text(me.identities.map { $0.name ?? Self.providerName($0.provider) }.formatted(.list(type: .and)))
                 }
             }
@@ -616,6 +625,41 @@ struct HouseholdView: View {
 }
 
 /// One member, with a menu of the actions the current user may take.
+/// "Name   Owen Price" with an icon in the icon column, so its title lines up with the icon
+/// rows (Turn On Notifications, Sign in with Face ID) in the same card. A value too long for the
+/// line (a long email) goes under the title, in line with it, not under the icon.
+private struct AccountInfoRow<Value: View>: View {
+    let title: String
+    let systemImage: String
+    @ViewBuilder let value: () -> Value
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+            Image(systemName: systemImage)
+                .foregroundStyle(DS.Colors.accent)
+                .dsIconColumn()
+                .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                    Text(title)
+                    Spacer(minLength: DS.Space.s)
+                    value()
+                        .lineLimit(1)
+                        .foregroundStyle(DS.Colors.secondaryText)
+                }
+                VStack(alignment: .leading, spacing: DS.Space.hairline) {
+                    Text(title)
+                    value()
+                        .foregroundStyle(DS.Colors.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        // Read as one, "Name, Owen Price", as a plain LabeledContent reads.
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct HouseholdMemberRow: View {
     let member: HouseholdMember
     let isCurrentUser: Bool

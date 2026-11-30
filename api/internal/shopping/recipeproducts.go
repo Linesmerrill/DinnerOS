@@ -171,13 +171,14 @@ func splitShare(item grocery.Item, recipeID string) (part, rest grocery.Item, ok
 }
 
 // productNote is what a line bought for one recipe says under its product:
-// "Just for Tacos". The usual line says "Every Recipe" when another meal has
-// its own, so the two rows tell themselves apart (Hark's build 123 review).
+// "Just for Tacos". The usual line says "Usual Product" when another meal has
+// its own, so the two rows tell themselves apart (Hark's build 123 review);
+// not "Every Recipe", which read as if it covered the meal with its own.
 // "" on any other line.
 func productNote(l LineSource) string {
 	r := l.ForRecipe()
 	if r == nil && l.OthersHaveOwn {
-		return "Every Recipe"
+		return "Usual Product"
 	}
 	if r == nil || r.Name == "" {
 		return ""

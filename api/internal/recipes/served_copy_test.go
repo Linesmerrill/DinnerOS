@@ -92,4 +92,11 @@ func TestHaveReadySharesStaySentenceCase(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("ingredientNames = %q, want %q", got, want)
 	}
+	// A component's part starts with its amount, often a fraction: it keeps its
+	// lowercase measure (Hark's build 123 review, round 9, item 5: "⅓ Cup Milk").
+	got = ingredientNames([]string{"⅓ cup Milk", "2 ½ Tbsp Butter", "¼ tsp Smoked Paprika"})
+	want = []string{"⅓ cup Milk", "2 ½ Tbsp Butter", "¼ tsp Smoked Paprika"}
+	if !slices.Equal(got, want) {
+		t.Errorf("ingredientNames = %q, want %q", got, want)
+	}
 }

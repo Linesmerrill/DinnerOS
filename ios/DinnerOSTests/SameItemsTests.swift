@@ -181,9 +181,9 @@ struct SameItemsTests {
         #expect(
             items.map(\.title) == [
                 "Same As Another Item…", "Fine Garlic Powder Isn’t the Same", "Have It This Week", "Always Have It",
-                "Just for Chili", "Every Recipe",
+                "Skip in Chili", "Skip in Every Recipe",
             ])
-        #expect(items.map(\.group) == ["", nil, "Already Have It", nil, "Skip It in the Recipe", nil])
+        #expect(items.map(\.group) == ["", nil, "Already Have It", nil, "", nil])
         #expect(Set(items.map(\.id)).count == items.count)
 
         var added = ShopRemoveOptions(name: "Paper Towels", mealName: nil, justThisMeal: nil, thisWeek: {}, always: {})
