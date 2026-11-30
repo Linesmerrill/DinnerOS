@@ -200,6 +200,14 @@ enum QAShotCompare {
         "Freeze card with both cards in view": [
             "shop-freeze-card-order", "shop-freeze-card-this-week-s-cost",
         ],
+        // Where the whole Shop page fits as it opens (the upright iPad), the order shot is the
+        // screen as it opens (Hark's build 123 review, round 8).
+        "Shop that fits, as it opens and at the order card": ["shop-freeze-card", "shop-freeze-card-order"],
+        // On a landscape iPad the middle of the imported list is where Start Cooking from a
+        // scrolled recipe page lands (Hark's build 123 review, round 8).
+        "iPad imported list middle, from either way in": [
+            "cooking-imported-middle-of-ingredients", "start-cooking-ingredients-scrolled",
+        ],
         "By Day with Saturday in view": ["menu-by-day", "menu-by-day-saturday"],
         "Ingredients that fit on the screen": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-end",

@@ -77,6 +77,15 @@ ALLOWED_PAIRS = {
         {"recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end"}),
     "Imported ingredients that fit, top and middle": frozenset(
         {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle"}),
+    # Where the whole Shop page fits as it opens (the upright iPad), the freeze card already sits
+    # just under the week bar with the order card whole, so the order shot is the screen as it
+    # opens (Hark's build 123 review, round 8).
+    "Shop that fits, as it opens and at the order card": frozenset(
+        {"shop-freeze-card", "shop-freeze-card-order"}),
+    # On a landscape iPad the middle of the imported list is where Start Cooking from a scrolled
+    # recipe page lands (Hark's build 123 review, round 8).
+    "iPad imported list middle, from either way in": frozenset(
+        {"cooking-imported-middle-of-ingredients", "start-cooking-ingredients-scrolled"}),
     # Account fits on a large iPhone's and an iPad's screen, so its end is the screen as it opens
     # (Hark's build 121 round 2 review, item 2: every config has the end shot).
     "Account that fits on the screen": frozenset(

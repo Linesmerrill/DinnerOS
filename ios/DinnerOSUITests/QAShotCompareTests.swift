@@ -144,7 +144,9 @@ final class QAShotCompareTests: XCTestCase {
         XCTAssertTrue(
             QAShotCompare.isAllowedPair(
                 "Shop › Freeze card › order (light)", "Shop › Freeze card › this week’s cost (light)"))
-        XCTAssertFalse(QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › order (light)"))
+        XCTAssertTrue(QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › order (light)"))
+        XCTAssertFalse(
+            QAShotCompare.isAllowedPair("Shop › Freeze card (light)", "Shop › Freeze card › this week’s cost (light)"))
         XCTAssertFalse(QAShotCompare.isAllowedPair("Pantry", "Shop › scrolled to Flour"))
         XCTAssertFalse(QAShotCompare.isAllowedPair(imported, "Menu"))
         XCTAssertFalse(QAShotCompare.isAllowedPair(imported, imported))

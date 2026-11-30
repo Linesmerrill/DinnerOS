@@ -107,9 +107,17 @@ class CoverageTest(unittest.TestCase):
             qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card-order.png",
                                          "ipadP-light/shop-freeze-card-this-week-s-cost.png"),
             "Freeze card with both cards in view")
-        # The freeze card's own shot, as Shop opens, is still a screen of its own.
+        # Where all of Shop fits as it opens (the upright iPad), the order shot is that screen.
+        self.assertEqual(qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card.png",
+                                                      "ipadP-light/shop-freeze-card-order.png"),
+                         "Shop that fits, as it opens and at the order card")
+        # The cost shot is still a screen of its own.
         self.assertIsNone(qa_shot_compare.allowed_name("ipadP-light/shop-freeze-card.png",
-                                                       "ipadP-light/shop-freeze-card-order.png"))
+                                                       "ipadP-light/shop-freeze-card-this-week-s-cost.png"))
+        # On a landscape iPad the imported list's middle is where Start Cooking lands.
+        self.assertEqual(qa_shot_compare.allowed_name("ipadL-light/cooking-imported-middle-of-ingredients.png",
+                                                      "ipadL-light/start-cooking-ingredients-scrolled.png"),
+                         "iPad imported list middle, from either way in")
         self.assertEqual(qa.slug("Shop › Freeze card › this week’s cost"), "shop-freeze-card-this-week-s-cost")
 
     def test_the_imported_list_that_fits_is_allowed(self):
