@@ -283,29 +283,114 @@ func (s *Service) PrepSession(ctx context.Context, householdID, week string) (Pr
 }
 
 func (s *Service) prepSession(ctx context.Context, householdID, week string) (PrepSession, error) {
-	out := PrepSession{HouseholdID: householdID, Week: week, Cards: []PrepCard{}}
+	d, err := s.loadPrep(ctx, householdID, week)
+	if err != nil {
+		return PrepSession{}, err
+	}
+	s.suggest(ctx, householdID, &d)
+	return d.session(householdID), nil
+}
+
+// prepData is everything a week's session is built from. A request loads it
+// once: answering a card finds the card in it, writes, and then reloads only
+// what the write changed (the answers and the freezer) before building the
+// session it returns. Building the session twice, with each pack asking
+// Autopilot for its own second meals, is what made a Done take half a minute.
+type prepData struct {
+	week   string
+	list   []Handoff
+	packs  []weekPack
+	states map[string]PrepCardState
+	meals  map[string][]PrepMeal
+	today  string
+	bagOz  *int
+	wrap   string
+	images map[string]string
+}
+
+// loadPrep reads the week's handoffs, sealed remainders, answers, meals, and
+// pack photos. It leaves the packs' second-meal suggestions to suggest.
+func (s *Service) loadPrep(ctx context.Context, householdID, week string) (prepData, error) {
+	d := prepData{week: week}
 	list, err := s.store.ListHandoffs(ctx, householdID, HandoffFilter{Week: week, Limit: MaxHandoffList})
 	if err != nil {
-		return PrepSession{}, fmt.Errorf("list the week's handoffs: %w", err)
+		return prepData{}, fmt.Errorf("list the week's handoffs: %w", err)
 	}
-	packs, err := s.weekPacks(ctx, householdID, list)
+	d.list = list
+	frozen, err := s.weekFrozen(ctx, householdID, list)
 	if err != nil {
-		return PrepSession{}, err
+		return prepData{}, err
 	}
-	states, err := s.prepStates(ctx, householdID, week)
+	d.packs = weekPacks(list, frozen)
+	if d.states, err = s.prepStates(ctx, householdID, week); err != nil {
+		return prepData{}, err
+	}
+	if d.meals, d.today, d.bagOz, d.wrap, err = s.weekMeals(ctx, householdID, week); err != nil {
+		return prepData{}, err
+	}
+	d.images = s.ingredientImages(ctx, d.packs)
+	return d, nil
+}
+
+// weekFrozen reads the freezer once for the week's handoffs; a week with no
+// handoff has nothing to look up.
+func (s *Service) weekFrozen(ctx context.Context, householdID string, list []Handoff) (map[string]map[string]bool, error) {
+	if len(list) == 0 {
+		return map[string]map[string]bool{}, nil
+	}
+	return s.frozenLines(ctx, householdID)
+}
+
+// reloadAnswers rereads what answering a card writes: the stored answers and
+// the freezer. Everything else the session is built from is unchanged by it.
+func (s *Service) reloadAnswers(ctx context.Context, householdID string, d *prepData) error {
+	states, err := s.prepStates(ctx, householdID, d.week)
 	if err != nil {
-		return PrepSession{}, err
+		return err
 	}
-	meals, today, bagOz, wrap, err := s.weekMeals(ctx, householdID, week)
+	frozen, err := s.weekFrozen(ctx, householdID, d.list)
 	if err != nil {
-		return PrepSession{}, err
+		return err
 	}
-	images := s.ingredientImages(ctx, packs)
-	for _, p := range packs {
-		card := prepCardFor(p.handoffID, p.provider, p.pack, meals, today, bagOz)
-		card.Wrap = wrap
-		card.ImageURL = images[p.pack.IngredientID()]
-		if st, ok := states[card.ID]; ok {
+	d.states = states
+	for i := range d.packs {
+		p := &d.packs[i]
+		p.pack.Frozen = frozen[p.handoffID][p.pack.LineID]
+	}
+	return nil
+}
+
+// suggest fills each pack's second meals, with one planner request per week
+// the packs were bought for (in practice one).
+func (s *Service) suggest(ctx context.Context, householdID string, d *prepData) {
+	var weeks []string
+	byWeek := map[string][]int{}
+	for i, p := range d.packs {
+		if _, ok := byWeek[p.week]; !ok {
+			weeks = append(weeks, p.week)
+		}
+		byWeek[p.week] = append(byWeek[p.week], i)
+	}
+	for _, week := range weeks {
+		idx := byWeek[week]
+		sources := make([]LineSource, len(idx))
+		for j, i := range idx {
+			sources[j] = d.packs[i].pack.LineSource
+		}
+		for j, picks := range s.leftoverPicks(ctx, householdID, week, sources) {
+			d.packs[idx[j]].pack.Suggestions = picks
+		}
+	}
+}
+
+// session builds the week's checklist from d.
+func (d prepData) session(householdID string) PrepSession {
+	out := PrepSession{HouseholdID: householdID, Week: d.week, Cards: []PrepCard{}}
+	for _, p := range d.packs {
+		card := prepCardFor(p.handoffID, p.provider, p.pack, d.meals, d.today, d.bagOz)
+		card.Wrap = d.wrap
+		card.ImageURL = d.images[p.pack.IngredientID()]
+		if st, ok := d.states[card.ID]; ok {
 			card.Status, card.FrozenItemID = st.Status, st.FrozenItemID
 			card.AnsweredBy, card.AnsweredAt = st.AnsweredBy, st.AnsweredAt
 			card.FrozenPortions = st.Portions
@@ -322,7 +407,7 @@ func (s *Service) prepSession(ctx context.Context, householdID, week string) (Pr
 			card.Status = PrepDone
 		}
 		if card.Status == PrepPending {
-			card.BagLabel = bagLabel(card, today)
+			card.BagLabel = bagLabel(card, d.today)
 		}
 		if card.AnsweredAt.After(out.UpdatedAt) {
 			out.UpdatedAt = card.AnsweredAt
@@ -330,7 +415,7 @@ func (s *Service) prepSession(ctx context.Context, householdID, week string) (Pr
 		out.Cards = append(out.Cards, card)
 	}
 	out.count()
-	return out, nil
+	return out
 }
 
 // count fills the session's tallies, state, and headline.
@@ -375,6 +460,7 @@ func (p PrepSession) Card(id string) (PrepCard, bool) {
 type weekPack struct {
 	handoffID string
 	provider  providers.Key
+	week      string
 	pack      BulkPack
 }
 
@@ -382,26 +468,22 @@ type weekPack struct {
 // first, one per ingredient. A week that sent twice has the same pork loin
 // on two handoffs; the newest one is the one whose packages were actually
 // counted, and two cards for one loin would be two chances to freeze it.
-func (s *Service) weekPacks(ctx context.Context, householdID string, list []Handoff) ([]weekPack, error) {
+// frozen is frozenLines' answer.
+func weekPacks(list []Handoff, frozen map[string]map[string]bool) []weekPack {
 	seen := map[string]bool{}
 	var out []weekPack
 	for _, h := range list {
-		frozen, err := s.frozenLines(ctx, householdID, h.ID)
-		if err != nil {
-			return nil, err
-		}
 		for _, l := range h.Lines {
 			pack, ok := bulkPackOf(l)
 			if !ok || seen[l.IngredientKey] {
 				continue
 			}
 			seen[l.IngredientKey] = true
-			pack.Frozen = frozen[l.ID]
-			pack.Suggestions = s.leftoverPicks(ctx, householdID, h.Week, pack.LineSource)
-			out = append(out, weekPack{handoffID: h.ID, provider: h.Provider, pack: pack})
+			pack.Frozen = frozen[h.ID][l.ID]
+			out = append(out, weekPack{handoffID: h.ID, provider: h.Provider, week: h.Week, pack: pack})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ingredientImages maps each pack's catalog ingredient ID to its photo, with
@@ -856,12 +938,12 @@ func (s *Service) CompletePrepCard(
 	if in.Portions < 0 || in.Portions > pantry.MaxPortions {
 		return PrepSession{}, PrepCard{}, invalid("portions must be between 1 and %d", pantry.MaxPortions)
 	}
-	session, card, err := s.prepCard(ctx, actor.HouseholdID, week, cardID)
+	d, card, err := s.prepCard(ctx, actor.HouseholdID, week, cardID)
 	if err != nil {
 		return PrepSession{}, PrepCard{}, err
 	}
 	state := PrepCardState{
-		HouseholdID: actor.HouseholdID, Week: session.Week, CardID: card.ID, Status: PrepDone,
+		HouseholdID: actor.HouseholdID, Week: d.week, CardID: card.ID, Status: PrepDone,
 		AnsweredBy: actor.UserID, AnsweredAt: s.timestamp(),
 	}
 	if card.Pack.Freezable {
@@ -882,7 +964,7 @@ func (s *Service) CompletePrepCard(
 			}
 		}
 	}
-	return s.answer(ctx, session, state)
+	return s.answer(ctx, d, state)
 }
 
 // SkipPrepCard records "not this one". Nothing is written to the pantry, and
@@ -895,48 +977,54 @@ func (s *Service) SkipPrepCard(
 	if err := authorize(actor, households.PermPantryEdit); err != nil {
 		return PrepSession{}, PrepCard{}, err
 	}
-	session, card, err := s.prepCard(ctx, actor.HouseholdID, week, cardID)
+	d, card, err := s.prepCard(ctx, actor.HouseholdID, week, cardID)
 	if err != nil {
 		return PrepSession{}, PrepCard{}, err
 	}
-	return s.answer(ctx, session, PrepCardState{
-		HouseholdID: actor.HouseholdID, Week: session.Week, CardID: card.ID, Status: PrepSkipped,
+	return s.answer(ctx, d, PrepCardState{
+		HouseholdID: actor.HouseholdID, Week: d.week, CardID: card.ID, Status: PrepSkipped,
 		AnsweredBy: actor.UserID, AnsweredAt: s.timestamp(),
 	})
 }
 
-// prepCard loads the week's session and finds one card in it.
-func (s *Service) prepCard(ctx context.Context, householdID, week, cardID string) (PrepSession, PrepCard, error) {
+// prepCard loads the week's session data and finds one card in it. The card
+// needs no second-meal suggestions, so none are asked for: the session the
+// answer returns asks once, after the write.
+func (s *Service) prepCard(ctx context.Context, householdID, week, cardID string) (prepData, PrepCard, error) {
 	w, err := planning.ParseWeek(week)
 	if err != nil {
-		return PrepSession{}, PrepCard{}, err
+		return prepData{}, PrepCard{}, err
 	}
 	if _, _, ok := splitFrozenFrom(cardID); !ok {
-		return PrepSession{}, PrepCard{}, invalid("cardId must be a handoff and a line")
+		return prepData{}, PrepCard{}, invalid("cardId must be a handoff and a line")
 	}
-	session, err := s.prepSession(ctx, householdID, w.String())
+	d, err := s.loadPrep(ctx, householdID, w.String())
 	if err != nil {
-		return PrepSession{}, PrepCard{}, err
+		return prepData{}, PrepCard{}, err
 	}
-	card, ok := session.Card(cardID)
+	card, ok := d.session(householdID).Card(cardID)
 	if !ok {
-		return PrepSession{}, PrepCard{}, ErrNotFound
+		return prepData{}, PrepCard{}, ErrNotFound
 	}
-	return session, card, nil
+	return d, card, nil
 }
 
-// answer stores one card's answer and returns the session as it now stands.
-func (s *Service) answer(ctx context.Context, session PrepSession, state PrepCardState) (PrepSession, PrepCard, error) {
+// answer stores one card's answer and returns the session as it now stands:
+// the answers and the freezer are reread, since that is what the answer
+// changed, and the packs' suggestions are asked for once, after the freeze,
+// so they see the pantry as it now is.
+func (s *Service) answer(ctx context.Context, d prepData, state PrepCardState) (PrepSession, PrepCard, error) {
 	if err := s.store.PutPrepCardState(ctx, state); err != nil {
 		return PrepSession{}, PrepCard{}, fmt.Errorf("store prep card state: %w", err)
 	}
 	s.logger.InfoContext(ctx, "prep card answered",
 		"householdId", state.HouseholdID, "week", state.Week, "cardId", state.CardID,
 		"status", string(state.Status), "portions", state.Portions)
-	updated, err := s.prepSession(ctx, state.HouseholdID, session.Week)
-	if err != nil {
+	if err := s.reloadAnswers(ctx, state.HouseholdID, &d); err != nil {
 		return PrepSession{}, PrepCard{}, err
 	}
+	s.suggest(ctx, state.HouseholdID, &d)
+	updated := d.session(state.HouseholdID)
 	card, _ := updated.Card(state.CardID)
 	return updated, card, nil
 }
