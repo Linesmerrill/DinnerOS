@@ -288,9 +288,9 @@ func TestIntegrationPrepHTTP(t *testing.T) {
 		t.Errorf("%d options, want 5: 92 oz holds five whole 18 oz dinners", len(options))
 	case card["reminder"] != "thaw":
 		t.Errorf("reminder = %v", card["reminder"])
-	case card["imageUrl"] != "":
-		// Present and empty, never missing: the fixture's beef has no photo.
-		t.Errorf("imageUrl = %#v, want an empty string", card["imageUrl"])
+	case card["imageUrl"] != recipes.IngredientPhotoFor("ground beef", ""):
+		// The fixture's beef has no stored photo, so it shows the known catalog one.
+		t.Errorf("imageUrl = %#v, want ground beef's known photo", card["imageUrl"])
 	case card["boughtText"] != "8 lb" || card["neededText"] != "36 oz":
 		t.Errorf("bought %v / needed %v, want 8 lb / 36 oz", card["boughtText"], card["neededText"])
 	case portions["leftoverText"] != "2 oz":
@@ -330,7 +330,7 @@ func TestIntegrationPrepHTTP(t *testing.T) {
 }
 
 // The card shows the ingredient's photo — the same one the recipe screen
-// shows on that ingredient's row — and nothing when there isn't one.
+// shows on that ingredient's row — and its known catalog photo when none is stored.
 func TestIntegrationPrepCardPhoto(t *testing.T) {
 	f, _ := prepFixture(t)
 	ctx := f.ctx
@@ -340,8 +340,9 @@ func TestIntegrationPrepCardPhoto(t *testing.T) {
 		t.Fatalf("PrepSession: %v", err)
 	}
 	card := prepCard(t, session, "Ground Beef")
-	if card.ImageURL != "" {
-		t.Fatalf("imageUrl = %q before the ingredient has a photo, want empty", card.ImageURL)
+	// Before the catalog stores one, ground beef (a swap target) shows its known catalog photo.
+	if want := recipes.IngredientPhotoFor("ground beef", ""); card.ImageURL != want || want == "" {
+		t.Fatalf("imageUrl = %q before the ingredient has a photo, want the known %q", card.ImageURL, want)
 	}
 	if len(card.Pack.Recipes) == 0 {
 		t.Fatalf("beef line records no recipes: %+v", card.Pack)

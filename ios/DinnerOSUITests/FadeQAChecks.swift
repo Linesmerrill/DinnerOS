@@ -21,6 +21,8 @@ enum FadeQAChecks {
     struct Cover: Equatable {
         var isFade: Bool
         var frame: CGRect
+        /// The solid part of a fade (`s`): it hides like a bar, but on screen it's blank page.
+        var isSolid = false
     }
 
     /// The covers in "f:x,y,w,h;b:x,y,w,h" (`QACovers.encode`: `f` a fade, `b` a bar); anything
@@ -28,12 +30,13 @@ enum FadeQAChecks {
     static func decode(_ value: String) -> [Cover] {
         value.split(separator: ";").compactMap { part in
             let pieces = part.split(separator: ":", maxSplits: 1)
-            guard pieces.count == 2, pieces[0] == "f" || pieces[0] == "b" else { return nil }
+            guard pieces.count == 2, ["f", "b", "s"].contains(pieces[0]) else { return nil }
             let numbers = pieces[1].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
             guard numbers.count == 4 else { return nil }
             return Cover(
                 isFade: pieces[0] == "f",
-                frame: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]))
+                frame: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]),
+                isSolid: pieces[0] == "s")
         }
     }
 
@@ -214,9 +217,292 @@ enum FadeQAChecks {
         }
     }
 
+    /// How far above the fade's top the next row's name may end, at most: further up, the rest
+    /// of that row (its amount) shows above the fade too, so the row reads as whole and the row
+    /// after it is the one hidden (Sour Cream whole, then a blank band, on a large iPhone).
+    static let maxNameAbove: CGFloat = 8
+    /// The shortest fade the app gives the bottom bar (the app's `IngredientPeek.fadeRange`),
+    /// and how far a name stays above it: a list whose first name can't clear that hasn't
+    /// started showing above the bar.
+    static let shortestFade: CGFloat = 16
+    static let nameClear: CGFloat = 2
+
+    /// Where the bottom bars start: the top of the lowest-lying fade, else of the bars, along
+    /// the bottom half of `screen`. `nil` when nothing covers the bottom.
+    static func bottomEdge(covers: [Cover], screen: CGRect) -> CGFloat? {
+        let bottom = covers.filter { Edges.bottom.includes($0, screen: screen) }
+        return (bottom.filter(\.isFade).map(\.frame.minY).min() ?? bottom.map(\.frame.minY).min())
+    }
+
+    /// Where the bottom bars themselves start, under their fades (a fade's solid part counts).
+    static func bottomBarTop(covers: [Cover], screen: CGRect) -> CGFloat? {
+        covers.filter { !$0.isFade && Edges.bottom.includes($0, screen: screen) }.map(\.frame.minY).min()
+    }
+
+    /// Where the bottom bars start, not counting a fade's solid part: what lies between the cut
+    /// row and here is page, blank or not.
+    static func realBottomBarTop(covers: [Cover], screen: CGRect) -> CGFloat? {
+        covers.filter { !$0.isFade && !$0.isSolid && Edges.bottom.includes($0, screen: screen) }.map(\.frame.minY)
+            .min()
+    }
+
+    /// How much of a row's top may lie under the bottom fade's last points (the app's
+    /// `IngredientPeek.hiddenUnder`), where the fade is all but solid, and not show.
+    static let hiddenUnder: CGFloat = 4
+
+    /// A list at rest against the bottom bar's fade (`rows`, its rows' frames, `names` and
+    /// `amounts`, the frames of their names and amounts, down the screen; `fadeTop`, where the
+    /// fade starts; `barTop`, where the bar, or the fade's solid part, starts). Hark's build 123
+    /// review, round 12, item 1: a whole-looking row with its amount ghosted, then a sliver of the
+    /// next row's photo with no name, so the list looked finished. So:
+    /// - the next row (the first that doesn't end above the fade) has its name wholly above the
+    ///   fade's top, no more than `maxNameAbove` above it, the rest of it going on in the fade;
+    /// - the last whole row's amount ends above the fade's top;
+    /// - the bar (or the fade's solid part) starts across the next row, so it plainly goes on;
+    /// - nothing of the row after the next one shows above the bar.
+    /// Fine when the whole list ends above the fade, or when it hasn't started showing above
+    /// the bar.
+    static func nextNameProblems(
+        rows: [CGRect], names: [CGRect], amounts: [CGRect] = [], fadeTop: CGFloat, barTop: CGFloat?, screen: String
+    ) -> [String] {
+        let sorted = rows.filter { !$0.isEmpty }.sorted { $0.minY < $1.minY }
+        func inside(_ row: CGRect, _ frames: [CGRect]) -> CGRect? {
+            frames.first { row.insetBy(dx: -1, dy: -1).contains(CGPoint(x: $0.midX, y: $0.midY)) }
+        }
+        guard let first = sorted.first else { return [] }
+        if let barTop, let firstName = inside(first, names), firstName.maxY > barTop - shortestFade - nameClear {
+            return []
+        }
+        guard let nextIndex = sorted.firstIndex(where: { $0.maxY > fadeTop + 0.5 }) else { return [] }
+        let next = sorted[nextIndex]
+        let said =
+            "\(screen): \(nextIndex) of \(sorted.count) rows show whole above the bottom fade (its top at "
+            + "\(Int(fadeTop.rounded())))"
+        guard let nextName = inside(next, names) else { return ["\(said), and the next row has no name to read"] }
+        var problems: [String] = []
+        if nextName.maxY > fadeTop + 0.5 {
+            problems.append(
+                "\(said), and the next row’s name ends \(Int((nextName.maxY - fadeTop).rounded())) pt under the "
+                    + "fade’s top: it’s hidden in the fade")
+        }
+        if fadeTop - nextName.maxY > maxNameAbove {
+            problems.append(
+                "\(said), and the next row’s name ends \(Int((fadeTop - nextName.maxY).rounded())) pt above the "
+                    + "fade’s top (want \(Int(maxNameAbove)) or less): the rest of it shows too, so it reads as whole "
+                    + "and the row after it is hidden")
+        }
+        if nextIndex > 0, let amount = inside(sorted[nextIndex - 1], amounts), amount.maxY > fadeTop + 0.5 {
+            problems.append(
+                "\(said), and the last whole row’s amount ends \(Int((amount.maxY - fadeTop).rounded())) pt under "
+                    + "the fade’s top: it’s ghosted")
+        }
+        if let barTop, barTop > next.maxY - 1 {
+            problems.append(
+                "\(said), and the bar starts \(Int((barTop - next.maxY).rounded())) pt under the next row: it reads "
+                    + "as whole, its amount ghosted, as if the list ended there")
+        }
+        if let barTop, nextIndex + 1 < sorted.count, sorted[nextIndex + 1].minY < barTop - hiddenUnder - slack {
+            problems.append(
+                "\(said), and the row after the next one starts \(Int((barTop - sorted[nextIndex + 1].minY).rounded())) "
+                    + "pt above the bar: a sliver of it shows with no name to read")
+        }
+        return problems
+    }
+
+    /// `nextNameProblems` for the screen as it rests, its rows, names and amounts marked
+    /// `rowID`, `nameID` and `amountID`, with the fade's top and the bar's read from the app
+    /// (`covers`). With `image` (a screenshot of the screen as it rests), also
+    /// `blankBandProblems` under the next row's name.
+    @MainActor
+    static func checkNextName(
+        rowID: String, nameID: String, amountID: String = QAMarkers.ingredientAmount, in app: XCUIApplication,
+        screen: String, image: QAShotImage? = nil
+    ) -> [String] {
+        guard let covers = covers(app) else {
+            return ["\(screen): the app doesn’t report its fades (launch it with QA_MARKERS=1)"]
+        }
+        guard let fadeTop = bottomEdge(covers: covers, screen: app.frame) else { return [] }
+        let found = frames([rowID, nameID, amountID], in: app)
+        let rows = found[rowID] ?? []
+        let names = found[nameID] ?? []
+        let amounts = found[amountID] ?? []
+        let barTop = bottomBarTop(covers: covers, screen: app.frame)
+        log(
+            screen: screen, covers: covers,
+            what: rows.map { ("row", $0) } + names.map { ("name", $0) } + amounts.map { ("amount", $0) })
+        var problems = nextNameProblems(
+            rows: rows, names: names, amounts: amounts, fadeTop: fadeTop, barTop: barTop, screen: screen)
+        // The blank band runs down to the bar itself, through any solid part of the fade: that
+        // reads as blank page above the bar (Hark's build 123 review, rounds 9 to 12).
+        if let image, let barTop, let realBar = realBottomBarTop(covers: covers, screen: app.frame),
+            let name = cutName(rows: rows, names: names, fadeTop: fadeTop, barTop: barTop),
+            let left = rows.map(\.minX).min(), let right = rows.map(\.maxX).max()
+        {
+            problems += blankBandProblems(
+                image, columns: left...right, below: name.maxY, barTop: realBar, screen: screen)
+        }
+        return problems
+    }
+
+    /// The lines under a recipe's name (`lines`, its stats, cuisine, or time and servings) at
+    /// rest: any that shows above the bar ends above the bottom fade's top, so it reads at full
+    /// strength (Hark's build 123 review, round 12, item 2: "20 min · Japanese · Serves 2" under
+    /// the fade on a small iPhone, all but gone in dark mode).
+    static func metaLineProblems(lines: [CGRect], fadeTop: CGFloat, barTop: CGFloat?, screen: String) -> [String] {
+        lines.filter { !$0.isEmpty && $0.minY < (barTop ?? .infinity) - slack && $0.maxY > fadeTop + 0.5 }
+            .map {
+                "\(screen): the line under the recipe’s name, at \(describe($0)), ends "
+                    + "\(Int(($0.maxY - fadeTop).rounded())) pt into the bottom fade (its top at \(Int(fadeTop.rounded())))"
+            }
+    }
+
+    /// `metaLineProblems` for the screen as it rests (`QAMarkers.metaLine`).
+    @MainActor
+    static func checkMetaLine(in app: XCUIApplication, screen: String) -> [String] {
+        guard let covers = covers(app) else {
+            return ["\(screen): the app doesn’t report its fades (launch it with QA_MARKERS=1)"]
+        }
+        guard let fadeTop = bottomEdge(covers: covers, screen: app.frame) else { return [] }
+        let lines = frames(QAMarkers.metaLine, in: app)
+        log(screen: screen, covers: covers, what: lines.map { ("line under the name", $0) })
+        if lines.isEmpty { return ["\(screen): no line under the recipe’s name to check"] }
+        return metaLineProblems(
+            lines: lines, fadeTop: fadeTop, barTop: bottomBarTop(covers: covers, screen: app.frame), screen: screen)
+    }
+
+    /// The name of the row the bottom fade cuts (`nextNameProblems`'s next row), when the list
+    /// goes on past the fade and has started showing above the bar.
+    static func cutName(rows: [CGRect], names: [CGRect], fadeTop: CGFloat, barTop: CGFloat) -> CGRect? {
+        let sorted = rows.filter { !$0.isEmpty }.sorted { $0.minY < $1.minY }
+        func name(of row: CGRect) -> CGRect? {
+            names.first { row.insetBy(dx: -1, dy: -1).contains(CGPoint(x: $0.midX, y: $0.midY)) }
+        }
+        guard let first = sorted.first, let firstName = name(of: first),
+            firstName.maxY <= barTop - shortestFade - nameClear,
+            let next = sorted.first(where: { $0.maxY > fadeTop + 0.5 })
+        else { return nil }
+        return name(of: next)
+    }
+
+    /// The tallest a stretch of nothing may be between the cut row's name and the bar: about a
+    /// line of text and the room under it. Taller reads as a blank band, the list looking
+    /// finished (Hark's build 123 review, round 11: "10 oz", then 110 px of white above Add to
+    /// Library).
+    static let maxBlankBand: CGFloat = 24
+    /// A line of the screenshot whose lightest and darkest pixels differ by less than this shows
+    /// nothing but the background.
+    static let blankLineRange = 10
+
+    /// The tallest run of blank lines (`blankLineRange`) in `image` across `columns`, from just
+    /// under `below` down to `barTop`, in points.
+    static func tallestBlankRun(_ image: QAShotImage, columns: ClosedRange<CGFloat>, below: CGFloat, barTop: CGFloat)
+        -> CGFloat
+    {
+        var tallest: CGFloat = 0
+        var run: CGFloat = 0
+        var y = below.rounded(.up)
+        while y + 1 <= barTop {
+            let line = CGRect(x: columns.lowerBound, y: y, width: columns.upperBound - columns.lowerBound, height: 1)
+            if QAShotCompare.brightnessRange(image, in: line) < blankLineRange {
+                run += 1
+                tallest = max(tallest, run)
+            } else {
+                run = 0
+            }
+            y += 1
+        }
+        return tallest
+    }
+
+    /// Problems in the screenshot under the cut row's name (`below`): a blank band taller than
+    /// `maxBlankBand` before the bar, measured in the pixels, not the frames.
+    static func blankBandProblems(
+        _ image: QAShotImage, columns: ClosedRange<CGFloat>, below: CGFloat, barTop: CGFloat, screen: String
+    ) -> [String] {
+        let tallest = tallestBlankRun(image, columns: columns, below: below, barTop: barTop)
+        print(
+            "QA-INFO: \(screen): \(Int(barTop - below)) pt from the cut row’s name to the bar, its tallest blank \(Int(tallest))"
+        )
+        guard tallest > maxBlankBand else { return [] }
+        return [
+            "\(screen): a blank band \(Int(tallest)) pt tall lies between the cut row’s name and the bar (want "
+                + "\(Int(maxBlankBand)) or less): the list looks finished"
+        ]
+    }
+
+    /// The usual ingredient row on a recipe page: its 48-point photo, and 14 points between rows.
+    static let ingredientRowHeight: CGFloat = 48
+    /// The rows stand 9 to 22 points apart (the app's `IngredientPeek.rowGapRange`), the same on
+    /// one screen for every recipe: the page spaces them so the bar's edge falls on a row's
+    /// amount (Hark's build 123 review, round 12).
+    static let ingredientRowPitch: ClosedRange<CGFloat> = 57...70
+
+    /// The recipe page's ingredient rows (`rows`, down the screen) are the usual height and the
+    /// usual distance apart, whatever the recipe (Hark's build 123 review, round 11: the imported
+    /// recipe's rows stood further apart than the typed one's). A row with a line more ("Made
+    /// with…", "Contains…") is taller; the usual row is the most common one.
+    static func rowHeightProblems(rows: [CGRect], screen: String) -> [String] {
+        let sorted = rows.filter { !$0.isEmpty }.sorted { $0.minY < $1.minY }
+        guard sorted.count > 1 else { return [] }
+        func mostCommon(_ values: [CGFloat]) -> CGFloat {
+            let counts = Dictionary(grouping: values.map { $0.rounded() }, by: { $0 })
+            return counts.max { ($0.value.count, -$0.key) < ($1.value.count, -$1.key) }?.key ?? 0
+        }
+        let height = mostCommon(sorted.map(\.height))
+        let usual = sorted.indices.dropLast().filter {
+            abs(sorted[$0].height - height) < 1 && abs(sorted[$0 + 1].height - height) < 1
+        }
+        let pitch = mostCommon(usual.map { sorted[$0 + 1].minY - sorted[$0].minY })
+        var problems: [String] = []
+        if abs(height - ingredientRowHeight) > 1 {
+            problems.append(
+                "\(screen): the ingredient rows are \(Int(height)) pt tall, want \(Int(ingredientRowHeight))")
+        }
+        if !usual.isEmpty, !ingredientRowPitch.contains(pitch) {
+            problems.append(
+                "\(screen): the ingredient rows are \(Int(pitch)) pt apart, top to top, want "
+                    + "\(Int(ingredientRowPitch.lowerBound)) to \(Int(ingredientRowPitch.upperBound))")
+        }
+        // Every usual row the same distance apart.
+        if usual.contains(where: { abs(sorted[$0 + 1].minY - sorted[$0].minY - pitch) > 1 }) {
+            problems.append("\(screen): the ingredient rows aren’t evenly spaced")
+        }
+        print("QA-INFO: \(screen): ingredient rows \(Int(height)) pt tall, \(pitch) pt apart")
+        return problems
+    }
+
+    /// The frames of the elements marked `identifier`, read from one snapshot of the app: asking
+    /// each element for its frame took over 30 seconds for a recipe's ingredients on an SE.
+    /// The frames for several identifiers from the same snapshot, so they agree and it's quick.
+    @MainActor
+    static func frames(_ identifiers: Set<String>, in app: XCUIApplication) -> [String: [CGRect]] {
+        guard let root = try? app.snapshot() else { return [:] }
+        var frames: [String: [CGRect]] = [:]
+        var stack = [root]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            if identifiers.contains(element.identifier), !element.frame.isEmpty {
+                frames[element.identifier, default: []].append(element.frame)
+            }
+        }
+        return frames
+    }
+
+    @MainActor
+    static func frames(_ identifier: String, in app: XCUIApplication) -> [CGRect] {
+        guard let root = try? app.snapshot() else { return [] }
+        var frames: [CGRect] = []
+        var stack = [root]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            if element.identifier == identifier, !element.frame.isEmpty { frames.append(element.frame) }
+        }
+        return frames
+    }
+
     /// The covers and the rows looked at, in the test's log, for a look at why a check failed.
     static func log(screen: String, covers: [Cover], what: [(String, CGRect)]) {
-        let listed = covers.map { ($0.isFade ? "fade " : "bar ") + describe($0.frame) }
+        let listed = covers.map { ($0.isFade ? "fade " : $0.isSolid ? "solid " : "bar ") + describe($0.frame) }
         print("QA-FADES: \(screen): covers \(listed.joined(separator: " | "))")
         for (label, frame) in what { print("QA-FADES: \(screen): “\(label)” at \(describe(frame))") }
     }

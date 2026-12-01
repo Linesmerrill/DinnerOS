@@ -122,6 +122,37 @@ struct QAOwnHousehold {
             body: ["name": name, "quantity": quantity, "unit": unit, "status": "in_stock"])
     }
 
+    /// Adds an item to the pantry, in stock, dated `expiresOn` (`YYYY-MM-DD`). With `storedOn` it
+    /// was put away in `storage` that day, so its date reads as a best-by date.
+    func addToPantry(
+        _ name: String, quantity: String, unit: String, expiresOn: String, storage: String? = nil,
+        storedOn: String? = nil
+    ) async throws {
+        var body: [String: Any] = [
+            "name": name, "quantity": quantity, "unit": unit, "status": "in_stock", "expiresOn": expiresOn,
+        ]
+        if let storage { body["storage"] = storage }
+        if let storedOn { body["storedOn"] = storedOn }
+        _ = try await Self.call("POST", "households/\(householdID)/pantry", token: token, body: body)
+    }
+
+    /// The calendar date `days` from today in the household's time zone, as `YYYY-MM-DD`.
+    func date(daysFromToday days: Int, now: Date = .now) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timeZone) ?? .current
+        let day = calendar.date(byAdding: .day, value: days, to: now) ?? now
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// The raw grocery items of the week `weeksAhead` from this one, as the API sends them.
+    func groceryJSON(weeksAhead: Int) async throws -> [[String: Any]] {
+        let list = try await Self.call(
+            "GET", "households/\(householdID)/plans/\(week(weeksAhead: weeksAhead))/grocery", token: token)
+        let categories = list["categories"] as? [[String: Any]] ?? []
+        return categories.flatMap { ($0["items"] as? [[String: Any]]) ?? [] }
+    }
+
     /// Saves the Walmart product for a grocery item, with its package size.
     func chooseWalmartProduct(key: String, productID: String, name: String, size: String, unit: String) async throws {
         let encoded = key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
@@ -394,9 +425,10 @@ extension XCTestCase {
 
     /// `launchSignedIn()`, signed in as `household`'s person instead of the shared test household:
     /// the developer sign-in starts on their subject (`QA_DEV_SUBJECT`). A new household's
-    /// one-time welcome is closed.
+    /// one-time welcome is closed. `environment` is added to the app's launch environment
+    /// (`QA_FAKE_WALMART`).
     @MainActor
-    func launchSignedIn(as household: QAOwnHousehold) -> XCUIApplication {
+    func launchSignedIn(as household: QAOwnHousehold, environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         applyOrientation()
         for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("QA_APP_") {
@@ -404,6 +436,7 @@ extension XCTestCase {
         }
         app.launchEnvironment["QA_DEV_SUBJECT"] = household.subject
         app.launchEnvironment["QA_MARKERS"] = "1"
+        app.launchEnvironment.merge(environment) { _, new in new }
         app.launch()
         assertFullScreen(app)
         let devSignIn = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Developer sign-in'")).firstMatch

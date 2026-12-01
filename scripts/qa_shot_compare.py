@@ -66,10 +66,17 @@ ALLOWED_PAIRS = {
     # On an iPad, the cooking screen at rest from Start Cooking on a scrolled recipe page and from
     # the recipe page at its top: both panes at their tops (Hark's review, build 121 round 2, item 1).
     "iPad cooking screen at its top, from either way in": frozenset({"start-cooking-steps", "cooking-imported"}),
-    # On an iPad Butter and the flour already show on the tab, so the "scrolled to" shot barely
-    # moves the list, or not at all (Hark's build 121 review, item 18). A phone's pair differs.
-    "Pantry with Butter in view": frozenset({"pantry", "pantry-scrolled-to-butter"}),
-    "Shop with the flour in view": frozenset({"shop", "shop-scrolled-to-flour"}),
+    # The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
+    "Imported ingredients that fit on the screen": frozenset(
+        {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end"}),
+    "Imported ingredients that fit, middle and end": frozenset(
+        {"recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end"}),
+    "Imported ingredients that fit, top and middle": frozenset(
+        {"recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle"}),
+    # On a landscape iPad the middle of the imported list is where Start Cooking from a scrolled
+    # recipe page lands (Hark's build 123 review, round 8).
+    "iPad imported list middle, from either way in": frozenset(
+        {"cooking-imported-middle-of-ingredients", "start-cooking-ingredients-scrolled"}),
     # Account fits on a large iPhone's and an iPad's screen, so its end is the screen as it opens
     # (Hark's build 121 round 2 review, item 2: every config has the end shot).
     "Account that fits on the screen": frozenset(

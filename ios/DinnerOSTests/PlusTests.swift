@@ -504,8 +504,14 @@ struct PlusStoreTests {
             PlusStatus.self,
             from: Data(#"{"enabled":true,"active":true,"trial":false,"willRenew":true,"billingIssue":true}"#.utf8))
         #expect(PlusText.status(billing, now: now).hasPrefix("Apple couldn’t charge"))
-        for line in [trial, ending, free, billing].map({ PlusText.status($0, now: now) }) {
+        // No Plus: a sentence with its period, like the others (Hark's build 123 review, round 12).
+        let none = try decoder.decode(
+            PlusStatus.self,
+            from: Data(#"{"enabled":true,"active":false,"trial":false,"willRenew":false,"billingIssue":false}"#.utf8))
+        #expect(PlusText.status(none, now: now) == "No Plus yet.")
+        for line in [trial, ending, free, billing, none].map({ PlusText.status($0, now: now) }) {
             #expect(!line.contains("\u{2014}"))
+            #expect(line.hasSuffix("."))
         }
     }
 }

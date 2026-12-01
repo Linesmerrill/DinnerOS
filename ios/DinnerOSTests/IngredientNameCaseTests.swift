@@ -19,6 +19,15 @@ struct IngredientNameCaseTests {
         #expect(RecipeFormat.displayName("lemon (zested)") == "Lemon (Zested)")
     }
 
+    /// Shop's rows show names the same way (Hark's build 123 review: "Chicken thighs" under
+    /// "All-Purpose Flour").
+    @Test func shopNamesReadLikeTheRecipePage() {
+        #expect(RecipeFormat.displayName("Chicken thighs") == "Chicken Thighs")
+        #expect(RecipeFormat.displayName("Flour tortillas") == "Flour Tortillas")
+        #expect(RecipeFormat.displayName("All-Purpose Flour") == "All-Purpose Flour")
+        #expect(RecipeFormat.displayName("Salsa") == "Salsa")
+    }
+
     @Test func aNoteAfterTheNameStaysAsWritten() {
         #expect(RecipeFormat.displayName("lemon wedge, for serving") == "Lemon Wedge, for serving")
     }

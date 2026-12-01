@@ -139,4 +139,51 @@ final class CookingQAChecksTests: XCTestCase {
         XCTAssertEqual(MenuQAChecks.moved(from: a, to: b), 200)
         XCTAssertNil(MenuQAChecks.moved(from: a, to: MenuQAChecks.ListPlace(shown: [], minY: ["Basil": 1])))
     }
+
+    /// The iPad's middle shots come from the list and the screen alone, so light and dark keep
+    /// the same ones (build 123 round 10).
+    func testMiddleTargetsAreEvenAndCloseEnough() {
+        XCTAssertEqual(CookingQAChecks.middleTargets(startLast: 2000, endLast: 1000, stride: 600), [1500])
+        let three = CookingQAChecks.middleTargets(startLast: 3000, endLast: 900, stride: 600)
+        XCTAssertEqual(three.count, 3)
+        let stops = [3000] + three + [900]
+        for (a, b) in zip(stops, stops.dropFirst()) { XCTAssertLessThanOrEqual(a - b, 600) }
+        XCTAssertEqual(CookingQAChecks.middleTargets(startLast: 1100, endLast: 1000, stride: 600), [1050])
+        XCTAssertEqual(CookingQAChecks.middleTargets(startLast: 1000, endLast: 1000, stride: 600), [])
+        XCTAssertEqual(CookingQAChecks.middleStride(top: 100, bottom: 1000, tallest: 80), 660)
+    }
+
+    func testMiddleGapsNameShotsTooFarApart() {
+        XCTAssertEqual(CookingQAChecks.middleGaps([0, 400, 800], space: 500), [])
+        XCTAssertEqual(
+            CookingQAChecks.middleGaps([0, 300, 900], space: 500),
+            ["middle shot 1 and the end shot are 600 points apart, more than the 500 a row stays whole in"])
+        XCTAssertEqual(
+            CookingQAChecks.middleGaps([0, 600, 900], space: 500),
+            ["the top shot and middle shot 1 are 600 points apart, more than the 500 a row stays whole in"])
+    }
+
+    /// The header rules (Hark's build 123 review, round 11): the title names the dish and the
+    /// Serves line rests under the bar, on the screen. The tacos' shot had scrolled both away.
+    func testTheTitleAndServesLineShow() {
+        let screen = CGRect(x: 0, y: 0, width: 1210, height: 834)
+        let title = (label: "Beef Tacos", frame: CGRect(x: 20, y: 90, width: 300, height: 30))
+        let facts = (label: "Serves 2, 20 min", frame: CGRect(x: 120, y: 140, width: 100, height: 40))
+        func problems(
+            _ title: (label: String, frame: CGRect)?, _ facts: (label: String, frame: CGRect)?
+        ) -> [String] {
+            CookingQAChecks.headerProblems(
+                title: title, facts: facts, screen: screen, barBottom: 70, recipe: "Beef Tacos", name: "Cooking")
+        }
+        XCTAssertEqual(problems(title, facts), [])
+        // Missing, as in the shot: neither is in the tree.
+        XCTAssertEqual(problems(nil, nil).count, 2)
+        // Scrolled up under the bar, or off the top.
+        XCTAssertEqual(problems((title.label, title.frame.offsetBy(dx: 0, dy: -200)), facts).count, 1)
+        XCTAssertEqual(problems(title, (facts.label, facts.frame.offsetBy(dx: 0, dy: -100))).count, 1)
+        // A line with no Serves, a recipe without servings.
+        XCTAssertEqual(problems(title, ("20 min", facts.frame)).count, 1)
+        // Another dish's title.
+        XCTAssertEqual(problems(("Pork Bowls", title.frame), facts).count, 1)
+    }
 }

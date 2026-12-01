@@ -165,6 +165,9 @@ type Preference struct {
 	IngredientKey string
 	// IngredientName is for display.
 	IngredientName string
+	// RecipeName is the recipe a product was chosen for, on a key made with
+	// RecipeProductKey ("Just for Tacos"); "" on the household's usual.
+	RecipeName string
 	// ProductID is the provider's product (a Walmart item ID).
 	ProductID string
 	// DisplayName is what a member called the product.
@@ -237,6 +240,12 @@ type PreferenceInput struct {
 	// an unambiguous size.
 	PackageSize    *PackageSize
 	IngredientName string
+	// RecipeName names the recipe on a per-recipe key (RecipeProductKey);
+	// empty keeps the stored name.
+	RecipeName string
+	// EveryRecipe makes the product the one every recipe uses: the
+	// ingredient's per-recipe products are removed. Only for a plain key.
+	EveryRecipe bool
 	// Coverage is the member's override, or empty to follow the category.
 	Coverage providers.Coverage
 	// SetPrice changes the package price to PriceCents (nil clears it).
@@ -378,9 +387,23 @@ type LineSource struct {
 	// Unsure is grocery.Item.Unsure: at home in an amount the pantry can't
 	// measure, so bought.
 	Unsure bool
+	// ExpiredNote says why a line the pantry had is bought after all: its
+	// item expired or is past its best-by date (planning.ExpiredText, from
+	// grocery.Item.Expired). Empty otherwise.
+	ExpiredNote string
 	// Added is true for an item a member added by hand and no meal needs:
 	// its amount is a count of packages (usuals.go).
 	Added bool
+	// ProductRecipes are the planned meals this line's product can be
+	// changed for alone ("Just for Tacos"), in plan order: on a meal's own
+	// line that meal, and on the usual line every recipe with its own share
+	// of the item that has no line of its own (recipeproducts.go). Not
+	// stored.
+	ProductRecipes []RecipeRef
+	// OthersHaveOwn is set on the usual line when another meal has a line
+	// of its own for the ingredient, so it says it's the usual product
+	// (Hark's build 123 review). Not stored.
+	OthersHaveOwn bool
 }
 
 // RecipeRef names a recipe a line is for.
@@ -391,6 +414,23 @@ type RecipeRef struct {
 
 // IngredientID returns the catalog ingredient ID the key names, or "".
 func (l LineSource) IngredientID() string { return catalogID(l.IngredientKey) }
+
+// ForRecipe is the meal a line's product was chosen for, when the line is
+// that meal's part of an ingredient bought as a different product than the
+// household's usual (recipeproducts.go); nil otherwise.
+func (l LineSource) ForRecipe() *RecipeRef {
+	_, recipeID := splitRecipeKey(l.IngredientKey)
+	if recipeID == "" {
+		return nil
+	}
+	ref := RecipeRef{ID: recipeID}
+	for _, r := range l.Recipes {
+		if r.ID == recipeID {
+			ref.Name = r.Name
+		}
+	}
+	return &ref
+}
 
 // HandoffLine is a grocery line with its product and package count.
 type HandoffLine struct {

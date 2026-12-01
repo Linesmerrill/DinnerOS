@@ -332,6 +332,10 @@ nonisolated enum RatingFormat {
         value.formatted(.number.precision(.fractionLength(1)).locale(locale))
     }
 
+    /// What a recipe nobody has rated shows, the same words everywhere (the Menu card said "Not
+    /// rated yet" and the recipe page "No ratings yet", Hark's build 123 review).
+    static var unrated: String { String(localized: "Not rated yet") }
+
     /// For example "4.5 ★ from 2", or `nil` when nobody has rated the recipe.
     static func summary(_ rating: HouseholdRating, locale: Locale = .autoupdatingCurrent) -> String? {
         guard let average = rating.average, rating.count > 0 else { return nil }
@@ -340,7 +344,7 @@ nonisolated enum RatingFormat {
 
     /// For VoiceOver, for example "Rated 4.5 out of 5 by 2 members".
     static func accessibilitySummary(_ rating: HouseholdRating, locale: Locale = .autoupdatingCurrent) -> String {
-        guard let average = rating.average, rating.count > 0 else { return String(localized: "Not rated yet") }
+        guard let average = rating.average, rating.count > 0 else { return unrated }
         let value = self.average(average, locale: locale)
         return rating.count == 1
             ? String(localized: "Rated \(value) out of 5 by 1 member")

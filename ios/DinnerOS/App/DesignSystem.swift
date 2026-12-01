@@ -55,6 +55,10 @@ nonisolated enum DS {
         /// opaque gray, 4.5:1 or better on a card in light and dark, where the system's tertiary
         /// gray was about 1.8:1 (build 122 review 4).
         static let quietText = Color("DisabledText")
+        /// A list's section header over the grouped background, like a Shop meal's name: the same
+        /// opaque gray, 4.5:1 or better in light and dark (the system's header gray read about 2:1
+        /// on Shop, Hark's build 123 review, round 12).
+        static let sectionHeaderText = Color("DisabledText")
         /// An empty star in a rating: the same opaque gray, so an unrated star stays clear on a
         /// card in dark mode, where the system's secondary gray all but vanished (build 123).
         static let emptyStar = Color("DisabledText")
@@ -461,7 +465,7 @@ struct DSOutlineButtonStyle: ButtonStyle {
     }
 }
 
-/// Accent-colored text with no background: "Sign in with email", "Show More". At least a
+/// Accent-colored text with no background: "Sign in with Email", "Show More". At least a
 /// 44 pt tap target.
 struct DSTextLinkButtonStyle: ButtonStyle {
     var font: Font = DS.Typography.link
@@ -529,7 +533,7 @@ extension ButtonStyle where Self == DSTextLinkButtonStyle {
             Button("Edit") {}.buttonStyle(.dsSecondary(.small))
             Button("Skip") {}.buttonStyle(.dsOutline(.small))
         }
-        Button("Sign in with email") {}.buttonStyle(.dsTextLink)
+        Button("Sign in with Email") {}.buttonStyle(.dsTextLink)
     }
     .padding(DS.Space.l)
 }
@@ -548,16 +552,55 @@ struct DSEdgeFade: View {
     /// Reported to the UI tests as covering the content (`qaCover`). Off for a fade on a bar that
     /// reports itself with its fade (the recipe page's pinned picker).
     var reportsCover = true
+    /// Eases in and out (a smoothstep) instead of fading evenly: what starts the fade is barely
+    /// veiled and what ends it is all but gone.
+    var eased = false
+    /// How many points of the fade, nearest the bar, are solid: the bar's own color, reported
+    /// to the UI tests as part of the bar (`qaCover(.bar)`). The recipe pages' ingredient list
+    /// hides a row that would show only its top this way, so the last row on show always has
+    /// its name clear of the fade (Hark's build 123 review, round 12).
+    var solid: CGFloat = 0
 
     var body: some View {
-        LinearGradient(
-            colors: edge == .bottom ? [color, color.opacity(0)] : [color.opacity(0), color],
+        let solid = min(max(solid, 0), max(height, 0))
+        let ramp = max(height, 0) - solid
+        let stops = Self.stops(eased: eased).map {
+            Gradient.Stop(color: color.opacity($0.opacity), location: $0.location)
+        }
+        // The stops run from the fade's start, at the content, to the bar.
+        let gradient = LinearGradient(
+            stops: edge == .bottom ? stops.reversed().map { .init(color: $0.color, location: 1 - $0.location) } : stops,
             startPoint: .top, endPoint: .bottom
         )
+        Group {
+            if solid > 0.5 {
+                VStack(spacing: 0) {
+                    if edge == .bottom {
+                        color.frame(height: solid).modifier(DSEdgeFadeCover(isOn: reportsCover, kind: .solid))
+                    }
+                    gradient.frame(height: ramp).modifier(DSEdgeFadeCover(isOn: reportsCover))
+                    if edge == .top {
+                        color.frame(height: solid).modifier(DSEdgeFadeCover(isOn: reportsCover, kind: .solid))
+                    }
+                }
+            } else {
+                gradient.modifier(DSEdgeFadeCover(isOn: reportsCover))
+            }
+        }
         .frame(height: max(height, 0))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .modifier(DSEdgeFadeCover(isOn: reportsCover))
+    }
+
+    /// The fade's opacity by location, from its start (0, clear) to the bar (1, solid): even, or
+    /// eased (`3t² − 2t³`, in 16 steps so no step shows).
+    nonisolated static func stops(eased: Bool) -> [(location: CGFloat, opacity: Double)] {
+        guard eased else { return [(0, 0), (1, 1)] }
+        let steps = 16
+        return (0...steps).map { step in
+            let t = Double(step) / Double(steps)
+            return (CGFloat(t), t * t * (3 - 2 * t))
+        }
     }
 
     /// The fade under a pinned bar for content scrolled `scrolledUnder` points past where it
@@ -572,9 +615,10 @@ struct DSEdgeFade: View {
 /// `qaCover` on a fade that reports itself.
 private struct DSEdgeFadeCover: ViewModifier {
     let isOn: Bool
+    var kind: QACovers.Kind = .fade
 
     func body(content: Content) -> some View {
-        if isOn { content.qaCover(.fade) } else { content }
+        if isOn { content.qaCover(kind) } else { content }
     }
 }
 
@@ -584,10 +628,10 @@ extension View {
     /// (`DS.Size.edgeFade`) so its last row can come fully clear of the fade.
     func dsEdgeFade(
         _ edge: VerticalEdge, color: Color = DS.Colors.barBackground, height: CGFloat = DS.Size.edgeFade,
-        reportsCover: Bool = true
+        reportsCover: Bool = true, eased: Bool = false, solid: CGFloat = 0
     ) -> some View {
         overlay(alignment: edge == .bottom ? .bottom : .top) {
-            DSEdgeFade(edge: edge, color: color, height: height, reportsCover: reportsCover)
+            DSEdgeFade(edge: edge, color: color, height: height, reportsCover: reportsCover, eased: eased, solid: solid)
                 .offset(y: edge == .bottom ? max(height, 0) : -max(height, 0))
         }
     }
@@ -775,7 +819,7 @@ extension ScrollPosition {
     /// Scrolls to `y` (from the content's resting place), even when `y` is the last point this
     /// position was sent to. A position keeps that point after a person scrolls away, so asking
     /// for it again changed nothing: a recipe page let go short of pinning its picker stayed
-    /// there, with "No ratings yet" half under the bar (Hark's review, build 121 round 2). A
+    /// there, with "Not rated yet" half under the bar (Hark's review, build 121 round 2). A
     /// hundredth of a point off makes it a new point; nobody can see the difference.
     mutating func dsScroll(toY y: CGFloat) {
         scrollTo(y: Self.target(y, last: point?.y))

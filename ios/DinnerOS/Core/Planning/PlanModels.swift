@@ -514,7 +514,7 @@ nonisolated struct GroceryItem: Decodable, Equatable, Sendable, Identifiable {
     /// Other names the household said are this item (decision 661). Empty from an older server.
     var alsoCalled: [SameItemName] = []
 
-    /// "Also called Chipotle Powder", or `nil` when it goes by no other name.
+    /// "Also covers Chipotle Powder", or `nil` when it goes by no other name.
     var alsoCalledText: String? { ShopMealText.alsoCalled(alsoCalled) }
 
     /// A skipped item and a listed one can share an ingredient (one meal left it out, another

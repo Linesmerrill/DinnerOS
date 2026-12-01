@@ -25,7 +25,7 @@ func haveReady(in Instructions, name string) CookStepItem {
 // A meal kit's 1 tsp turmeric packet with "Stir in ¼ tsp turmeric": the
 // recipe page says 1 tsp and step 1 says ¼ tsp, so Have Ready says where it
 // goes and what's left rather than the rest vanishing (build 123, Hark's
-// review item 10).
+// review item 10), and lists the ¼ tsp the step uses, not the 1 tsp (round 8).
 func TestHaveReadySaysWhatTheStepsLeaveOver(t *testing.T) {
 	turmeric := RecipeIngredient{IngredientID: "ing-turmeric", Name: "Turmeric", Amounts: []Amount{
 		{Servings: 2, Quantity: "1", Unit: "tsp"}, {Servings: 4, Quantity: "1", Unit: "tsp"},
@@ -34,15 +34,16 @@ func TestHaveReadySaysWhatTheStepsLeaveOver(t *testing.T) {
 		"Melt butter. Stir in ¼ tsp turmeric (½ tsp for 4 servings); cook until fragrant. Stir in rice.")
 	for _, tc := range []struct {
 		servings int
+		amount   string
 		want     string
 	}{
-		{2, "¼ tsp for step 1, ¾ tsp left over"},
-		{4, "½ tsp for step 1, ½ tsp left over"},
+		{2, "¼ tsp", "for step 1, ¾ tsp left over"},
+		{4, "½ tsp", "for step 1, ½ tsp left over"},
 	} {
 		in := Annotate(r, tc.servings, nil, false)
 		row := haveReady(in, "Turmeric")
-		if row.AmountText != "1 tsp" || row.Prep != tc.want {
-			t.Errorf("%d servings: Have Ready turmeric = %q, %q; want 1 tsp, %q", tc.servings, row.AmountText, row.Prep, tc.want)
+		if row.AmountText != tc.amount || row.Prep != tc.want {
+			t.Errorf("%d servings: Have Ready turmeric = %q, %q; want %q, %q", tc.servings, row.AmountText, row.Prep, tc.amount, tc.want)
 		}
 		if got := in.Ingredients[0].LeftOver; got == nil {
 			t.Errorf("%d servings: no left over amount on the ingredient", tc.servings)

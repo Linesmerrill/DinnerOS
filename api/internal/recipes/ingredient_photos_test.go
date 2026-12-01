@@ -54,7 +54,11 @@ func TestAPhotoOfAnotherFoodIsSwappedForThatIngredientOnly(t *testing.T) {
 	}
 	// The other rules still apply.
 	const hf = "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/ingredient/"
-	if got := IngredientPhotoFor("diced chicken thighs", hf+"63e2899e70f16f525809c3b0-07d5337c.png"); got != "" {
+	// A dish photo is dropped; diced chicken thighs, a swap target, fall back to their catalog photo.
+	if got := IngredientPhotoFor("diced chicken thighs", hf+"63e2899e70f16f525809c3b0-07d5337c.png"); got != hf+"642c39c6a0dc9f0d1209205f-0ffca9bc.png" {
+		t.Errorf("a dish photo came back, or no catalog photo filled in: %q", got)
+	}
+	if got := IngredientPhotoFor("chicken thigh stew", hf+"63e2899e70f16f525809c3b0-07d5337c.png"); got != "" {
 		t.Errorf("a dish photo came back: %q", got)
 	}
 	if got := IngredientPhotoFor("chicken breasts", hf+"64e58fc941604e0cb91563c1-63d315d8.png"); got != hf+"59c2b202c288007f56514711-4f7e3ff4.png" {

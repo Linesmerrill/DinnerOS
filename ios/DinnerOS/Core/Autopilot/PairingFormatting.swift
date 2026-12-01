@@ -86,8 +86,9 @@ nonisolated enum PairingFormat {
 
     // MARK: Suggestions
 
-    /// The caption under a suggestion. The server's `reason` is shown as written and never
-    /// parsed; this only stands in when a server sends none.
+    /// The short line under a suggestion on its meal's card. The server's `reason` is shown as
+    /// written and never parsed; this only stands in when a server sends none, as short as the
+    /// server's own ("Your rule for pasta", "You usually have it with pasta").
     static func reason(_ pairing: Pairing, vocabulary: AutopilotVocabulary?) -> String? {
         if let reason = pairing.reason, !reason.isEmpty {
             return reason
@@ -96,19 +97,21 @@ nonisolated enum PairingFormat {
         let label = mealCategoryLabel(category, vocabulary: vocabulary).lowercased()
         switch pairing.source {
         case .rule:
-            return String(localized: "Your rule: \(label) → \(pairing.name)")
+            return String(localized: "Your rule for \(label)")
         case .learned:
-            guard let confidence = pairing.confidence else {
-                return String(localized: "You usually have \(pairing.name) with \(label)")
-            }
-            let share = confidence.formatted(.percent.precision(.fractionLength(0)))
-            return String(localized: "You usually have \(pairing.name) with \(label) (\(share) of \(label) weeks)")
+            return String(localized: "You usually have it with \(label)")
         default:
             return nil
         }
     }
 
     /// "Add Garlic Bread?" / "Add Club Crackers to the list?" — what the prompt asks.
+    /// The question beside a wide card's servings control, where there's room for a few words:
+    /// "Add Caesar Salad Kit?", a grocery item too (Hark's build 123 review, round 11).
+    static func shortAddPrompt(_ pairing: Pairing) -> String {
+        String(localized: "Add \(pairing.name)?")
+    }
+
     static func addPrompt(_ pairing: Pairing) -> String {
         switch pairing.target {
         case .recipe: String(localized: "Add \(pairing.name)?")

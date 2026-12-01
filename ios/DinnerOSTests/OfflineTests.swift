@@ -151,6 +151,6 @@ struct FreezerSettingTests {
         let expiry = try #require(PantryExpiry(expiresOn: "2027-01-29", today: today, timeZone: .gmt))
         #expect(expiry.text(locale: Locale(identifier: "en_US"), frozen: true) == "Best by Jan 29, 2027")
         let past = try #require(PantryExpiry(expiresOn: "2026-09-01", today: today, timeZone: .gmt))
-        #expect(past.text(frozen: true) == "Past its best-by date")
+        #expect(past.text(locale: Locale(identifier: "en_US"), frozen: true) == "Past its date, Sep 1, 2026")
     }
 }

@@ -24,3 +24,5 @@ logs one line: `migration <id> done: ...`.
 | id | what |
 |---|---|
 | `starter-descriptions-768` | Starter descriptions in DinnerOS's own words (decision 768), after copying `recipes` and `recipe_catalog` into dated backup collections. |
+| `street-cart-turmeric` | Street Cart-Style Chicken Bowls' turmeric set to what its steps use (¼ tsp for 2, ½ tsp for 4). |
+| `starter-region-cuisines` | Starters whose only cuisine is a region, which is never shown (decision 732), get a real one by name (`starterRegionCuisines`): Ginger Chicken & Rice Bowls Japanese, Orange and Cashew Chicken Stir-Fry Chinese, and so on. Names still showing none are noted on the row as `stillHidden`. |

@@ -29,6 +29,33 @@ struct MealNightTests {
         #expect(!MealNight.hasPassed(date: "", now: at(2026, 11, 20, hour: 9), calendar: calendar))
     }
 
+    /// A meal can be marked made on its day or after, never before (Hark's build 123 review:
+    /// Wednesday's dinner showed "Made" on Monday).
+    @Test func aDayIsAheadUntilItComes() {
+        let mondayMorning = at(2026, 11, 30, hour: 9)
+        #expect(MealNight.isAhead(date: "2026-12-02", now: mondayMorning, calendar: calendar))
+        #expect(MealNight.isAhead(date: "2026-12-01", now: mondayMorning, calendar: calendar))
+        #expect(!MealNight.isAhead(date: "2026-11-30", now: mondayMorning, calendar: calendar))
+        #expect(!MealNight.isAhead(date: "2026-11-29", now: mondayMorning, calendar: calendar))
+        // Late Monday in Phoenix is Tuesday in UTC: Tuesday is still ahead.
+        #expect(MealNight.isAhead(date: "2026-12-01", now: at(2026, 11, 30, hour: 23), calendar: calendar))
+        #expect(!MealNight.isAhead(date: nil, now: mondayMorning, calendar: calendar))
+        #expect(!MealNight.isAhead(date: "", now: mondayMorning, calendar: calendar))
+    }
+
+    /// A meal marked not made on a day still ahead offers no "I Made It".
+    @Test func aSkippedMealAheadOffersNoMadeIt() {
+        #expect(
+            MealOutcomeRow.content(outcome: .skipped(nil), nightHasPassed: false, holdsSpace: false, dayIsAhead: true)
+                == .nothing)
+        #expect(
+            MealOutcomeRow.content(outcome: .skipped(nil), nightHasPassed: false, holdsSpace: true, dayIsAhead: true)
+                == .heldSpace)
+        #expect(
+            MealOutcomeRow.content(outcome: .skipped(nil), nightHasPassed: false, holdsSpace: false, dayIsAhead: false)
+                == .madeIt)
+    }
+
     @Test func anAssumedMadeMealDecodesAsMade() throws {
         let json = #"{"kind":"cooked","by":"","at":"2026-11-16T02:00:00Z","implicit":true}"#
         #expect(try JSONDecoder().decode(MealOutcome.self, from: Data(json.utf8)) == .cooked)

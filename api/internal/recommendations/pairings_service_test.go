@@ -54,7 +54,7 @@ func TestWeekPairingsFromRules(t *testing.T) {
 		bread.Recipe.Name != "Garlic Bread" || bread.Servings != 2 || bread.MealCategory != "pasta" {
 		t.Errorf("garlic bread pairing = %+v", bread)
 	}
-	if want := "Your rule: pasta → Garlic Bread"; bread.Reason != want {
+	if want := "Your rule for pasta"; bread.Reason != want {
 		t.Errorf("reason = %q, want %q", bread.Reason, want)
 	}
 	crackers := mealFor(t, v, soup.ID).Pairings[0]
@@ -102,7 +102,7 @@ func TestWeekPairingsLearned(t *testing.T) {
 	if p.Source != PairingSourceLearned || p.Frequency != PairingSuggest || p.MealCategory != "pasta" || p.Confidence != 0.8 {
 		t.Fatalf("learned pairing = %+v", p)
 	}
-	if want := "You usually have Buttery Dinner Rolls with pasta (80% of pasta weeks)"; p.Reason != want {
+	if want := "You usually have it with pasta"; p.Reason != want {
 		t.Errorf("reason = %q, want %q", p.Reason, want)
 	}
 	if l := p.Learned; l == nil || l.WeeksTogether != 4 || l.CategoryWeeks != 5 || l.OtherWeeks != 5 || l.OtherRate != 0 {
@@ -560,7 +560,7 @@ func TestPairingRuleMatchingUsesCuisinesTagsAndProteins(t *testing.T) {
 	if len(pairings) != 1 || pairings[0].MealCategory != "" {
 		t.Fatalf("pairings = %+v", pairings)
 	}
-	if !strings.HasPrefix(pairings[0].Reason, "Your rule: European →") {
+	if !strings.HasPrefix(pairings[0].Reason, "Your rule for European") {
 		t.Errorf("reason = %q", pairings[0].Reason)
 	}
 }

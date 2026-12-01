@@ -7,6 +7,8 @@ struct ShopView: View {
     @Environment(HouseholdStore.self) private var households
     @Environment(UsualsStore.self) private var usuals: UsualsStore?
 
+    /// A Shop line's menu, while it's open (`ShopWeekList` sets it).
+    @State private var rowMenu: ShopRowMenu?
     @State private var choice: ProductChoice?
     @State private var isEditingStore = false
     @State private var isShowingSavedProducts = false
@@ -57,6 +59,13 @@ struct ShopView: View {
                 }
             }
             .dsMenuPopover(isPresented: $showsOptions, anchor: optionsAnchor, items: optionItems)
+            // A line's menu, over the list, the week bar and the Open in Walmart bar, as a system
+            // menu would be: under the week bar a small iPhone had room for part of Change
+            // Product's menu (Hark's build 123 review, round 8). It's placed wholly on screen.
+            .dsMenuPopover(
+                isPresented: Binding(get: { rowMenu != nil }, set: { if !$0 { rowMenu = nil } }),
+                anchor: rowMenu?.anchor ?? .zero, items: rowMenu?.items ?? [], flips: true
+            )
             // Bell, +, more (`TabHeader`): the bell's modifier outside the tab's own toolbar.
             .toolbar { toolbar }
             .notificationsToolbar()
@@ -155,7 +164,7 @@ struct ShopView: View {
             if shopping.isConfigured {
                 // Its own scrim, under its Walmart bar (`ShopWeekList`).
                 ShopWeekList(
-                    choose: { choice = $0 }, openStoreSetup: { isEditingStore = true },
+                    rowMenu: $rowMenu, choose: { choice = $0 }, openStoreSetup: { isEditingStore = true },
                     openWeekCost: { weekCostSheet = $0 }, openPrep: { isShowingPrep = true })
             } else {
                 ShopSetupView()
@@ -214,6 +223,9 @@ struct ShopView: View {
 /// The week's match: lines needing a product, ready lines with package counts, and lines
 /// left out, with the handoff button pinned below.
 private struct ShopWeekList: View {
+    /// A line's menu, while it's open: its rows and where its button is. Drawn by `ShopView`,
+    /// over the week bar too.
+    @Binding var rowMenu: ShopRowMenu?
     let choose: (ProductChoice) -> Void
     let openStoreSetup: () -> Void
     let openWeekCost: (WeekCostSheet) -> Void
@@ -265,7 +277,7 @@ private struct ShopWeekList: View {
             if shopping.canConfirm, let prep = shopping.prepSession, prep.hasWork {
                 PrepSessionBanner(session: prep, open: openPrep)
             }
-            if shopping.canConfirm, let handoff = shopping.openHandoff {
+            if shopping.canConfirm, let handoff = shopping.handoffToReview {
                 OpenHandoffBanner(handoff: handoff) {
                     shopping.reviewOpenHandoff()
                 }
@@ -329,7 +341,10 @@ private struct ShopWeekList: View {
             SkippedIngredientsSheet(week: shopping.week)
         }
         .dsSheet(item: $sameItemTarget) { target in
-            SameItemSheet(target: target, choices: sameItemChoices(for: target)) { choice in
+            SameItemSheet(
+                target: target, choices: { sameItemChoices(for: target, offered: $0) },
+                loadOffered: { await sameItemsOffered() }
+            ) { choice in
                 link(target, to: choice)
             }
         }
@@ -487,7 +502,7 @@ private struct ShopWeekList: View {
                         ExcludedLineRow(line: line)
                     }
                 } label: {
-                    Text("Not Included (\(notIncluded.count))")
+                    Text("Not Added to Your Cart (\(notIncluded.count))")
                         .foregroundStyle(Color.primary)
                 }
             } footer: {
@@ -536,7 +551,13 @@ private struct ShopWeekList: View {
                     listPage: shopping.opensListPage,
                     changeProduct: { walmartChoices = WalmartChoices(items: [WalmartChooser.Item(line: line)]) },
                     fixPackageSize: { choose(ProductChoice(line: line, packageSizeFix: $0)) },
-                    mealNote: ShopMealText.note(for: row), remove: options)
+                    mealNote: ShopMealText.note(for: row), remove: options,
+                    changeProductFor: {
+                        walmartChoices = WalmartChoices(items: [WalmartChooser.Item(line: line, option: $0)])
+                    },
+                    useUsualProduct: { useUsualProduct(line, rowID: row.id) },
+                    ownLines: ownLineKeys,
+                    openMenu: { rowMenu = ShopRowMenu(anchor: $0, items: $1) })
             case .line(let line):
                 SharedLineRow(
                     row: row, detail: ShopMealText.boughtWith(row, packages: shopping.packages(for: line)),
@@ -572,6 +593,12 @@ private struct ShopWeekList: View {
         .padding(.leading, inComponent ? 12 : 0)
     }
 
+    /// The keys of the week's lines, so a usual line doesn't offer a meal that has its own.
+    private var ownLineKeys: Set<String> {
+        guard let proposal = shopping.proposal else { return [] }
+        return Set(proposal.lines.map(\.ingredientKey) + proposal.excluded.map(\.ingredientKey))
+    }
+
     /// "Remove": off the list (have it this week, always have it) or out of the recipe (this meal,
     /// every recipe). `nil` when this member can't, or for a pairing, which is removed from the
     /// grocery list instead.
@@ -598,6 +625,9 @@ private struct ShopWeekList: View {
             options.justThisMeal = {
                 leaveOut(.leaveOut(ingredientKey: key, name: name, recipeID: recipeID), key: key, rowID: row.id)
             }
+        }
+        options.skipForMeal = { recipeID in
+            leaveOut(.leaveOut(ingredientKey: key, name: name, recipeID: recipeID), key: key, rowID: row.id)
         }
         options.thisWeek = {
             leaveOut(
@@ -639,15 +669,23 @@ private struct ShopWeekList: View {
         }
     }
 
-    /// This week's other items, then the pantry's, that `target` can be the same as.
-    private func sameItemChoices(for target: SameItemTarget) -> [SameItemChoice] {
+    /// This week's other items, then past weeks' (from the API), then the pantry's, that `target`
+    /// can be the same as.
+    private func sameItemChoices(for target: SameItemTarget, offered: [SameItemChoice]) -> [SameItemChoice] {
         let proposal = shopping.proposal
         let list =
             (proposal?.lines.map { (key: $0.ingredientKey, name: $0.name) } ?? [])
             + (proposal?.excluded.map { (key: $0.ingredientKey, name: $0.name) } ?? [])
         let stocked = pantry.items.map { (key: $0.ingredientID ?? "name:\($0.key)", name: $0.displayName) }
         return SameItemChoice.choices(
-            for: target.key, name: target.name, alsoCalled: target.alsoCalled, listItems: list, pantryItems: stocked)
+            for: target.key, name: target.name, alsoCalled: target.alsoCalled, listItems: list, pantryItems: stocked,
+            offered: offered)
+    }
+
+    /// The API's choices for the shown week, past weeks included; empty when it can't say.
+    private func sameItemsOffered() async -> [SameItemChoice] {
+        guard let sameItems, let householdID = shopping.householdID else { return [] }
+        return await sameItems.choices(householdID: householdID, week: shopping.week.description)
     }
 
     /// Buys `target` as `choice` from now on, then re-matches so the two show as one line.
@@ -701,6 +739,14 @@ private struct ShopWeekList: View {
             for skip in skips {
                 try await grocerySkips.resume(skipID: skip.id, householdID: shopping.householdID)
             }
+        }
+    }
+
+    /// Back to the household's usual product for a meal's own line.
+    private func useUsualProduct(_ line: ShoppingHandoffLine, rowID: String) {
+        guard let key = ProductChangeOptions(choices: line.productChoices)?.usualKey else { return }
+        change(rowID: rowID, keys: [key]) {
+            try await shopping.deletePreference(ingredientKey: key)
         }
     }
 
@@ -868,7 +914,7 @@ struct NeedsProductRow: View {
     /// The name and amount.
     private var head: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name)
+            Text(RecipeFormat.displayName(line.name))
             if !line.quantityText.isEmpty {
                 Text(line.quantityText)
                     .font(.subheadline)
@@ -882,7 +928,7 @@ struct NeedsProductRow: View {
     private var lineLimitedHead: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
             LineLimitedWidth(maxLines: ShopRowLayout.maxLinesBesideButton) {
-                Text(line.name)
+                Text(RecipeFormat.displayName(line.name))
             }
             if !line.quantityText.isEmpty {
                 LineLimitedWidth(maxLines: ShopRowLayout.maxLinesBesideButton) {
@@ -948,7 +994,7 @@ private struct NeedsDecisionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                Text(line.name)
+                Text(RecipeFormat.displayName(line.name))
                     .font(.headline)
                 if let product = line.product {
                     Text(product.displayName)
@@ -1011,6 +1057,16 @@ private struct ReadyLineRow: View {
     var mealNote: String? = nil
     /// Ways to take it off the list; `nil` when this member can't.
     var remove: ShopRemoveOptions? = nil
+    /// Change Product for one meal or every recipe (`ProductChangeMenu`).
+    var changeProductFor: ((ProductChangeOptions.Option) -> Void)? = nil
+    var useUsualProduct: (() -> Void)? = nil
+    /// The keys of the list's other lines, so a meal with a line of its own isn't offered here.
+    var ownLines: Set<String> = []
+    /// Opens the line's menu as an opaque card under (or over) its button (`DSMenuPopover`).
+    let openMenu: (CGRect, [DSMenuItem]) -> Void
+
+    /// Where the menu button is, in the window, for the card to open from.
+    @State private var menuAnchor: CGRect = .zero
 
     /// The warning's fix, when this member can make it.
     private var fix: ShoppingPackageSizeFix? {
@@ -1033,27 +1089,63 @@ private struct ReadyLineRow: View {
         return String(localized: "Changed from \(line.packages)")
     }
 
+    /// The menu's rows: the package-size fix, Change Product, then the ways to take it off.
+    private var menuItems: [DSMenuItem] {
+        var items: [DSMenuItem] = []
+        if canEdit, !listPage {
+            if let fix {
+                items.append(DSMenuItem(title: fix.title, systemImage: "ruler") { fixPackageSize(fix) })
+            }
+            if let options = ProductChangeOptions(choices: line.productChoices, ownLines: ownLines),
+                let changeProductFor
+            {
+                items += ProductChangeMenu.items(options, choose: changeProductFor, useUsual: useUsualProduct)
+            } else {
+                items.append(
+                    DSMenuItem(
+                        title: String(localized: "Change Product"), systemImage: "arrow.triangle.2.circlepath",
+                        action: changeProduct))
+            }
+        }
+        if var remove {
+            // A shared line offers to skip it for each meal its Change Product offers.
+            if let options = ProductChangeOptions(choices: line.productChoices, ownLines: ownLines) {
+                remove.lineMeals = options.meals
+            }
+            var more = remove.menuItems
+            // Same As Another Item… is about what's bought, so it joins Change Product's group
+            // with no gap: the whole menu fits a small iPhone (Hark's build 123 review, round 8).
+            if !items.isEmpty, more[0].group == "", more[0].title == ShopRemoveOptions.sameAsTitle {
+                more[0].group = nil
+            } else if !items.isEmpty, more[0].group == nil {
+                more[0].group = ""
+            }
+            items += more
+        }
+        return items
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                 details
                 Spacer(minLength: 0)
                 if (canEdit && !listPage) || remove != nil {
-                    Menu {
-                        if canEdit, !listPage {
-                            if let fix {
-                                Button(fix.title, systemImage: "ruler") { fixPackageSize(fix) }
-                            }
-                            Button("Change Product", systemImage: "arrow.triangle.2.circlepath", action: changeProduct)
-                        }
-                        if let remove {
-                            ShopRemoveMenuItems(options: remove)
-                        }
+                    // An opaque card, not the system menu: its glass let the green Open in Walmart
+                    // button show through, so a row looked selected (Hark's build 123 review).
+                    Button {
+                        openMenu(menuAnchor, menuItems)
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .imageScale(.large)
                             .frame(minWidth: 44, minHeight: 44)
+                            .onGeometryChange(for: CGRect.self) {
+                                $0.frame(in: .global)
+                            } action: { frame in
+                                if frame != menuAnchor { menuAnchor = frame }
+                            }
                     }
+                    .buttonStyle(.borderless)
                     .accessibilityLabel("Options for \(line.name)")
                 }
             }
@@ -1137,12 +1229,18 @@ private struct ReadyLineRow: View {
 
     private var detailsText: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name)
+            Text(RecipeFormat.displayName(line.name))
                 .font(.headline)
             if !productText.isEmpty {
                 Text(productText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            // This meal's own product: "Just for Tacos".
+            if let note = line.productChoices?.note, !listPage {
+                Text(note)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.tint)
             }
             if let alsoCalled = ShopMealText.alsoCalled(line.alsoCalled) {
                 Text(alsoCalled)
@@ -1180,7 +1278,7 @@ private struct SharedLineRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                Text(row.name)
+                Text(RecipeFormat.displayName(row.name))
                 if !row.quantityText.isEmpty {
                     Text(row.quantityText)
                         .font(.subheadline)
@@ -1214,7 +1312,7 @@ private struct LeftOutShopRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                Text(row.name)
+                Text(RecipeFormat.displayName(row.name))
                     .strikethrough()
                     .foregroundStyle(.secondary)
                 if !row.quantityText.isEmpty {
@@ -1340,12 +1438,15 @@ private struct ShopMealHeader: View {
                     .accessibilityHidden(true)
             }
             Text(group.title)
+                .foregroundStyle(DS.Colors.sectionHeaderText)
         }
     }
 }
 
 /// What "Remove" offers for a line under a meal: off the list (have it this week, always have it)
-/// or out of the recipe (this meal, every recipe).
+/// or out of the recipe ("Skip in Tacos", "Skip in Every Recipe"). The skip rows say "Skip in" so
+/// they never read like Change Product's "Just for Tacos" and "Every Recipe" in the same menu
+/// (Hark's build 123 review, round 9: two "Every Recipe" rows under "Skip It in the Recipe").
 struct ShopRemoveOptions {
     /// The pantry staple "Always Have It" adds: in stock, by name, which the pantry matches to the
     /// catalog itself (a shop line's key isn't always a catalog ingredient ID).
@@ -1357,6 +1458,11 @@ struct ShopRemoveOptions {
     var mealName: String?
     /// Leaves it out of this meal only; `nil` when it can't be (a pairing, a shared batch).
     var justThisMeal: (() -> Void)?
+    /// Leaves it out of one of the meals the line is bought for, by recipe ID: a shared line's
+    /// Skip It offers each of them, as its Change Product does (Hark's build 123 review).
+    var skipForMeal: ((String) -> Void)? = nil
+    /// The meals a shared line is bought for, in plan order; empty for a line under one meal.
+    var lineMeals: [ProductChangeOptions.Meal] = []
     var thisWeek: () -> Void
     /// Adds it to the pantry as a staple, so it stays off every list until it runs low.
     var alwaysHave: (() -> Void)? = nil
@@ -1368,6 +1474,66 @@ struct ShopRemoveOptions {
     /// Other names this item goes by, each of which can be made its own item again.
     var alsoCalled: [SameItemName] = []
     var notTheSame: ((SameItemName) -> Void)? = nil
+
+    /// The menu row that opens the Same As picker; the picker's title says the same.
+    static let sameAsTitle = String(localized: "Same As Another Item…")
+
+    /// The same rows as `ShopRemoveMenuItems`, for a line's opaque menu card (`DSMenuPopover`).
+    var menuItems: [DSMenuItem] {
+        if let removeFromList {
+            return [
+                DSMenuItem(
+                    title: String(localized: "Remove from List"), systemImage: "trash", role: .destructive,
+                    group: "", action: removeFromList)
+            ]
+        }
+        var linked: [DSMenuItem] = []
+        if let sameAs {
+            linked.append(DSMenuItem(title: Self.sameAsTitle, systemImage: "link", action: sameAs))
+        }
+        if let notTheSame {
+            for other in alsoCalled {
+                linked.append(
+                    DSMenuItem(
+                        title: String(localized: "\(other.name) Isn’t the Same"), systemImage: "arrow.uturn.backward",
+                        identity: "same|\(other.linkID)"
+                    ) { notTheSame(other) })
+            }
+        }
+        if !linked.isEmpty { linked[0].group = "" }
+        var have = [
+            DSMenuItem(
+                title: String(localized: "Have It This Week"), systemImage: "checkmark.circle",
+                group: String(localized: "Already Have It"), action: thisWeek)
+        ]
+        if let alwaysHave {
+            have.append(
+                DSMenuItem(title: String(localized: "Always Have It"), systemImage: "cabinet", action: alwaysHave))
+        }
+        var skip: [DSMenuItem] = []
+        if let skipForMeal, lineMeals.count > 1 {
+            for meal in lineMeals {
+                skip.append(
+                    DSMenuItem(
+                        title: String(localized: "Skip in \(meal.name)"), systemImage: "fork.knife",
+                        identity: "skip|meal|\(meal.recipeID)"
+                    ) { skipForMeal(meal.recipeID) })
+            }
+        } else if let justThisMeal, let mealName {
+            skip.append(
+                DSMenuItem(
+                    title: String(localized: "Skip in \(mealName)"), systemImage: "fork.knife",
+                    identity: "skip|meal", action: justThisMeal))
+        }
+        skip.append(
+            DSMenuItem(
+                title: String(localized: "Skip in Every Recipe"), systemImage: "nosign", identity: "skip|every",
+                action: always)
+        )
+        // No heading: each row says what it does.
+        skip[0].group = ""
+        return linked + have + skip
+    }
 }
 
 private struct ShopRemoveMenuItems: View {
@@ -1386,7 +1552,7 @@ private struct ShopRemoveMenuItems: View {
         if options.sameAs != nil || !options.alsoCalled.isEmpty {
             Section {
                 if let sameAs = options.sameAs {
-                    Button("Same as Another Item…", systemImage: "link", action: sameAs)
+                    Button(ShopRemoveOptions.sameAsTitle, systemImage: "link", action: sameAs)
                 }
                 if let notTheSame = options.notTheSame {
                     ForEach(options.alsoCalled, id: \.linkID) { other in
@@ -1405,11 +1571,11 @@ private struct ShopRemoveMenuItems: View {
             }
         }
         // Out of the dish itself: crossed out in its steps too.
-        Section("Skip It in the Recipe") {
+        Section {
             if let justThisMeal = options.justThisMeal, let meal = options.mealName {
-                Button("Just for \(meal)", systemImage: "fork.knife", action: justThisMeal)
+                Button("Skip in \(meal)", systemImage: "fork.knife", action: justThisMeal)
             }
-            Button("Every Recipe", systemImage: "nosign", action: options.always)
+            Button("Skip in Every Recipe", systemImage: "nosign", action: options.always)
         }
     }
 }
@@ -1518,7 +1684,7 @@ private struct InCartLineRow: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                    Text(line.name)
+                    Text(RecipeFormat.displayName(line.name))
                         .font(.headline)
                     Text(listPage ? line.quantityText : line.product.displayName)
                         .font(.subheadline)
@@ -1570,7 +1736,7 @@ private struct OtherInCartRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name.isEmpty ? line.product.displayName : line.name)
+            Text(line.name.isEmpty ? line.product.displayName : RecipeFormat.displayName(line.name))
             Text(line.product.displayName)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1629,7 +1795,7 @@ private struct ExcludedLineRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name.isEmpty ? line.ingredientKey : line.name)
+            Text(line.name.isEmpty ? line.ingredientKey : RecipeFormat.displayName(line.name))
             Text(line.text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1741,8 +1907,9 @@ private struct OpenHandoffBanner: View {
 
     @Environment(ShoppingStore.self) private var shopping
 
+    /// Lines put away on the checklist aren't asked about again.
     private var pendingCount: Int {
-        handoff.lines.count { $0.confirmation?.status != .confirmed }
+        handoff.linesToReview(after: shopping.prepSession).count
     }
 
     var body: some View {
@@ -1831,7 +1998,7 @@ private struct ShopHandoffBar: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if let progress = shopping.weekLinkProgress, progress.isFinished, shopping.canConfirm,
-                shopping.openHandoff?.id == progress.handoff.id
+                shopping.handoffToReview?.id == progress.handoff.id
             {
                 Button {
                     shopping.reviewOpenHandoff()
@@ -2133,13 +2300,19 @@ private struct ShopTripStorePicker: View {
     .environment(ShopPreviewData.store(session: session, configured: false))
 }
 
+/// A Shop line's open menu: its rows, and its button's frame in the window.
+struct ShopRowMenu {
+    let anchor: CGRect
+    let items: [DSMenuItem]
+}
+
 /// The lines handed to Choose in Walmart.
 struct WalmartChoices: Identifiable {
     let id = UUID()
     let items: [WalmartChooser.Item]
 }
 
-/// The item "Same as Another Item…" was opened for.
+/// The item "Same As Another Item…" was opened for.
 struct SameItemTarget: Identifiable, Hashable {
     let key: String
     let name: String
@@ -2150,20 +2323,28 @@ struct SameItemTarget: Identifiable, Hashable {
     var id: String { key }
 }
 
-/// Picks what an item is the same as: this week's other items, then the pantry's, searchable.
+/// Picks what an item is the same as: this week's other items, then past weeks', then the
+/// pantry's, searchable. This week's list and the pantry show at once; past weeks join when the
+/// API answers.
 private struct SameItemSheet: View {
     let target: SameItemTarget
-    let choices: [SameItemChoice]
+    /// Every choice, given what the API offered.
+    let choices: ([SameItemChoice]) -> [SameItemChoice]
+    let loadOffered: () async -> [SameItemChoice]
     let pick: (SameItemChoice) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var offered: [SameItemChoice] = []
+    @State private var isLoading = true
 
     var body: some View {
+        let all = choices(offered)
+        let shown = SameItemChoice.filter(all, by: query)
         NavigationStack {
             List {
                 Section {
-                    ForEach(SameItemChoice.filter(choices, by: query)) { choice in
+                    ForEach(shown) { choice in
                         Button {
                             pick(choice)
                             dismiss()
@@ -2178,25 +2359,36 @@ private struct SameItemSheet: View {
                             }
                             .contentShape(.rect)
                         }
-                        .accessibilityHint("Buys \(target.name) as \(choice.name)")
+                        .accessibilityHint(choice.hint(for: target.name))
                     }
                 } footer: {
-                    Text("Pick the item \(target.name) is the same as. You’ll buy it once, with that item’s product.")
+                    Text(SameItemChoice.footer(for: target.name))
                 }
             }
             .overlay {
-                if SameItemChoice.filter(choices, by: query).isEmpty {
-                    ContentUnavailableView(
-                        choices.isEmpty ? "Nothing to Pick" : "No Matches",
-                        systemImage: "magnifyingglass",
-                        description: Text(
-                            choices.isEmpty
-                                ? "Nothing else is on this week’s list or in your pantry."
-                                : "Try another name."))
+                if shown.isEmpty {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        ContentUnavailableView(
+                            all.isEmpty ? "Nothing to Pick" : "No Matches",
+                            systemImage: "magnifyingglass",
+                            description: Text(
+                                all.isEmpty
+                                    ? "Nothing else is on your lists or in your pantry."
+                                    : "Try another name."))
+                    }
                 }
             }
-            .searchable(text: $query, prompt: "Search")
-            .navigationTitle("Same As…")
+            .task {
+                offered = await loadOffered()
+                isLoading = false
+            }
+            // On iPad the field sits under the title, and there iOS fades it as the list moves
+            // under the bar: at rest its "Search" showed at about 1.1:1 (Hark's build 123 review,
+            // round 10, item 4). Always shown, it's drawn in the system's own colors.
+            .searchable(text: $query, placement: Self.searchPlacement, prompt: "Search")
+            .navigationTitle(SameItemChoice.pickerTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -2206,6 +2398,11 @@ private struct SameItemSheet: View {
         }
         // Full height, so the search field shows without dragging the sheet up first.
         .presentationDetents([.large])
+    }
+
+    /// Under the title, always shown, on iPad; where iOS puts it (the bottom) on iPhone.
+    @MainActor private static var searchPlacement: SearchFieldPlacement {
+        UIDevice.current.userInterfaceIdiom == .pad ? .navigationBarDrawer(displayMode: .always) : .automatic
     }
 }
 

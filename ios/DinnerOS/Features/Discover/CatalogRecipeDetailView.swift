@@ -24,6 +24,39 @@ struct CatalogRecipeDetailView: View {
     @State private var scrollTop: CGFloat = 0
     /// The text column's width, which the photo matches.
     @State private var columnWidth: CGFloat = 0
+    /// The ingredient rows in the page's content, where Add to Library starts and where the
+    /// scroll view's own space starts on the screen, and how far the page was scrolled when it
+    /// last came to rest: the bar's fade is set for the rows there (`IngredientPeek`).
+    @State private var peekRows: [String: IngredientPeek.Row] = [:]
+    @State private var barFrame = CGRect.zero
+    @State private var scrollGlobalTop: CGFloat = 0
+    @State private var restScrolled: CGFloat = 0
+    /// Whether the page is at rest or settling by itself, not moved by a finger or a fling.
+    @State private var isScrollIdle = true
+    @State private var rowFrames: [String: CGRect] = [:]
+    @State private var nameBottoms: [String: CGFloat] = [:]
+    /// The bottom of the time and servings line under the name, in the page's content: the bar's
+    /// fade starts under it where it can (`IngredientPeek.clearing`).
+    @State private var detailsBottom: CGFloat?
+    /// The Ingredients heading in the page's content, where the top bar ends on the screen, and
+    /// the page's place, for moving a stop to where the bar's fade needs no solid part
+    /// (`IngredientPeek.freeShift`).
+    @State private var headingFrame: CGRect?
+    @State private var topEdgeGlobal: CGFloat = 0
+    @State private var scrollPosition = ScrollPosition(edge: .top)
+    /// The space between the ingredient rows, and extra room above their heading, for this screen
+    /// (`IngredientPeek.rowGap`, `listGap`): so wherever the page rests a row under the top bar,
+    /// and as it opens, Add to Library's edge falls on a row's amount, with no blank band above it
+    /// (Hark's build 123 review, round 12).
+    @State private var rowGap = IngredientPeek.usualStarterRowGap
+    @State private var headingGap: CGFloat = 0
+    /// Where the first ingredient row would start without `headingGap`, in the page's content:
+    /// taken from the heading's frame and the gap it was laid out with in the same pass, so it
+    /// holds still as the gap changes. Taken from the rows, which report a pass later, it read
+    /// the gap's own move as a new place to space for, and the iPad in portrait settled on a
+    /// 1-point gap and a 36-point blank band.
+    @State private var firstRowBase: CGFloat?
+    private static let contentSpace = "CatalogRecipeContent"
 
     private var showsBarTitle: Bool {
         CatalogRecipeHeader.showsBarTitle(titleBottom: titleBottom, barBottom: scrollTop)
@@ -55,14 +88,64 @@ struct CatalogRecipeDetailView: View {
                 }
             }
             .padding(DS.Space.l)
-            // Clear of the Add to Library bar's fade, so the last step comes out of it whole.
-            .padding(.bottom, DS.Size.edgeFade)
+            // Clear of the Add to Library bar's tallest fade, so the last step comes out of it
+            // whole (Hark's build 123 review, round 11).
+            .padding(.bottom, IngredientPeek.tallestFade)
             .dsReadableWidth()
+            .coordinateSpace(.named(Self.contentSpace))
+            // Where the scroll view's own space starts on the screen, for the bar's place in it.
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                (proxy.frame(in: .global).minY - proxy.frame(in: .scrollView).minY).rounded()
+            } action: { top in
+                if scrollGlobalTop != top { scrollGlobalTop = top }
+            }
+        }
+        .onScrollPhaseChange { _, phase, context in
+            // The fade follows the page while nobody moves it: at rest, and while it settles by
+            // itself (onto a row, the picker's pin). Its own move ended with no idle phase after
+            // it, which left the fade set for where the drag had stopped (Hark's build 123
+            // review, round 11: Cooking Oil hidden under the usual fade).
+            let followsPage = phase == .idle || phase == .animating
+            if isScrollIdle != followsPage { isScrollIdle = followsPage }
+            guard phase == .idle else { return }
+            let geometry = context.geometry
+            let scrolled = geometry.contentOffset.y + geometry.contentInsets.top
+            if restScrolled != scrolled { withAnimation(.snappy) { restScrolled = scrolled } }
+            // At rest the bar's edge crosses the cut ingredient's amount, with no solid band
+            // above the bar: the page moves the few points to where it does (Hark's build 123
+            // review, round 12, item 1), never cutting a row at the top bar.
+            if let shift = restShift(scrolled: scrolled, geometry: geometry) {
+                withAnimation(.snappy) { scrollPosition.dsScroll(toY: scrolled + shift) }
+            }
+        }
+        .scrollPosition($scrollPosition)
+        // Only while the page is still, so the rows never move under a finger.
+        .onChange(of: isScrollIdle ? spacingInputs : nil, initial: true) { _, inputs in
+            if let inputs { respace(inputs) }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .global).minY + proxy.safeAreaInsets.top
+        } action: { top in
+            if topEdgeGlobal != top { topEdgeGlobal = top }
+        }
+        // The scroll bar shows for a moment on arrival: there's more below the bar.
+        .scrollIndicatorsFlash(trigger: recipe != nil)
+        // What the list's spacing was worked out from, for the UI tests' log.
+        .overlay(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .qaMarker("qa.starterSpacing", label: spacingNote, isShown: true)
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentInsets.top
         } action: { _, top in
             scrollTop = top
+        }
+        // A page that moves without a scroll (it loads, or its layout changes) rests somewhere
+        // new: the fade follows.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, scrolled in
+            if isScrollIdle, abs(restScrolled - scrolled) > 0.25 { restScrolled = scrolled }
         }
         // Add to Library stays above the tab bar, in the readable column on iPad.
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -71,13 +154,25 @@ struct CatalogRecipeDetailView: View {
                 // (Hark's review, build 122 round 4); the page keeps that height clear at its end.
                 // The usual fade, not a row's: at a row's height it sat over "20 min · Serves 2"
                 // on a short phone with the page at rest, at about 1.7:1 (build 122 round 5).
+                // Over the ingredients it starts just under the name of the row it crosses, so the
+                // list never looks finished when it goes on (Hark's build 123 review, round 11).
                 DSBottomBar(showsDivider: false) { addButton }
-                    .dsEdgeFade(.top)
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .global)
+                    } action: { frame in
+                        if barFrame != frame { barFrame = frame }
+                    }
+                    .dsEdgeFade(.top, height: bottomFit.height, eased: true, solid: bottomFit.solid)
             }
         }
         // The small title only once the large one has scrolled off: one title at a time.
         .navigationTitle(showsBarTitle ? (recipe?.name ?? route.name) : "")
         .navigationBarTitleDisplayMode(.inline)
+        // Then a solid bar behind it: the system's blurred one showed the page's text smeared
+        // behind the title on a large iPhone (Hark's build 123 review, round 12).
+        .toolbarBackground(DS.Colors.barBackground, for: .navigationBar)
+        .toolbarBackgroundVisibility(showsBarTitle ? .visible : .automatic, for: .navigationBar)
+        .modifier(CatalogScrollEdge(isSolid: showsBarTitle))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -161,6 +256,12 @@ struct CatalogRecipeDetailView: View {
         Text(Self.details(for: recipe))
             .font(.footnote)
             .foregroundStyle(DS.Colors.quietText)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.contentSpace)).maxY
+            } action: { bottom in
+                if detailsBottom != bottom { detailsBottom = bottom }
+            }
+            .qaMarker(QAMarkers.metaLine, label: "details", isShown: true)
         if let description = recipe.description, !description.isEmpty {
             Text(description)
                 .font(.body)
@@ -191,19 +292,67 @@ struct CatalogRecipeDetailView: View {
     @ViewBuilder
     private func ingredients(_ recipe: CatalogRecipe) -> some View {
         if !recipe.ingredients.isEmpty {
-            Text("Ingredients")
-                .font(.title3.bold())
-                .accessibilityAddTraits(.isHeader)
+            // How many there are, so a page showing only the first one or two under the photo
+            // says the list goes on below Add to Library (Hark's review, build 123 round 2).
+            HStack(alignment: .firstTextBaseline) {
+                Text("Ingredients")
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Text(CatalogRecipeHeader.ingredientCount(recipe.ingredients.count))
+                    .font(.subheadline)
+                    .foregroundStyle(DS.Colors.quietText)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("catalogRecipe.ingredients")
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(Self.contentSpace))
+            } action: { frame in
+                if headingFrame != frame { headingFrame = frame }
+            }
+            .onGeometryChange(for: CGFloat.self) { [headingGap] proxy in
+                proxy.frame(in: .named(Self.contentSpace)).maxY - headingGap + DS.Space.l
+            } action: { base in
+                if firstRowBase != base { firstRowBase = base }
+            }
+            .padding(.top, headingGap)
+            // The name, and the amount under it, as on a recipe in the library: the name of the
+            // row at the bottom bar shows above its fade, the amount going on under it.
+            VStack(alignment: .leading, spacing: rowGap) {
+                rows(recipe)
+            }
+        }
+    }
+
+    private func rows(_ recipe: CatalogRecipe) -> some View {
+        Group {
             ForEach(recipe.ingredients) { line in
-                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                VStack(alignment: .leading, spacing: DS.Space.hairline) {
                     Text(line.name)
-                    Spacer(minLength: 8)
+                        .font(.body)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.frame(in: .named(Self.contentSpace)).maxY
+                        } action: { bottom in
+                            nameBottoms[line.id] = bottom
+                            reportRow(line.id)
+                        }
+                        .qaMarker(QAMarkers.catalogIngredientName, label: line.name, isShown: true)
                     if let amount = line.amounts.first, let text = RecipeFormat.amount(amount) {
                         Text(text)
-                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                            .foregroundStyle(DS.Colors.quietText)
+                            .qaMarker(QAMarkers.ingredientAmount, label: line.name, isShown: true)
                     }
                 }
-                .font(.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("catalogRecipe.ingredient")
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named(Self.contentSpace))
+                } action: { frame in
+                    rowFrames[line.id] = frame
+                    reportRow(line.id)
+                }
             }
         }
     }
@@ -221,8 +370,84 @@ struct CatalogRecipeDetailView: View {
                         .foregroundStyle(.secondary)
                     Text(step.text)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("catalogRecipe.step")
             }
         }
+    }
+
+    /// The bar's fade where the page last came to rest: set for the ingredient rows there
+    /// (`IngredientPeek.fit`), starting under the time and servings line where that rests just
+    /// above it (`IngredientPeek.clearing`).
+    private var bottomFit: IngredientPeek.Fit {
+        let barTop = barFrame.minY - scrollGlobalTop
+        guard barFrame.height > 1 else { return .usual(barTop: barTop) }
+        let fit = IngredientPeek.fit(peekRows.values.map { $0.moved(by: -restScrolled) }, barTop: barTop)
+        let lines = detailsBottom.map { [$0 - restScrolled] } ?? []
+        return IngredientPeek.clearing(fit, lineBottom: IngredientPeek.lineToClear(lines, in: fit))
+    }
+
+    /// How far to move the page resting `scrolled` points down (`IngredientPeek.freeShift`).
+    private func restShift(scrolled: CGFloat, geometry: ScrollGeometry) -> CGFloat? {
+        guard barFrame.height > 1, !peekRows.isEmpty else { return nil }
+        let rows = peekRows.values.map { $0.moved(by: -scrolled) }
+        var blocks = rows.map { $0.top...$0.bottom }
+        if let headingFrame { blocks.append((headingFrame.minY - scrolled)...(headingFrame.maxY - scrolled)) }
+        let reachable = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
+        let offset = geometry.contentOffset.y
+        let allowed =
+            (-geometry.contentInsets.top - offset)...max(-geometry.contentInsets.top - offset, reachable - offset)
+        let topEdge = topEdgeGlobal - scrollGlobalTop
+        guard
+            let shift = IngredientPeek.freeShift(
+                rows, blocks: blocks, barTop: barFrame.minY - scrollGlobalTop, topEdge: topEdge,
+                restLine: topEdge + IngredientPeek.freeRestInset, allowed: allowed),
+            abs(shift) > 0.5
+        else { return nil }
+        return shift
+    }
+
+    /// What the list's spacing turns on, to the half point: the rows' shapes, how far above the
+    /// bar a row rests under the top bar, and how far above it the list would start as the page
+    /// opens, without the extra room. `nil` before the rows and bar are measured.
+    private var spacingInputs: [CGFloat]? {
+        guard barFrame.height > 1, !peekRows.isEmpty else { return nil }
+        func half(_ value: CGFloat) -> CGFloat { (value * 2).rounded() / 2 }
+        let rows = peekRows.values.sorted { $0.top < $1.top }
+        let shapes = IngredientPeek.Shape.settled(rows.map { IngredientPeek.Shape($0) })
+        let barTop = barFrame.minY - scrollGlobalTop
+        let restLine = topEdgeGlobal - scrollGlobalTop + IngredientPeek.freeRestInset
+        let firstTop = firstRowBase ?? (rows[0].top - headingGap)
+        return [half(barTop - restLine), half(barTop - firstTop)]
+            + shapes.flatMap { [half($0.height), half($0.nameOffset)] }
+    }
+
+    /// The spacing's inputs and result, for the UI tests' log.
+    private var spacingNote: String {
+        let first = peekRows.values.map(\.top).min() ?? -1
+        return "scrolled \(restScrolled) idle \(isScrollIdle) topEdge \(topEdgeGlobal - scrollGlobalTop) "
+            + "bar \(barFrame.minY - scrollGlobalTop) first \(first) gap \(rowGap) heading \(headingGap) "
+            + "inputs \(spacingInputs.map { Array($0.prefix(2)) } ?? [])"
+    }
+
+    /// Sets `rowGap` and `headingGap` from `spacingInputs`.
+    private func respace(_ inputs: [CGFloat]) {
+        guard inputs.count >= 4 else { return }
+        let shapes = stride(from: 2, to: inputs.count - 1, by: 2).map {
+            IngredientPeek.Shape(height: inputs[$0], nameOffset: inputs[$0 + 1])
+        }
+        let gap = IngredientPeek.rowGap(
+            shapes, restSpan: inputs[0], usual: IngredientPeek.usualStarterRowGap)
+        let extra = IngredientPeek.listGap(
+            shapes, rowGap: gap, topSpan: inputs[1], usual: 0, range: IngredientPeek.starterListGapRange)
+        if gap != rowGap { rowGap = gap }
+        if extra != headingGap { headingGap = extra }
+    }
+
+    private func reportRow(_ id: String) {
+        guard let frame = rowFrames[id], let nameBottom = nameBottoms[id] else { return }
+        let row = IngredientPeek.Row(top: frame.minY, nameBottom: nameBottom, bottom: frame.maxY)
+        if peekRows[id] != row { peekRows[id] = row }
     }
 
     private func load() async {
@@ -272,8 +497,27 @@ enum CatalogRecipeHeader {
         titleBottom <= barBottom
     }
 
+    /// The count beside the Ingredients heading: "1 item", "9 items".
+    static func ingredientCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")
+    }
+
     /// The photo's height for a column `width` wide: 4:3, no taller than `DS.Size.heroMaxHeight`.
     static func photoHeight(width: CGFloat) -> CGFloat {
         min(max(width, 0) * 3 / 4, DS.Size.heroMaxHeight)
+    }
+}
+
+/// No blurred scroll edge under a solid bar (`toolbarBackground`): on iOS 26 the edge effect
+/// still drew the page's text, smeared, behind the title.
+private struct CatalogScrollEdge: ViewModifier {
+    let isSolid: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(isSolid, for: .top)
+        } else {
+            content
+        }
     }
 }

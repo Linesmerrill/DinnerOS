@@ -299,12 +299,17 @@ nonisolated struct ShoppingPreferenceRequest: Encodable, Equatable, Sendable {
     var ingredientName: String?
     /// One package's price. `.keep` omits the key, so the stored price stays.
     var price: FieldChange<Int> = .keep
+    /// The recipe a product is saved for alone ("Just for Tacos"), with a per-recipe key.
+    var recipeName: String? = nil
+    /// Makes it the product every recipe uses: the API removes the per-recipe ones.
+    var everyRecipe = false
 
     private enum CodingKeys: String, CodingKey {
         case productURL = "productUrl"
         case productID = "productId"
         case displayName, packageSize, ingredientName
         case price = "priceCents"
+        case recipeName, everyRecipe
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -321,6 +326,10 @@ nonisolated struct ShoppingPreferenceRequest: Encodable, Equatable, Sendable {
         }
         try container.encodeIfPresent(ingredientName, forKey: .ingredientName)
         try container.encodeChange(price, forKey: .price)
+        try container.encodeIfPresent(recipeName, forKey: .recipeName)
+        if everyRecipe {
+            try container.encode(true, forKey: .everyRecipe)
+        }
     }
 }
 
@@ -355,6 +364,11 @@ nonisolated struct ShoppingPreference: Decodable, Hashable, Sendable, Identifiab
     var changeRequested: Bool? = nil
     /// The note on that flag ("Get lo mein noodles"); `nil` when none or from an older server.
     var changeNote: String? = nil
+    /// Set on a product chosen for one recipe only; `nil` on the household's usual one.
+    var recipeID: String? = nil
+    var recipeName: String? = nil
+    /// "Just for Tacos" from the API, or `nil`.
+    var note: String? = nil
 
     /// Gone from Walmart at the last check: it can't go in a cart until it's re-chosen.
     var needsRechoosing: Bool { needsRechoosingFlag ?? false }
@@ -368,6 +382,8 @@ nonisolated struct ShoppingPreference: Decodable, Hashable, Sendable, Identifiab
         case displayName, packageSize, createdBy, createdAt, updatedBy, updatedAt, priceCents, priceUpdatedAt
         case priceSource, check, changeRequested, changeNote
         case needsRechoosingFlag = "needsRechoosing"
+        case recipeID = "recipeId"
+        case recipeName, note
     }
 }
 
@@ -585,6 +601,9 @@ nonisolated struct ShoppingHandoffLine: Decodable, Hashable, Sendable, Identifia
     var addedRef: Bool? = nil
     /// Other names the household said are this item (decision 661); `nil` from an older server.
     var alsoCalledRefs: [SameItemName]? = nil
+    /// Where Change Product can save ("Just for Tacos", "Every Recipe"); `nil` from an older
+    /// server.
+    var productChoices: ShoppingProductChoices? = nil
 
     /// An item a member added, which can be taken off the list.
     var isAdded: Bool { addedRef ?? false }
@@ -638,7 +657,35 @@ nonisolated struct ShoppingHandoffLine: Decodable, Hashable, Sendable, Identifia
         case check
         case addedRef = "added"
         case alsoCalledRefs = "alsoCalled"
+        case productChoices
     }
+}
+
+/// Where a line's product can be changed: for one of the meals that use the ingredient, or for
+/// every recipe (`productChoices`). A line under a per-recipe key (`<ingredientKey>@<recipeId>`)
+/// is that meal's own product.
+nonisolated struct ShoppingProductChoices: Decodable, Hashable, Sendable {
+    /// One meal a product can be chosen for alone.
+    struct Recipe: Decodable, Hashable, Sendable {
+        let recipeID: String
+        let recipeName: String
+        /// The saved-product key for this meal's own product.
+        let key: String
+
+        private enum CodingKeys: String, CodingKey {
+            case recipeID = "recipeId"
+            case recipeName, key
+        }
+    }
+
+    /// The ingredient's own key: saved with `everyRecipe`, it's the product every recipe uses.
+    let ingredientKey: String
+    /// The meals this week that can each have their own product, in plan order.
+    let recipes: [Recipe]
+    /// The meal this line's product was chosen for; `nil` on the household's usual product.
+    var forRecipe: GroceryRecipe? = nil
+    /// "Just for Tacos", or `nil`.
+    var note: String? = nil
 }
 
 /// What confirming a line did to the pantry. Unknown values decode as-is.
@@ -795,6 +842,7 @@ nonisolated struct ShoppingExcludedLine: Decodable, Hashable, Sendable, Identifi
     /// As on `ShoppingHandoffLine`.
     var addedRef: Bool? = nil
     var alsoCalledRefs: [SameItemName]? = nil
+    var productChoices: ShoppingProductChoices? = nil
 
     var recipes: [GroceryRecipe] { recipeRefs ?? [] }
     var shares: [GroceryShare] { shareRefs ?? [] }
@@ -812,6 +860,7 @@ nonisolated struct ShoppingExcludedLine: Decodable, Hashable, Sendable, Identifi
         case skipScope, product, check
         case addedRef = "added"
         case alsoCalledRefs = "alsoCalled"
+        case productChoices
     }
 }
 

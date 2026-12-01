@@ -1,6 +1,9 @@
 package recipes
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Every recipe's checklist starts with Have Ready: every ingredient, with the
 // whole recipe's amount where it has one, so the cook gathers it all before
@@ -24,7 +27,11 @@ func TestEveryRecipeStartsWithHaveReady(t *testing.T) {
 				t.Errorf("%s: Have Ready is missing %s", name, ci.Name)
 				continue
 			}
-			if ci.AmountText != "" && it.AmountText != ci.AmountText {
+			// A measured amount one step uses part of lists that part, and
+			// says so: "¼ tsp, for step 1, ¾ tsp left over" (round 8).
+			partOfIt := ci.LeftOver != "" && strings.HasPrefix(it.Prep, "for step ") &&
+				strings.HasSuffix(it.Prep, ci.LeftOver+" left over")
+			if ci.AmountText != "" && it.AmountText != ci.AmountText && !partOfIt {
 				t.Errorf("%s: Have Ready %s = %q, want the whole recipe's %q", name, ci.Name, it.AmountText, ci.AmountText)
 			}
 		}

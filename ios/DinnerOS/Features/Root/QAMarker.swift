@@ -23,6 +23,18 @@ nonisolated enum QAMarkers {
     /// Every ingredient thumbnail, photo or tile, labeled with the name ("Pine Nuts"), so a test
     /// can tell which rows' thumbnails a screenshot shows whole.
     static let ingredientThumb = "ingredient.thumb"
+    /// An ingredient's name on the recipe page, and its whole row there, so a test can check
+    /// the next row's name shows whole above the bottom bar's fade.
+    static let ingredientName = "ingredient.name"
+    static let ingredientRow = "ingredient.row"
+    /// An ingredient's name on a shared recipe's page (its row is "catalogRecipe.ingredient").
+    static let catalogIngredientName = "catalogRecipe.ingredientName"
+    /// A line under a recipe's name on its page (its stats, cuisine, or time and servings), so
+    /// a test can check it rests clear of the bottom bar's fade.
+    static let metaLine = "recipe.metaLine"
+    /// An ingredient's amount line on a recipe page (both kinds), so a test can check the last
+    /// whole row's amount rests clear of the bottom bar's fade.
+    static let ingredientAmount = "ingredient.amount"
     /// The recipe's photo at the top of the cooking screen, where it sits, so a test can check its
     /// pixels: a photo drawn invisible left a blank band there on TestFlight 120.
     static let cookPhoto = "cook.photo"
@@ -44,19 +56,30 @@ nonisolated enum QAMarkers {
 extension View {
     /// An empty element with `identifier` (and `label`, naming the item) over this view while
     /// `isShown`, for the UI tests. Nothing at all without `QA_MARKERS=1`.
+    ///
+    /// `behind` puts it under the view instead: a marker spanning a whole card over its buttons
+    /// made XCTest call them not hittable (the iPad in landscape, build 123), though a person's
+    /// touch went through.
     @ViewBuilder
-    func qaMarker(_ identifier: String, label: String, isShown: Bool) -> some View {
+    func qaMarker(_ identifier: String, label: String, isShown: Bool, behind: Bool = false) -> some View {
         if QAMarkers.isOn {
-            overlay {
-                if isShown {
-                    Color.clear
-                        .accessibilityElement()
-                        .accessibilityIdentifier(identifier)
-                        .accessibilityLabel(label)
-                }
+            if behind {
+                background { marker(identifier, label: label, isShown: isShown) }
+            } else {
+                overlay { marker(identifier, label: label, isShown: isShown) }
             }
         } else {
             self
+        }
+    }
+
+    @ViewBuilder
+    private func marker(_ identifier: String, label: String, isShown: Bool) -> some View {
+        if isShown {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityIdentifier(identifier)
+                .accessibilityLabel(label)
         }
     }
 }
@@ -77,6 +100,9 @@ extension View {
     nonisolated enum Kind: String, Sendable {
         case fade = "f"
         case bar = "b"
+        /// The solid part of a fade, the bar's own color above the bar (`DSEdgeFade.solid`):
+        /// nothing shows through, but it reads as blank page, not as the bar.
+        case solid = "s"
     }
 
     static let shared = QACovers()

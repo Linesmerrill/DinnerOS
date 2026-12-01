@@ -195,8 +195,11 @@ enum QAShotCompare {
         "Menu search, one card each": ["menu-search-typed-imported", "menu-search-typed-typed-by-hand"],
         "Household with and without Plus": ["household-new-household", "household"],
         "iPad cooking screen at its top, from either way in": ["start-cooking-steps", "cooking-imported"],
-        "Pantry with Butter in view": ["pantry", "pantry-scrolled-to-butter"],
-        "Shop with the flour in view": ["shop", "shop-scrolled-to-flour"],
+        // On a landscape iPad the middle of the imported list is where Start Cooking from a
+        // scrolled recipe page lands (Hark's build 123 review, round 8).
+        "iPad imported list middle, from either way in": [
+            "cooking-imported-middle-of-ingredients", "start-cooking-ingredients-scrolled",
+        ],
         "By Day with Saturday in view": ["menu-by-day", "menu-by-day-saturday"],
         "Ingredients that fit on the screen": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-end",
@@ -207,6 +210,16 @@ enum QAShotCompare {
         ],
         "Ingredients that fit, top and middle": [
             "recipe-page-typed-by-hand-ingredients", "recipe-page-typed-by-hand-ingredients-middle",
+        ],
+        // The same for the imported recipe's list (Hark's build 123 review, round 2, item 9).
+        "Imported ingredients that fit on the screen": [
+            "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-end",
+        ],
+        "Imported ingredients that fit, middle and end": [
+            "recipe-page-imported-ingredients-middle", "recipe-page-imported-ingredients-end",
+        ],
+        "Imported ingredients that fit, top and middle": [
+            "recipe-page-imported-ingredients", "recipe-page-imported-ingredients-middle",
         ],
         // Account fits on a large iPhone's and an iPad's screen: its end is the screen as it opens.
         "Account that fits on the screen": [
@@ -332,6 +345,9 @@ struct QAShot {
     let image: QAShotImage?
     /// Visible labels and values that show test wording (QAScreenText) when it was taken.
     var testWording: [String] = []
+    /// Every label and value on the screen when it was taken (text, buttons, fields), so
+    /// `keep(_:_:showing:)` can check the shot shows what its name says.
+    var onScreen: [String] = []
 
     func isSameScreen(as other: QAShot) -> Bool {
         guard let image, let otherImage = other.image else { return data == other.data }
@@ -445,7 +461,10 @@ extension XCTestCase {
 
     /// Whether this test's screenshots go to Hark (scripts/qa-screenshots.py TESTS).
     var publishesScreenshots: Bool {
-        let published = ["AppSweepQATests", "ScreensQATests", "StartCookingQATests"]
+        let published = [
+            "AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests", "ShopPrepQATests",
+            "ExpiredPantryQATests", "PrepPutAwayQATests",
+        ]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
     }
 
@@ -460,15 +479,22 @@ extension XCTestCase {
             orientation == .landscapeLeft || orientation == .landscapeRight
             ? Self.uprightPNG(screenshot.image) : screenshot.pngRepresentation
         let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let texts = screenTexts(on: app)
         return QAShot(
             data: data, image: QAShotCompare.image(png: data, scale: screenshot.image.scale, pad: pad),
-            testWording: testWording(on: app))
+            testWording: QAScreenText.offending(texts), onScreen: texts)
     }
 
-    /// The labels and values on screen that show test wording ("QA Beef Tacos"): text, buttons
-    /// and fields, from one snapshot of the app, so it stays quick.
+    /// The labels and values on screen that show test wording ("QA Beef Tacos").
     @MainActor
     func testWording(on app: XCUIApplication) -> [String] {
+        QAScreenText.offending(screenTexts(on: app))
+    }
+
+    /// The labels and values on screen: text, buttons and fields, from one snapshot of the app,
+    /// so it stays quick.
+    @MainActor
+    func screenTexts(on app: XCUIApplication) -> [String] {
         guard let root = try? app.snapshot() else { return [] }
         let screen = root.frame
         let kinds: Set<XCUIElement.ElementType> = [.staticText, .button, .textField, .searchField, .textView, .link]
@@ -482,7 +508,7 @@ extension XCTestCase {
             texts.append(element.label)
             if let value = element.value as? String { texts.append(value) }
         }
-        return QAScreenText.offending(texts)
+        return texts
     }
 
     /// Fails the test when a screenshot shows test wording, naming the shot and the text.
@@ -519,6 +545,22 @@ extension XCTestCase {
         // Kept first, so the results show what was on screen. A shot of what went wrong
         // (`unique: false`) isn't held to it.
         if unique { failOnTestWording(shot.testWording, in: name) }
+    }
+
+    /// Keeps a shot only if it shows what its name says: each of `showing` is in a label or value
+    /// on the screen when it was taken. Otherwise the test fails, naming what's missing, and the
+    /// shot is kept beside the failure under a "not showing" name, never under `name`. Hark's
+    /// build 123 review, round 12: "Pantry › scrolled to Butter" and "Pantry › Expired sour cream
+    /// says Expired" read as swapped, and "Shop › Freeze card" as showing no freeze card.
+    @MainActor
+    func keep(_ shot: QAShot, _ name: String, showing: [String]) {
+        let missing = showing.filter { want in !shot.onScreen.contains { $0.contains(want) } }
+        guard missing.isEmpty else {
+            XCTFail("QA-NOT-SHOWING: “\(name)” doesn’t show \(missing.map { "“\($0)”" }.joined(separator: ", "))")
+            keep(shot, "\(name): not showing \(missing.joined(separator: ", "))", unique: false)
+            return
+        }
+        keep(shot, name)
     }
 
     /// Keeps a "scrolled" screenshot only when the page moved: one the same as `before` (a page
@@ -678,7 +720,15 @@ extension XCTestCase {
     func waitForPushToSettle(_ app: XCUIApplication) {
         let back = backButton(app)
         let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, !(back.exists && back.isHittable) { usleep(100_000) }
+        // Asking a button with no point on screen whether it can be tapped fails the test (the
+        // landscape iPad, build 123 round 9), so its frame has to be on screen first.
+        func tappable() -> Bool {
+            guard back.exists else { return false }
+            let frame = back.frame
+            guard !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+            return back.isHittable
+        }
+        while Date() < deadline, !tappable() { usleep(100_000) }
         var last = back.exists ? back.frame : .zero
         while Date() < deadline {
             usleep(300_000)
@@ -696,6 +746,50 @@ extension XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
+    /// Scrolls the page until `element` rests whole between what covers the screen at the top
+    /// (the week bar, its fade) and at the bottom (Open in Walmart, the tab bar), so a shot shows
+    /// it whole. Leans to the bottom: what's above it stays in view.
+    @MainActor
+    func bringWhole(_ element: XCUIElement, in app: XCUIApplication, steps: Int = 6) {
+        for _ in 0..<steps {
+            guard element.exists else { return }
+            let frame = element.frame
+            let screen = app.frame
+            let covers = FadeQAChecks.covers(app) ?? []
+            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+            let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
+            if frame.maxY > bottom - 4 {
+                let distance = min(frame.maxY - bottom + 16, frame.minY - top - 8, 300)
+                guard distance > 4 else { return }
+                MenuQAChecks.dragList(app, by: distance)
+            } else if frame.minY < top + 4 {
+                MenuQAChecks.dragList(app, by: -min(top - frame.minY + 16, 300))
+            } else {
+                return
+            }
+            sleep(1)
+        }
+    }
+
+    /// Scrolls `element` up until its top is just under what covers the top of the screen, as far
+    /// as the page goes.
+    @MainActor
+    func bringToTop(_ element: XCUIElement, in app: XCUIApplication, margin: CGFloat = 24, steps: Int = 6) {
+        for _ in 0..<steps {
+            guard element.exists else { return }
+            let screen = app.frame
+            let covers = FadeQAChecks.covers(app) ?? []
+            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+            let distance = min(element.frame.minY - top - margin, 300)
+            guard distance > 8 else { return }
+            let before = element.frame.minY
+            MenuQAChecks.dragList(app, by: distance)
+            sleep(1)
+            // The page is at its end, or the element left the screen's list.
+            if !element.exists || abs(element.frame.minY - before) < 2 { return }
+        }
     }
 
     /// Scrolls content back toward the top with a drag that starts mid-screen. A downward swipe

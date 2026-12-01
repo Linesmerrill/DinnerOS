@@ -175,7 +175,8 @@ func (d *pairingData) suggest(sub pairingSubject, plan planning.Plan) []Pairing 
 				continue
 			}
 			p.Source, p.Frequency, p.MealCategory, p.RuleID = PairingSourceRule, rule.Frequency, category, rule.ID
-			p.Reason = "Your rule: " + rule.When.summary() + " → " + targetName(p)
+			// Short and plain: it sits on the meal's card under the servings control.
+			p.Reason = "Your rule for " + rule.When.summary()
 			add(p)
 		}
 	}
@@ -215,8 +216,7 @@ func (d *pairingData) suggest(sub pairingSubject, plan planning.Plan) []Pairing 
 		p.Source, p.Frequency, p.MealCategory = PairingSourceLearned, PairingSuggest, st.Category
 		withStats(&p, st)
 		category := mealCategoryFor(st.Category)
-		p.Reason = fmt.Sprintf("You usually have %s with %s (%d%% of %s weeks)", targetName(p), category.short,
-			int(math.Round(st.Confidence()*100)), category.week)
+		p.Reason = "You usually have it with " + category.short
 		add(p)
 	}
 	if off := d.turnedOff(); off != nil {
@@ -229,13 +229,6 @@ func (d *pairingData) suggest(sub pairingSubject, plan planning.Plan) []Pairing 
 func withStats(p *Pairing, st PairingStats) {
 	p.Confidence = st.Confidence()
 	p.Learned = &LearnedPairing{WeeksTogether: st.Together, CategoryWeeks: st.CategoryWeeks, OtherWeeks: st.OtherWeeks(), OtherRate: st.OtherRate()}
-}
-
-func targetName(p Pairing) string {
-	if p.Recipe != nil {
-		return p.Recipe.Name
-	}
-	return p.GroceryItem.Name
 }
 
 // target builds the pairing for a rule's or learned target, or false when an

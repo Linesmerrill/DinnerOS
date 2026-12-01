@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/companions"
+	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
 	"github.com/Linesmerrill/DinnerOS/api/internal/planning"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 )
@@ -133,26 +135,65 @@ func (d *pairingData) hostEntry(plan planning.Plan) string {
 }
 
 // companionMatch says why a companion goes with the meal, or "" when it
-// doesn't.
+// doesn't. It names the meal ("Goes with Chicken Penne al Limone"): the
+// suggestion sits on that meal's card, and "Goes with Italian meals" didn't
+// say which (Hark, build 123).
 func companionMatch(c companions.Companion, main recipes.Recipe, facts mealFacts) string {
-	if c.HasRecipe(main.ID) {
-		return "Goes with " + main.Name
+	matched := c.HasRecipe(main.ID) ||
+		slices.ContainsFunc(c.Cuisines, func(v string) bool { return slices.Contains(facts.cuisines, v) }) ||
+		slices.ContainsFunc(c.MealCategories, func(v string) bool { return slices.Contains(facts.categories, v) })
+	if !matched {
+		return ""
 	}
-	for _, v := range c.Cuisines {
-		if slices.Contains(facts.cuisines, v) {
-			name := cuisineLabel(v)
-			if name == "" {
-				name = v
+	return "Goes with " + main.Name
+}
+
+// prepWords describe how an ingredient is cut or kept, not what it is, so
+// "Shaved Parmesan" is covered by a recipe's "Parmesan".
+var prepWords = map[string]bool{
+	"shaved": true, "grated": true, "shredded": true, "sliced": true, "chopped": true, "minced": true,
+	"diced": true, "crumbled": true, "fresh": true, "freshly": true, "toasted": true, "ground": true,
+	"whole": true, "a": true, "of": true, "and": true, "some": true, "extra": true,
+}
+
+// nameWords is a name's words without prep words, each without a plural s.
+func nameWords(name string) []string {
+	var out []string
+	for _, w := range strings.Fields(ingredients.NormalizeName(name)) {
+		if prepWords[w] {
+			continue
+		}
+		if len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
+			w = strings.TrimSuffix(w, "s")
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// coveredByMeal reports whether the meal's own ingredients already include
+// what the companion adds: an ingredient whose name holds every word of the
+// companion's ("Parmesan cheese" covers "Shaved Parmesan"; "Garlic" doesn't
+// cover "Garlic Bread"). Such a companion is never suggested with that meal
+// (Hark, build 123: Shaved Parmesan offered with a pasta that has Parmesan).
+func coveredByMeal(c companions.Companion, main recipes.Recipe) bool {
+	names := []string{c.GroceryName(), c.Name}
+	if c.LinkedRecipe != nil {
+		names = append(names, c.LinkedRecipe.Name)
+	}
+	for _, ing := range main.Ingredients {
+		have := map[string]bool{}
+		for _, w := range nameWords(ing.Name) {
+			have[w] = true
+		}
+		for _, n := range names {
+			want := nameWords(n)
+			if len(want) > 0 && !slices.ContainsFunc(want, func(w string) bool { return !have[w] }) {
+				return true
 			}
-			return "Goes with " + name + " meals"
 		}
 	}
-	for _, v := range c.MealCategories {
-		if slices.Contains(facts.categories, v) {
-			return "Goes with " + mealCategoryFor(v).short + " meals"
-		}
-	}
-	return ""
+	return false
 }
 
 // companionPairings returns what the household's companions offer with a
@@ -161,7 +202,7 @@ func (d *pairingData) companionPairings(sub pairingSubject, main recipes.Recipe,
 	var out []Pairing
 	host, hostKnown := "", false
 	for _, c := range d.companions {
-		if c.Mode == companions.ModeNever {
+		if c.Mode == companions.ModeNever || coveredByMeal(c, main) {
 			continue
 		}
 		reason, standalone := companionMatch(c, main, facts), false

@@ -56,10 +56,53 @@ struct PantryFormattingTests {
         #expect(PantryList.sections(items, search: "   ").count == 2)
     }
 
+    // MARK: - Expired items
+
+    /// Past its date, an item's pill says Expired and the Out filter shows it, whatever its status
+    /// says (Merrill, 1.0: Sour Cream "Expired" with an In Stock pill). Today, or a later date,
+    /// or no date, keeps its own status; an item marked out stays out.
+    @Test func anItemPastItsDateShowsAsExpiredAndOut() throws {
+        let today = try date(2026, 11, 30, hour: 9)
+        var yogurt = PantryFixtures.item(id: "2", name: "Greek Yogurt", expiresOn: "2026-11-29")
+        yogurt.storedOn = "2026-10-01"
+        let items = [
+            PantryFixtures.item(id: "1", name: "Sour Cream", expiresOn: "2026-11-27"),
+            yogurt,
+            PantryFixtures.item(id: "3", name: "Milk", expiresOn: "2026-11-30"),
+            PantryFixtures.item(id: "4", name: "Cheddar"),
+            PantryFixtures.item(id: "5", name: "Cream", status: .low, expiresOn: "2026-11-01"),
+            PantryFixtures.item(id: "6", name: "Butter", status: .out, expiresOn: "2026-11-01"),
+            PantryFixtures.item(id: "7", name: "Eggs", status: .low, expiresOn: "2026-12-10"),
+        ]
+        let shown = Dictionary(
+            uniqueKeysWithValues: items.map { ($0.displayName, $0.shownStatus(today: today, timeZone: denver)) })
+        #expect(shown["Sour Cream"] == .expired)
+        #expect(shown["Greek Yogurt"] == .expired)
+        #expect(shown["Milk"] == .status(.inStock))
+        #expect(shown["Cheddar"] == .status(.inStock))
+        #expect(shown["Cream"] == .expired)
+        #expect(shown["Butter"] == .status(.out))
+        #expect(shown["Eggs"] == .status(.low))
+        #expect(PantryShownStatus.expired.title == "Expired")
+        #expect(PantryShownStatus.status(.inStock).title == "In Stock")
+        #expect(items[0].isExpired(today: today, timeZone: denver))
+        #expect(!items[5].isExpired(today: today, timeZone: denver))
+
+        let ids = { (filter: PantryStatusFilter) in
+            PantryList.sections(items, status: filter, today: today, timeZone: denver).flatMap { $0.items.map(\.id) }
+        }
+        #expect(Set(ids(.out)) == ["1", "2", "5", "6"])
+        #expect(ids(.low) == ["7"])
+        #expect(ids(.all).count == items.count)
+        #expect(
+            PantryList.sections(items, search: "Sour cream", status: .out, today: today, timeZone: denver)
+                .flatMap { $0.items.map(\.id) } == ["1"])
+    }
+
     // MARK: - Expiry
 
     @Test(arguments: [
-        ("2026-09-14", -1, "Expired"),
+        ("2026-09-14", -1, "Past its date, Sep 14, 2026"),
         ("2026-09-15", 0, "Expires today"),
         ("2026-09-16", 1, "Expires tomorrow"),
         ("2026-09-18", 3, "Expires in 3 days"),
@@ -72,6 +115,32 @@ struct PantryFormattingTests {
         #expect(expiry.text(locale: Locale(identifier: "en_US")) == text)
         #expect(expiry.isExpired == (days < 0))
         #expect(expiry.isSoon == (0...3).contains(days))
+    }
+
+    /// Past its date, a fridge item and a frozen or dated-when-stored one read the same, with the
+    /// date (Hark's build 123 review, round 12: "Past its best-by date" on Greek Yogurt and
+    /// "Expired" on Sour Cream, beside the same Expired pill).
+    @Test func bothKindsOfDateReadTheSameOncePast() throws {
+        let today = try date(2026, 11, 30, hour: 9)
+        let past = try #require(PantryExpiry(expiresOn: "2026-11-27", today: today, timeZone: denver))
+        let en = Locale(identifier: "en_US")
+        #expect(past.text(locale: en) == "Past its date, Nov 27, 2026")
+        #expect(past.text(locale: en, frozen: true) == "Past its date, Nov 27, 2026")
+        let ahead = try #require(PantryExpiry(expiresOn: "2026-12-21", today: today, timeZone: denver))
+        #expect(ahead.text(locale: en, frozen: true) == "Best by Dec 21, 2026")
+    }
+
+    /// An expired row shows no "~100% left" ring beside its Expired pill; one still good does
+    /// (Hark's build 123 review, round 12).
+    @Test func anExpiredItemShowsNoEstimate() throws {
+        let today = try date(2026, 11, 30, hour: 9)
+        let estimate = PantryFixtures.estimate()
+        let sour = PantryFixtures.item(id: "1", name: "Sour Cream", expiresOn: "2026-11-27", estimate: estimate)
+        let butter = PantryFixtures.item(id: "2", name: "Butter", expiresOn: "2026-12-21", estimate: estimate)
+        let undated = PantryFixtures.item(id: "3", name: "Olive Oil", estimate: estimate)
+        #expect(sour.shownEstimate(today: today, timeZone: denver) == nil)
+        #expect(butter.shownEstimate(today: today, timeZone: denver) != nil)
+        #expect(undated.shownEstimate(today: today, timeZone: denver) != nil)
     }
 
     @Test func farExpiryShowsTheDate() throws {

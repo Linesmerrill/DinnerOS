@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Sign in with email" under the Apple and Google buttons, for the App Review account only
+/// "Sign in with Email" under the Apple and Google buttons, for the App Review account only
 /// (decision 752). A small text button opens the email and password fields; the screen shows
 /// it only while the server has that account set up.
 struct EmailSignInSection: View {
@@ -13,7 +13,7 @@ struct EmailSignInSection: View {
         if model.isEmailFormOpen {
             form
         } else {
-            Button("Sign in with email") {
+            Button("Sign in with Email") {
                 model.isEmailFormOpen = true
                 focus = .email
             }

@@ -133,13 +133,13 @@ enum MenuPreviewData {
             servings: 2, source: .learned, frequency: .suggest, mealCategory: .pasta, confidence: 0.95,
             learned: LearnedPairing(
                 weeksTogether: 186, mealCategoryWeeks: 195, otherWeeks: 35, otherWeeksRate: 0.49),
-            reason: "You usually have Sample Garlic Bread with pasta (95% of pasta weeks)", inPlan: true,
+            reason: "You usually have it with pasta", inPlan: true,
             canMakeRule: true),
         Pairing(
             key: "grocery:example club crackers",
             target: .groceryItem(PairingGroceryItem(name: "Example Club Crackers", quantity: 1, unit: "package")),
             source: .rule, frequency: .suggest, mealCategory: .soup,
-            reason: "Your rule: soup → Example Club Crackers", ruleID: "rule-1"),
+            reason: "Your rule for soup", ruleID: "rule-1"),
     ]
 
     static let recipePairings = RecipePairings(
@@ -161,7 +161,7 @@ enum MenuPreviewData {
                             PairingRecipe(
                                 id: "addon-1", name: "Sample Garlic Bread", cookMinutes: 10)),
                         servings: 2, source: .learned, mealCategory: .pasta, confidence: 0.95,
-                        reason: "You usually have Sample Garlic Bread with pasta (95% of pasta weeks)",
+                        reason: "You usually have it with pasta",
                         canMakeRule: true)
                 ])
         ],

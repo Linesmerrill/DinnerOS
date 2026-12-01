@@ -65,8 +65,23 @@ final class CompanionQATests: XCTestCase {
         _ = suggestion.waitForExistence(timeout: 5)
         reveal(suggestion, in: app, maxSwipes: 12)
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5), "No suggestion for \(companion) with \(dinner)")
+        // On the dinner's own card, under its servings control, not in a section further down
+        // (Merrill, Nov 29).
+        let problems = Self.suggestionPlacementProblems(app, entryID: seed.entryID, companion: companion)
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        // The whole card in the shot, its photo too: reveal stops once the row is in the upper
+        // half, which can leave the card's photo under the pinned week bar.
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix + seed.entryID))
+            .firstMatch
+        if card.exists, card.frame.minY < app.frame.height * 0.2 {
+            scrollBack(app)
+            sleep(1)
+        }
         snap(app, "Companions › Suggestion (\(mode))")
-        suggestion.buttons["Add"].tap()
+        let add = suggestion.buttons["Add"]
+        if add.exists, !add.isHittable { scrollBack(app) }
+        add.tap()
         XCTAssertTrue(waitGone(suggestion, timeout: 10), "The suggestion stayed after Add")
 
         // 4. It's on the week's grocery list.
@@ -99,6 +114,49 @@ final class CompanionQATests: XCTestCase {
         snap(app, "Companions › Deleted (\(mode))")
 
         try await seed.cleanUp()
+    }
+
+    /// Where the companion's suggestion sits: inside the dinner's meal card (the card's own
+    /// element holds it, and its frame is within the card's whole frame), below the card's
+    /// servings control, and with no "Goes well with your meals" section on the Menu. Each
+    /// problem is one line naming what's wrong.
+    @MainActor
+    static func suggestionPlacementProblems(_ app: XCUIApplication, entryID: String, companion: String) -> [String] {
+        var problems: [String] = []
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix + entryID)).firstMatch
+        guard card.exists else { return ["The dinner’s meal card isn’t on the Menu"] }
+        let inCard = card.descendants(matching: .any).matching(identifier: "CompanionSuggestion")
+            .matching(NSPredicate(format: "label CONTAINS %@", companion)).firstMatch
+        guard inCard.exists else {
+            return ["The suggestion for \(companion) isn’t inside the dinner’s meal card"]
+        }
+        let frame = card.descendants(matching: .any)[MenuQAChecks.cardFrameMarker].firstMatch
+        let cardFrame = frame.exists ? frame.frame : card.frame
+        if !cardFrame.insetBy(dx: -1, dy: -1).contains(inCard.frame) {
+            problems.append("The suggestion \(inCard.frame) spills out of its card \(cardFrame)")
+        }
+        let serves = card.buttons.matching(NSPredicate(format: "label == 'More servings'")).firstMatch
+        if serves.exists, !suggestionPlacedByServings(inCard.frame, serves: serves.frame) {
+            problems.append("The suggestion isn’t under or beside the card’s servings control")
+        }
+        if !inCard.buttons["Add"].exists || !inCard.buttons["Not This Week"].exists {
+            problems.append("The suggestion on the card has no Add or Not This Week")
+        }
+        if app.staticTexts["Goes well with your meals"].exists {
+            problems.append("“Goes well with your meals” still shows though the suggestion is on its card")
+        }
+        return problems
+    }
+
+    /// Under the servings control (`serves`, its More button), or on a wide card beside it, to
+    /// its right on the same line (Hark's build 123 review, round 11).
+    static func suggestionPlacedByServings(_ suggestion: CGRect, serves: CGRect) -> Bool {
+        let under = suggestion.minY >= serves.maxY - 1
+        let beside =
+            suggestion.minX >= serves.maxX - 1 && suggestion.minY < serves.maxY
+            && suggestion.maxY > serves.minY
+        return under || beside
     }
 }
 

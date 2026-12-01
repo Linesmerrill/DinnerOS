@@ -224,6 +224,13 @@ struct RatingDraftTests {
         #expect(RatingFormat.summary(HouseholdRating(average: 4.33, count: 3), locale: locale) == "4.3 ★ from 3")
         #expect(RatingFormat.summary(.unrated, locale: locale) == nil)
     }
+
+    /// One phrase for a recipe nobody has rated, on the Menu card, the recipe page and VoiceOver.
+    @Test func unratedWordsMatchEverywhere() {
+        #expect(RatingFormat.unrated == "Not rated yet")
+        #expect(RatingFormat.accessibilitySummary(.unrated) == RatingFormat.unrated)
+        #expect(MealRatingRow.title(score: 0, asks: false) == RatingFormat.unrated)
+    }
 }
 
 /// An in-memory stand-in for one recipe's list, detail, and rating endpoints. Another

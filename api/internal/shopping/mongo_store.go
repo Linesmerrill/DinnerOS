@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -307,9 +308,11 @@ type preferenceDoc struct {
 	Provider       string        `bson:"provider"`
 	IngredientKey  string        `bson:"ingredientKey"`
 	IngredientName string        `bson:"ingredientName"`
-	ProductID      string        `bson:"productId"`
-	DisplayName    string        `bson:"displayName"`
-	PackageSize    *amountDoc    `bson:"packageSize,omitempty"`
+	// RecipeName is set on a product chosen for one recipe.
+	RecipeName  string     `bson:"recipeName,omitempty"`
+	ProductID   string     `bson:"productId"`
+	DisplayName string     `bson:"displayName"`
+	PackageSize *amountDoc `bson:"packageSize,omitempty"`
 	// Coverage is empty on documents written before the rule existed, which
 	// reads as "follow the ingredient's category".
 	Coverage string `bson:"coverage,omitempty"`
@@ -332,7 +335,7 @@ type preferenceDoc struct {
 func (d preferenceDoc) toPreference() Preference {
 	p := Preference{
 		ID: d.ID.Hex(), HouseholdID: d.HouseholdID.Hex(), Provider: providers.Key(d.Provider),
-		IngredientKey: d.IngredientKey, IngredientName: d.IngredientName, ProductID: d.ProductID, DisplayName: d.DisplayName,
+		IngredientKey: d.IngredientKey, IngredientName: d.IngredientName, RecipeName: d.RecipeName, ProductID: d.ProductID, DisplayName: d.DisplayName,
 		PackageSize: d.PackageSize.packageSize(), Coverage: providers.Coverage(d.Coverage),
 		PriceCents: d.PriceCents, PriceUpdatedAt: timeOrZero(d.PriceUpdatedAt), PriceSource: PriceSource(d.PriceSource),
 		Check:         d.Check.state(),
@@ -413,6 +416,9 @@ func (s *MongoStore) UpsertPreference(ctx context.Context, p Preference) (Prefer
 		{Key: "$setOnInsert", Value: bson.D{{Key: "_id", Value: bson.NewObjectID()}, {Key: "createdBy", Value: uid}, {Key: "createdAt", Value: p.UpdatedAt}}},
 	}
 	unset := bson.D{}
+	if p.RecipeName != "" {
+		set = append(set, bson.E{Key: "recipeName", Value: p.RecipeName})
+	}
 	if size := sizeDoc(p.PackageSize); size != nil {
 		set = append(set, bson.E{Key: "packageSize", Value: size})
 	} else {
@@ -497,6 +503,20 @@ func (s *MongoStore) DeletePreference(ctx context.Context, householdID string, p
 	return nil
 }
 
+// DeleteRecipePreferences implements Store.
+func (s *MongoStore) DeleteRecipePreferences(ctx context.Context, householdID string, provider providers.Key, ingredientKey string) error {
+	hid, err := householdOID(householdID)
+	if err != nil {
+		return err
+	}
+	filter := bson.D{
+		{Key: "householdId", Value: hid}, {Key: "provider", Value: string(provider)},
+		{Key: "ingredientKey", Value: bson.Regex{Pattern: "^" + regexp.QuoteMeta(ingredientKey+recipeKeySep)}},
+	}
+	_, err = s.preferences.DeleteMany(ctx, filter)
+	return translate(err)
+}
+
 // --- Handoffs -----------------------------------------------------------------
 
 type sourceDoc struct {
@@ -510,8 +530,10 @@ type sourceDoc struct {
 	Recipes []recipeRefDoc `bson:"recipes,omitempty"`
 	OnHand  *amountDoc     `bson:"onHand,omitempty"`
 	Unsure  bool           `bson:"unsure,omitempty"`
-	Needed  *amountDoc     `bson:"needed,omitempty"`
-	Added   bool           `bson:"added,omitempty"`
+	// ExpiredNote is LineSource.ExpiredNote.
+	ExpiredNote string     `bson:"expiredNote,omitempty"`
+	Needed      *amountDoc `bson:"needed,omitempty"`
+	Added       bool       `bson:"added,omitempty"`
 }
 
 type recipeRefDoc struct {
@@ -596,6 +618,7 @@ func newSourceDoc(s LineSource) sourceDoc {
 		d.Recipes = append(d.Recipes, recipeRefDoc(r))
 	}
 	d.Unsure = s.Unsure
+	d.ExpiredNote = s.ExpiredNote
 	d.Added = s.Added
 	if s.OnHand != nil && s.Needed != nil {
 		onHand, needed := newAmountDoc(s.OnHand.Quantity, s.OnHand.Unit), newAmountDoc(s.Needed.Quantity, s.Needed.Unit)
@@ -613,6 +636,7 @@ func (d sourceDoc) source() LineSource {
 		s.Recipes = append(s.Recipes, RecipeRef(r))
 	}
 	s.Unsure = d.Unsure
+	s.ExpiredNote = d.ExpiredNote
 	s.Added = d.Added
 	if d.OnHand != nil && d.Needed != nil {
 		s.OnHand = &Amount{Quantity: d.OnHand.Quantity, Unit: d.OnHand.Unit}

@@ -408,11 +408,16 @@ nonisolated enum PlusPurchaseResult: Hashable, Sendable {
 
 /// Words the Plus screens show that don't come from the API.
 nonisolated enum PlusText {
+    /// Household's header line for a household without Plus: a sentence like the lines beside it
+    /// ("You have DinnerOS Plus."), so it ends with a period (Hark's build 123 review, round 12).
+    static var noPlusYet: String { String(localized: "No Plus yet.") }
+
     /// A status line for someone who has Plus. A comp is "on the house" only where
     /// `BuildChannel.showsCompWording(channel)` allows: a Debug build on the development
     /// channel. Release builds, and an unknown channel, say "You have DinnerOS Plus."
     /// (build 122, review 2).
     static func status(_ status: PlusStatus, channel: BuildChannel? = nil, now: Date = .now) -> String {
+        guard status.active else { return noPlusYet }
         if status.comp != nil {
             return BuildChannel.showsCompWording(channel)
                 ? String(localized: "Plus is on the house. Thank you for testing.")

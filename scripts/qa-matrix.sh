@@ -38,8 +38,12 @@ if [ -z "${PLAN_ONLY:-}" ]; then
 fi
 ALL="large-light large-dark small-light small-dark ipadL-light ipadL-dark ipadP-light ipadP-dark duo-light duo-dark"
 CONFIGS=${CONFIGS:-$ALL}
-TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds UnsplashPhotoQATests AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests StartCookingQATests"}
+TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds UnsplashPhotoQATests AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests ExpiredPantryQATests PrepPutAwayQATests StartCookingQATests MenusFitQATests"}
 STALL=${STALL:-600}
+# QA_API_PORT: the API the tests (other than the 8083 ones) use, 8082 unless set. Another port
+# (an API built from a branch, on its own database) skips the shared household's setup (seeded
+# codes, tidy, pantry, Menu): only tests in households of their own belong on it.
+MAIN_PORT=${QA_API_PORT:-8082}
 # Tests to run on a second simulator per config, "QA matrix <config> 2", at the same time as the
 # first. Off by default: on this Mac (build 118) 17 simulators ran 40 to 70% slower each and
 # filled the disk. Set it (space-separated, with a space at each end) on a bigger machine.
@@ -60,6 +64,8 @@ RUNTIME_IPAD=${RUNTIME_IPAD:-com.apple.CoreSimulator.SimRuntime.iOS-26-4}
 RUNTIME_DUO=${RUNTIME_DUO:-com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4}
 mkdir -p "$OUT"
 [ -n "${PLAN_ONLY:-}" ] || echo "$BUILD_NUMBER" >"$OUT/build-number"
+# The version the app shows ("1.0.1"), from the build settings, so the sweep checks the line whole.
+MARKETING_VERSION=$(sed -n 's/^MARKETING_VERSION = //p' ios/Config/Shared.xcconfig)
 # The commit the app is built from, so the published set names the code it shows (Hark's qa/124
 # review, item 1: the set only named the commit its publishing workflow ran on). "+changes" when
 # the app, API or scripts have changes not yet committed; the publisher refuses those.
@@ -110,7 +116,7 @@ build() {
 # Runs one test on one simulator, killing it after $STALL seconds without output.
 run_test() {
     local config=$1 id=$2 test=$3 attempt=$4
-    local mode=${config#*-} orientation=portrait port=8082 search=off
+    local mode=${config#*-} orientation=portrait port=$MAIN_PORT search=off
     case $config in ipadL-*) orientation=landscape ;; esac
     # Where Start Cooking belongs: the bottom bar on iPad and the Duo's cover screen (build 119).
     local cook=top
@@ -131,7 +137,7 @@ run_test() {
     # Keychain outlives an uninstall: clear it so every test starts signed out.
     xcrun simctl keychain "$id" reset 2>/dev/null
     rm -rf "$OUT/$name.xcresult"
-    TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_PHOTO_SEARCH=$search TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
+    TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_MARKETING_VERSION=$MARKETING_VERSION TEST_RUNNER_QA_PHOTO_SEARCH=$search TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
         TEST_RUNNER_QA_APP_QA_HUD_SECONDS=3 TEST_RUNNER_QA_APP_QA_BUILD_CHANNEL=appStore TEST_RUNNER_QA_APP_QA_MOMENT_SECONDS=12 TEST_RUNNER_QA_MANUAL_NAME="Pesto Bow Tie Pasta" \
         TEST_RUNNER_QA_IMPORTED_NAME="Street Cart-Style Chicken Bowls" TEST_RUNNER_QA_EXPECT_START_COOKING=$cook \
         TEST_RUNNER_QA_REVIEW_EMAIL="${REVIEW_ACCOUNT_EMAIL:-}" TEST_RUNNER_QA_REVIEW_PASSWORD="${REVIEW_ACCOUNT_PASSWORD:-}" \
@@ -187,7 +193,8 @@ run_test() {
     # Screenshot tests keep their results; other passing tests don't, to save disk.
     case "$verdict $test" in
     "ok AppSweepQATests/"* | "ok ScreensQATests/"* | "ok StartCookingQATests"* | "ok BiometricSignInQATests/testSignInScreenWithFaceID" | \
-        "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok MenuCardsQATests"*) ;;
+        "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"* | \
+        "ok ExpiredPantryQATests"* | "ok PrepPutAwayQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
     esac
 }
@@ -216,6 +223,19 @@ runs_on() {
     # Your Meals on a week like Merrill's (build 123), in every config and mode, so every config
     # has the same screenshots (Hark's build 123 review, item 3).
     MenuCardsQATests) return 0 ;;
+    # A suggestion on the meal card it goes with (Merrill, Nov 29), in every config.
+    MealCardSuggestionQATests) return 0 ;;
+    # Same As… with a past week's item (Merrill, Nov 29): the picker and the merged line in every
+    # config, for Hark's screenshot review.
+    ShopSameAsQATests) return 0 ;;
+    # Change Product › Just for a meal or Every Recipe (Merrill, Nov 29): its menu and the split
+    # row are screenshots for Hark, so every config and mode has them.
+    ChangeProductQATests) return 0 ;;
+    # An expired pantry item counts as none (Merrill, 1.0): Shop buys it and says why, Pantry
+    # says Expired and files it under Out, and a search hides the freeze card. Every config.
+    ExpiredPantryQATests) return 0 ;;
+    # Put the Groceries Away: every Done moves on at once while the save waits (Merrill, 1.0).
+    PrepPutAwayQATests) return 0 ;;
     esac
     local placed
     case $test in
@@ -270,7 +290,7 @@ run_config() {
     ipad*)
         local flag="$HOME/Library/Developer/CoreSimulator/Devices/$id/data/.qa-full-screen-apps"
         if [ -z "${PLAN_ONLY:-}" ] && [ ! -f "$flag" ]; then
-            full_screen_apps "$id" "$(ls "$OUT"/dd-8082/Build/Products/*.xctestrun | head -1)" && touch "$flag"
+            full_screen_apps "$id" "$(ls "$OUT"/dd-$MAIN_PORT/Build/Products/*.xctestrun | head -1)" && touch "$flag"
         fi ;;
     esac
     # No "Slide to type" tip over the keyboard in screenshots (build 121).
@@ -333,6 +353,7 @@ seed_offer_codes() {
             -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"count":200}' ||
         { echo "couldn't seed free month codes on $port: is that API running with developer sign-in on?"; exit 1; }
 }
+if [ "$MAIN_PORT" = 8082 ]; then
 seed_offer_codes 8082
 [ $need8083 = yes ] && seed_offer_codes 8083
 # One steady household for the screenshots (build 122): clear what older runs left in the shared
@@ -345,7 +366,8 @@ seed_offer_codes 8082
 # add-on card to find (build 123).
 "$ROOT/scripts/qa-starter-library.sh" http://localhost:8082 menu >>"$OUT/summary.txt" ||
     { echo "couldn't set up the test household's Menu on 8082"; exit 1; }
-build 8082 &
+fi
+build "$MAIN_PORT" &
 [ $need8083 = yes ] && build 8083 &
 wait
 echo "built in $(($(date +%s) - start))s" >>"$OUT/summary.txt"

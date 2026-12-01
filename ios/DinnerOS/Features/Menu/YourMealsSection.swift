@@ -334,6 +334,12 @@ struct MealCard: View {
     @Environment(PantryStore.self) private var pantry
     @Environment(NotificationStore.self) private var notifications
     @Environment(MealSwapStore.self) private var swaps
+    @Environment(PairingsStore.self) private var pairings
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The card's width, for where its suggestion goes (`MealCardSuggestionPlacement`).
+    @State private var width: CGFloat = 0
 
     private var outcome: EventReporter.EntryOutcome? { events.outcome(for: entry) }
 
@@ -374,22 +380,67 @@ struct MealCard: View {
             case .none:
                 EmptyView()
             }
-            if isEditable {
-                ServingsStepper(
-                    label: MenuFormat.servings(entry.servings), isBusy: isBusy,
-                    decrease: { changeServings(-1) }, increase: { changeServings(1) })
+            // What goes well with this meal, on its own card (Merrill, Nov 29): beside the
+            // servings control on a wide card, else under it (Hark's build 123 review, round 11).
+            if let pairing = shownPairing, placement == .beside {
+                MealCardPairingRow(entry: entry, pairing: pairing, beside: stepper(tight: true))
+            } else {
+                if isEditable {
+                    stepper
+                }
+                if let pairing = shownPairing {
+                    MealCardPairingRow(entry: entry, pairing: pairing)
+                }
             }
             // Last, on the left: a meal counts as made unless someone says it wasn't (decision
             // 662), so the row only offers that once the night is over.
             MealOutcomeRow(entry: entry, holdsSpace: rows.holdsOutcome)
         }
-        .qaMarker(QAMarkers.mealCardFrame, label: "", isShown: true)
-        .contextMenu { menuItems }
+        .qaMarker(QAMarkers.mealCardFrame, label: "", isShown: true, behind: true)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
+        // A short preview, not the lifted card: under the whole card a small iPhone had room for
+        // four of Move To's eight days, and Unscheduled was out of reach (Hark's build 123
+        // review, round 9).
+        .contextMenu {
+            menuItems
+        } preview: {
+            MealCardMenuPreview(summary: summary, day: dayLabel)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
             Self.cardID(
                 entryID: entry.id, isAddOn: isAddOn,
                 asks: asks))
+    }
+
+    private var stepper: some View { stepper(tight: false) }
+
+    private func stepper(tight: Bool) -> some View {
+        ServingsStepper(
+            label: MenuFormat.servings(entry.servings), tight: tight, isBusy: isBusy,
+            decrease: { changeServings(-1) }, increase: { changeServings(1) })
+    }
+
+    private var placement: MealCardSuggestionPlacement {
+        .of(
+            cardWidth: width, regularWidth: sizeClass == .regular,
+            largeText: dynamicTypeSize > .large)
+    }
+
+    /// The suggestion this card shows, if any (`MealCardPairing`).
+    private var shownPairing: Pairing? {
+        guard Self.showsPairings(isEditable: isEditable, pairings: pairings) else { return nil }
+        return MealCardPairing.shown(pairings.suggestions(forEntry: entry.id))
+    }
+
+    /// Suggestions show where the week can be changed: hiding them is a convenience, and the API
+    /// enforces `plan.edit`.
+    static func showsPairings(isEditable: Bool, pairings: PairingsStore) -> Bool {
+        isEditable && !pairings.isForbidden
     }
 
     /// The meal has been had: marked made, or its night is over and nobody said it wasn't.
@@ -426,7 +477,6 @@ struct MealCard: View {
                     }
                     if isAddOn {
                         AddOnLabel()
-                            .background(.regularMaterial, in: .capsule)
                             .accessibilityHidden(true)
                     }
                 }
@@ -548,10 +598,12 @@ struct MealCard: View {
     @ViewBuilder
     private var menuItems: some View {
         Section {
-            Button("I Made It", systemImage: "checkmark.circle") {
-                markCooked()
+            if events.canMarkMade(entry) {
+                Button("I Made It", systemImage: "checkmark.circle") {
+                    markCooked()
+                }
+                .disabled(outcome == .cooked)
             }
-            .disabled(outcome == .cooked)
             Menu("Didn’t Make It", systemImage: "xmark.circle") {
                 ForEach(SkipReason.allCases) { reason in
                     Button(reason.title) { markNotMade(reason) }
@@ -741,5 +793,36 @@ nonisolated struct MealCardRows: Equatable {
             },
             holdsRating: meals.contains(where: \.canRate),
             holdsFollowUp: meals.contains { $0.canRate && $0.isRated })
+    }
+}
+
+/// What a held meal card lifts above its menu: the photo small, the name and the day. Short, so
+/// the menu has the screen's height for its rows (`MealCard`'s context menu).
+struct MealCardMenuPreview: View {
+    let summary: RecipeSummary
+    let day: String
+
+    static let photoSide: CGFloat = 64
+
+    var body: some View {
+        HStack(spacing: DS.Space.m) {
+            RecipePhoto(
+                url: summary.imageURL, aspectRatio: 1, pointWidth: Self.photoSide, cornerRadius: DS.Radius.medium,
+                title: summary.name, showsTitle: false
+            )
+            .frame(width: Self.photoSide, height: Self.photoSide)
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                Text(summary.name)
+                    .font(DS.Typography.body.weight(.semibold))
+                    .lineLimit(2)
+                Text(day)
+                    .font(DS.Typography.footnote)
+                    .foregroundStyle(DS.Colors.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(DS.Space.m)
+        .frame(width: 300, alignment: .leading)
+        .background(DS.Colors.menuSurface)
     }
 }

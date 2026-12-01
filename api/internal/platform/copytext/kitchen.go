@@ -26,17 +26,45 @@ var minorWords = map[string]bool{
 // Tomatoes", "cream of mushroom soup" reads "Cream of Mushroom Soup". A word
 // with a capital after its first letter is someone's own spelling and stays
 // ("iPhone", "BBQ"); words that start with a digit stay ("2% Milk").
+//
+// A measure after a number keeps the kitchen's spelling, lowercase but for
+// "Tbsp": "⅓ cup Milk", "2 ½ Tbsp Butter", never "⅓ Cup" (Hark's build 123
+// review, round 9, item 5).
 func IngredientName(s string) string {
 	words := strings.Split(s, " ")
-	first := true
+	first, afterNumber := true, false
 	for i, w := range words {
 		if w == "" {
 			continue
 		}
-		words[i] = titleWord(w, first)
+		if unit, ok := measureWord(w); ok && afterNumber {
+			words[i] = unit
+		} else {
+			words[i] = titleWord(w, first)
+		}
+		r, _ := utf8.DecodeRuneInString(w)
+		afterNumber = unicode.IsNumber(r)
 		first = false
 	}
 	return Curly(strings.Join(words, " "))
+}
+
+// measureUnits are the units an amount can carry, as the kitchen writes them.
+var measureUnits = map[string]string{
+	"cup": "cup", "cups": "cups", "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp",
+	"tbsp": "Tbsp", "tablespoon": "Tbsp", "tablespoons": "Tbsp", "oz": "oz", "ounce": "oz", "ounces": "oz",
+	"lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb", "g": "g", "kg": "kg", "ml": "ml", "l": "l",
+}
+
+// measureWord is w as a unit ("Cup" → "cup", "TBSP" → "Tbsp"), keeping any
+// trailing punctuation; ok is false when w isn't one.
+func measureWord(w string) (string, bool) {
+	bare := strings.TrimRight(w, ",.;:)")
+	unit, ok := measureUnits[strings.ToLower(bare)]
+	if !ok {
+		return w, false
+	}
+	return unit + w[len(bare):], true
 }
 
 // titleWord capitalizes one space-separated word and each part of it after a

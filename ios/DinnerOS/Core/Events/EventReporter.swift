@@ -38,8 +38,16 @@ final class EventReporter {
 
     /// A planned meal's answer: this device's own when it gave one (it may not have reached the
     /// server yet), else the household's, which another member may have given.
+    /// A meal whose day is still ahead was never made, whatever an older answer said.
     func outcome(for entry: PlanEntry) -> EntryOutcome? {
-        outcomes[entry.id] ?? entry.outcome
+        let outcome = outcomes[entry.id] ?? entry.outcome
+        if outcome == .cooked, MealNight.isAhead(date: entry.date, now: now()) { return nil }
+        return outcome
+    }
+
+    /// Whether the meal can be marked made: its day has come, or it has no day.
+    func canMarkMade(_ entry: PlanEntry) -> Bool {
+        !MealNight.isAhead(date: entry.date, now: now())
     }
 
     static let maxBatchSize = EventLimits.maxBatchSize
@@ -169,7 +177,7 @@ final class EventReporter {
     }
 
     func recipeCooked(_ entry: PlanEntry, week: ISOWeek) {
-        guard isActive else { return }
+        guard isActive, canMarkMade(entry) else { return }
         record(.recipeCooked(RecipeCookedPayload(entry: entry)), recipeID: entry.recipe.id, week: week)
         setOutcome(.cooked, for: entry.id)
     }

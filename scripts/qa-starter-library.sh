@@ -24,7 +24,9 @@
 #
 # With "menu" it makes sure that household's current week has what the sweep checks on the Menu
 # (build 123): a dinner on the week's first day, marked made so its card asks "How was it?", and
-# the household's Garlic Bread planned with it as an add-on. Re-running it changes nothing.
+# the household's Garlic Bread planned with it as an add-on. Only a dinner whose day is today or
+# earlier is marked made: the API refuses a day still ahead (Hark's build 123 review: Chicken Penne
+# showed "Made" on Wednesday, seen on Monday). Re-running it changes nothing.
 #   scripts/qa-starter-library.sh http://localhost:8082 menu
 set -euo pipefail
 BASE=${1:-http://localhost:8082}
@@ -35,6 +37,7 @@ if [ "${2:-}" = menu ]; then
         -d '{"subject":"dev-simulator"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
     BASE=$BASE TOKEN=$token python3 - <<'MENU'
 import datetime, json, os, urllib.request, uuid
+from zoneinfo import ZoneInfo
 
 base, token = os.environ["BASE"] + "/api/v1", os.environ["TOKEN"]
 
@@ -51,6 +54,11 @@ if not items:
     raise SystemExit("dev-simulator has no household yet: sign in once in the app")
 household = items[0]["household"]
 hid, first_day = household["id"], household.get("weekStartsOn") or "mon"
+try:
+    zone = ZoneInfo(household.get("timeZone") or "UTC")
+except Exception:
+    zone = ZoneInfo("UTC")
+today = datetime.datetime.now(zone).date().isoformat()
 week = call("GET", f"/households/{hid}/menu")["week"]
 recipes, cursor = [], ""
 while True:
@@ -64,8 +72,13 @@ plan = call("GET", f"/households/{hid}/plans/{week}")
 entries = plan.get("entries") or []
 
 # The made dinner: one already on the first day, else the meal kit's Chicken Penne al Limone (or
-# the first dinner with a photo) planned there.
-main = next((e for e in entries if e.get("day") == first_day and not (e.get("recipe") or {}).get("isAddon")), None)
+# the first dinner with a photo) planned there. A meal can only be made on its day or after, so
+# the first day must have come.
+if (plan.get("startDate") or "") > today:
+    print(f"menu for {hid} {week}: nothing marked made; the week starts {plan.get('startDate')}, after today ({today})")
+    raise SystemExit(0)
+main = next((e for e in entries if e.get("day") == first_day and (e.get("date") or "") <= today
+             and not (e.get("recipe") or {}).get("isAddon")), None)
 made = ""
 if main is None:
     planned = {(e.get("recipe") or {}).get("id") for e in entries}
@@ -301,13 +314,23 @@ Yellow Onions|3||pantry|in_stock
 Garlic|8|clove|pantry|in_stock
 Eggs|10||fridge|in_stock
 Butter|1|lb|fridge|in_stock
-Whole Milk|||fridge|low
+Whole Milk|1|gal|fridge|low
 Cheddar Cheese|8|oz|fridge|in_stock
 Greek Yogurt|32|oz|fridge|in_stock
 Ground Beef|1|lb|freezer|in_stock
 Frozen Peas|16|oz|freezer|in_stock
 ITEMS
     fi
+    # Whole Milk was stocked with no amount, so once its date passed its row said Expired and
+    # nothing else, unlike every other row (Hark's build 123 review, round 12). Give a pantry
+    # stocked before then its gallon.
+    curl -sf "$BASE/api/v1/households/$hid/pantry" "${auth[@]}" | python3 -c 'import json,sys
+for i in json.load(sys.stdin).get("items") or []:
+    if i.get("displayName") == "Whole Milk" and not i.get("quantity") and i.get("status") != "out":
+        print(i["id"])' | while read -r id; do
+        curl -sf -X PATCH "$BASE/api/v1/households/$hid/pantry/$id" "${auth[@]}" \
+            -d '{"quantity":"1","unit":"gal"}' >/dev/null || true
+    done
     echo "$hid"
     exit 0
 fi

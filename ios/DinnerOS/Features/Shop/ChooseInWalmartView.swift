@@ -33,9 +33,13 @@ struct ChooseInWalmartView: View {
                 if let item = chooser.current {
                     itemBar(item)
                     Divider()
-                    WalmartBrowser(page: page)
-                        .ignoresSafeArea(edges: .bottom)
-                        .overlay { pageState }
+                    if QAFakeWalmart.isOn {
+                        QAFakeWalmartPage(page: page)
+                    } else {
+                        WalmartBrowser(page: page, isShown: page.state == .shown)
+                            .ignoresSafeArea(edges: .bottom)
+                            .overlay { pageState }
+                    }
                 } else {
                     finished
                 }
@@ -48,7 +52,11 @@ struct ChooseInWalmartView: View {
             if finished, chooser.items.count == 1, !chooser.chosen.isEmpty { dismiss() }
         }
         .onChange(of: chooser.current?.id, initial: true) { _, _ in
-            if let url = chooser.searchURL { page.load(url) }
+            if QAFakeWalmart.isOn {
+                page.showFake(url: nil, name: nil)
+            } else if let url = chooser.searchURL {
+                page.load(url)
+            }
         }
         .alert(
             "Couldn’t Save That",
@@ -61,7 +69,7 @@ struct ChooseInWalmartView: View {
     }
 
     /// A blank page is never left on its own: it says it's loading, or that it didn't load and
-    /// offers to try again.
+    /// offers to try again. The item bar above stays usable throughout.
     @ViewBuilder
     private var pageState: some View {
         switch page.state {
@@ -69,18 +77,24 @@ struct ChooseInWalmartView: View {
             ProgressView("Opening Walmart…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(DS.Colors.background)
-        case .failed:
+                .accessibilityIdentifier("walmartPage.loading")
+        case .failed(let failure):
             ContentUnavailableView {
-                Label("Walmart Didn’t Load", systemImage: "wifi.exclamationmark")
+                Label(
+                    failure == .offline ? "You’re Offline" : "Walmart Didn’t Load",
+                    systemImage: failure == .offline ? "wifi.slash" : "wifi.exclamationmark")
             } description: {
-                Text("Try again in a moment.")
+                Text(failure == .offline ? "Connect to the internet, then try again." : "Try again in a moment.")
             } actions: {
                 Button("Try Again") {
                     if let url = chooser.searchURL { page.load(url) }
                 }
                 .buttonStyle(.dsPrimary(.small))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(DS.Colors.background)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("walmartPage.failed")
         case .shown:
             EmptyView()
         }
@@ -143,6 +157,12 @@ struct ChooseInWalmartView: View {
                 Text(item.name)
                     .font(DS.Typography.headline)
                     .lineLimit(lineLimit)
+                if let scope = item.scopeText {
+                    Text(scope)
+                        .font(DS.Typography.footnote.weight(.medium))
+                        .foregroundStyle(DS.Colors.secondaryText)
+                        .lineLimit(lineLimit)
+                }
                 Text(
                     productID == nil
                         ? Self.subtitle(amountText: item.amountText)
@@ -236,20 +256,24 @@ struct ChooseInWalmartView: View {
 /// The browser's state the bar reads: the address, and on a product page, its name and price.
 @MainActor @Observable
 final class WalmartBrowserPage {
-    enum State: Equatable { case loading, shown, failed }
-
-    /// Loading until the first page paints, then shown; failed if it never could.
-    private(set) var state: State = .loading
+    /// Loading until something is on the page, then shown; failed if it never could
+    /// (`WalmartPageLoad`).
+    private(set) var loadState = WalmartPageLoad()
+    var state: WalmartPageLoad.Phase { loadState.phase }
     private(set) var url: URL?
     private(set) var productName: String?
     private(set) var priceText: String?
     @ObservationIgnored fileprivate weak var webView: WKWebView?
     @ObservationIgnored private var pending: URL?
+    @ObservationIgnored private var contentCheck: Task<Void, Never>?
+    /// How long a load may stay blank; the tests shorten it.
+    @ObservationIgnored var timeout: TimeInterval = WalmartPageLoad.timeout
 
     func load(_ url: URL) {
-        state = .loading
+        loadState.start()
         productName = nil
         priceText = nil
+        startTimer()
         if let webView {
             webView.load(URLRequest(url: url))
         } else {
@@ -265,20 +289,61 @@ final class WalmartBrowserPage {
         }
     }
 
+    /// The page began arriving; it counts as shown once there's something on it.
     func committed() {
-        state = .shown
+        watchForContent()
+    }
+
+    /// Something is on the page.
+    func painted() {
+        loadState.painted()
+    }
+
+    /// A stand-in page for the UI tests (`QAFakeWalmart`): nothing is loaded from Walmart.
+    func showFake(url: URL?, name: String?) {
+        self.url = url
+        productName = name
+        priceText = nil
+        loadState.start()
+        loadState.painted()
     }
 
     /// Walmart's own script crashed the page (it did in the iOS 26.2 simulator), leaving it blank
     /// even after it had shown. Say so and offer to try again.
     func crashed() {
-        state = .failed
+        loadState.crashed()
     }
 
     func failed(_ error: Error) {
-        // A newer load replacing this one isn't a failure.
-        if (error as NSError).code == NSURLErrorCancelled { return }
-        if state != .shown { state = .failed }
+        let error = error as NSError
+        loadState.failed(code: error.domain == NSURLErrorDomain ? error.code : NSURLErrorUnknown)
+    }
+
+    /// Fails the load if the page is still blank when its time is up.
+    private func startTimer() {
+        let attempt = loadState.attempt
+        let timeout = timeout
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeout))
+            self?.loadState.timedOut(attempt: attempt)
+        }
+    }
+
+    /// Reads the page every half second until it has words or a picture on it.
+    private func watchForContent() {
+        guard contentCheck == nil else { return }
+        contentCheck = Task { @MainActor [weak self] in
+            defer { self?.contentCheck = nil }
+            while let self, self.state == .loading, !Task.isCancelled {
+                if let webView = self.webView,
+                    (try? await webView.evaluateJavaScript(WalmartPageLoad.hasContentScript)) as? Bool == true
+                {
+                    self.painted()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
     }
 
     /// Walmart is a single-page app: the address changes without a page load, so it's watched.
@@ -465,6 +530,8 @@ enum WalmartPageTidy {
 /// Walmart's site in the app's web view, sharing the member's Walmart sign-in across visits.
 private struct WalmartBrowser: UIViewRepresentable {
     let page: WalmartBrowserPage
+    /// Named for the UI tests only once something is on the page.
+    let isShown: Bool
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -483,7 +550,9 @@ private struct WalmartBrowser: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        webView.accessibilityIdentifier = isShown ? "walmartPage.shown" : "walmartPage.web"
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(page: page) }
 
@@ -515,10 +584,42 @@ private struct WalmartBrowser: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             Task { @MainActor in
+                page.committed()
                 page.addressChanged(webView.url)
                 if WalmartChooser.productItemID(at: webView.url) != nil, page.productName == nil {
                     page.readProduct()
                 }
+            }
+        }
+    }
+}
+
+/// Stand-in Walmart products for the UI tests, so choosing a product never reaches Walmart.
+/// Debug builds only, and only when a test launches the app with `QA_FAKE_WALMART=1`.
+nonisolated enum QAFakeWalmart {
+    static let isOn: Bool = {
+        #if DEBUG
+            ProcessInfo.processInfo.environment["QA_FAKE_WALMART"] == "1"
+        #else
+            false
+        #endif
+    }()
+
+    /// Made-up products: a name and a product page address the API reads without fetching.
+    static let products: [(name: String, url: String)] = [
+        ("Mild Chunky Salsa", "https://www.walmart.com/ip/Mild-Chunky-Salsa-12-oz/900000001"),
+        ("Hot Salsa Verde", "https://www.walmart.com/ip/Hot-Salsa-Verde-16-oz/900000002"),
+    ]
+}
+
+/// The UI tests' stand-in for Walmart's page: tapping a product is browsing to its page.
+private struct QAFakeWalmartPage: View {
+    let page: WalmartBrowserPage
+
+    var body: some View {
+        List(QAFakeWalmart.products, id: \.url) { product in
+            Button(product.name) {
+                page.showFake(url: URL(string: product.url), name: product.name)
             }
         }
     }

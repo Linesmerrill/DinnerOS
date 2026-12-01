@@ -223,10 +223,12 @@ struct WeekView: View {
             }
         }
         .swipeActions(edge: .leading) {
-            Button("Made It", systemImage: "checkmark") {
-                markCooked(entry)
+            if events.canMarkMade(entry) {
+                Button("Made It", systemImage: "checkmark") {
+                    markCooked(entry)
+                }
+                .tint(.green)
             }
-            .tint(.green)
             Button("Didn’t Make It", systemImage: "xmark") {
                 markNotMade(entry, reason: nil)
             }
@@ -241,10 +243,12 @@ struct WeekView: View {
         }
         .contextMenu {
             Section {
-                Button("I Made It", systemImage: "checkmark.circle") {
-                    markCooked(entry)
+                if events.canMarkMade(entry) {
+                    Button("I Made It", systemImage: "checkmark.circle") {
+                        markCooked(entry)
+                    }
+                    .disabled(outcome == .cooked)
                 }
-                .disabled(outcome == .cooked)
                 Menu("Didn’t Make It", systemImage: "xmark.circle") {
                     ForEach(SkipReason.allCases) { reason in
                         Button(reason.title) { markNotMade(entry, reason: reason) }

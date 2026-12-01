@@ -493,7 +493,16 @@ func (s *Service) PutPreference(ctx context.Context, actor households.Membership
 		}
 	}
 	if pref.IngredientName == "" {
-		pref.IngredientName = strings.TrimPrefix(key, unnamedKeyPrefix)
+		pref.IngredientName = strings.TrimPrefix(baseIngredientKey(key), unnamedKeyPrefix)
+	}
+	_, recipeID := splitRecipeKey(key)
+	switch {
+	case in.EveryRecipe && recipeID != "":
+		return Preference{}, false, invalid("A product chosen for one recipe can’t also be for every recipe.")
+	case recipeID != "":
+		if pref.RecipeName, err = cleanName(in.RecipeName, "recipeName", false); err != nil {
+			return Preference{}, false, err
+		}
 	}
 
 	if _, err := s.store.GetPreference(ctx, actor.HouseholdID, p.Key(), key); errors.Is(err, ErrNotFound) {
@@ -507,7 +516,15 @@ func (s *Service) PutPreference(ctx context.Context, actor households.Membership
 	} else if err != nil {
 		return Preference{}, false, fmt.Errorf("get saved product: %w", err)
 	}
-	return s.store.UpsertPreference(ctx, pref)
+	saved, created, err := s.store.UpsertPreference(ctx, pref)
+	if err != nil || !in.EveryRecipe {
+		return saved, created, err
+	}
+	// Every recipe uses it now: the products chosen for one recipe go.
+	if err := s.store.DeleteRecipePreferences(ctx, actor.HouseholdID, p.Key(), key); err != nil {
+		return Preference{}, false, fmt.Errorf("remove products chosen for one recipe: %w", err)
+	}
+	return saved, created, nil
 }
 
 // DeletePreference removes the product saved for one ingredient.
@@ -1090,6 +1107,22 @@ func (s *Service) Confirm(ctx context.Context, actor households.Membership, hand
 	if err != nil {
 		return ConfirmResult{}, err
 	}
+	// A pack put away on the week's checklist was plainly ordered and is already in the
+	// pantry: "all" doesn't add it again, and "skip the rest" doesn't mark it not ordered,
+	// which would also take it off the checklist (Hark's build 123 review, round 12).
+	putAway, err := s.putAwayLines(ctx, actor.HouseholdID, h)
+	if err != nil {
+		return ConfirmResult{}, err
+	}
+	if in.All {
+		kept := targets[:0]
+		for _, t := range targets {
+			if !putAway[t.LineID] {
+				kept = append(kept, t)
+			}
+		}
+		targets = kept
+	}
 
 	var res ConfirmResult
 	payload := events.ShoppingOrderConfirmed{HandoffID: h.ID, Provider: string(h.Provider)}
@@ -1112,7 +1145,7 @@ func (s *Service) Confirm(ctx context.Context, actor households.Membership, hand
 			chosen[t.LineID] = true
 		}
 		for _, l := range h.Lines {
-			if l.Status != LinePending || chosen[l.ID] {
+			if l.Status != LinePending || chosen[l.ID] || putAway[l.ID] {
 				continue
 			}
 			skipped, err := s.store.SkipLine(ctx, h.HouseholdID, h.ID, l.ID, actor.UserID, s.timestamp())
@@ -1269,7 +1302,7 @@ func providerPurchase(h Handoff, line HandoffLine, packages int) pantry.Provider
 	if id := line.IngredientID(); id != "" {
 		in.IngredientID = id
 	} else {
-		name := strings.TrimPrefix(line.IngredientKey, unnamedKeyPrefix)
+		name := strings.TrimPrefix(baseIngredientKey(line.IngredientKey), unnamedKeyPrefix)
 		in.Name = line.Name
 		if ingredients.NormalizeName(line.Name) != name {
 			in.Name = name

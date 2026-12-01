@@ -78,33 +78,41 @@ struct CookWelcome: View {
     }
 
     private func pageView(_ page: CookWelcomePage, index: Int) -> some View {
-        ScrollView {
-            VStack(spacing: DS.Space.xl) {
-                CookWelcomeDrawing(kind: page.drawing)
-                    .frame(maxWidth: Self.columnWidth)
-                    .frame(height: Self.drawingHeight)
-                    .padding(.top, DS.Space.xxl)
-                    .accessibilityHidden(true)
-                Text(page.title)
-                    .font(DS.Typography.title)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                // Centered like the title above it.
-                VStack(alignment: .center, spacing: DS.Space.sm) {
-                    ForEach(Array(page.lines.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(DS.Typography.body)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: Self.columnWidth)
-                // Right under the text, not at the bottom of the sheet after a big gap.
-                CookWelcomeDots(count: pages.count, current: index)
+        // Centered in the page's height: at the top, a tall sheet left a big empty gap above Skip
+        // and Next (Hark's build 123 review, round 8).
+        GeometryReader { proxy in
+            ScrollView {
+                pageContent(page, index: index)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .center)
             }
-            .padding(.horizontal, DS.Space.xxl)
-            .padding(.bottom, DS.Space.huge)
         }
+    }
+
+    private func pageContent(_ page: CookWelcomePage, index: Int) -> some View {
+        VStack(spacing: DS.Space.xl) {
+            CookWelcomeDrawing(kind: page.drawing)
+                .frame(maxWidth: Self.columnWidth)
+                .frame(height: Self.drawingHeight)
+                .accessibilityHidden(true)
+            Text(page.title)
+                .font(DS.Typography.title)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            // Centered like the title above it.
+            VStack(alignment: .center, spacing: DS.Space.sm) {
+                ForEach(Array(page.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(DS.Typography.body)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: Self.columnWidth)
+            // Right under the text, not at the bottom of the sheet after a big gap.
+            CookWelcomeDots(count: pages.count, current: index)
+        }
+        .padding(.horizontal, DS.Space.xxl)
+        .padding(.vertical, DS.Space.l)
     }
 }
 

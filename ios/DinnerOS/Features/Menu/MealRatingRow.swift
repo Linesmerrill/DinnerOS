@@ -76,7 +76,7 @@ struct MealRatingRow: View {
     /// else that it has no rating yet.
     nonisolated static func title(score: Int, asks: Bool) -> String {
         if score > 0 { return String(localized: "Your rating") }
-        return asks ? String(localized: "How was it?") : String(localized: "Not rated yet")
+        return asks ? String(localized: "How was it?") : RatingFormat.unrated
     }
 
     private var followUpTitle: LocalizedStringKey {

@@ -57,6 +57,91 @@ final class QAScreenTextTests: XCTestCase {
         XCTAssertEqual(MenuQAChecks.lineUpProblems(uneven, screen: "Menu").count, 1)
     }
 
+    /// The empty-band check with a suggestion showing (Hark's build 123 review, round 11): the
+    /// pasta's card is taller by its suggestion and the Thai card beside it ends at its servings
+    /// control, which passes. A Thai card stretched to the pasta's height keeps empty room under
+    /// its servings control, which fails.
+    func testACardBesideASuggestionKeepsNoRoom() {
+        typealias Card = MenuQAChecks.MeasuredCard
+        // As measured on the upright iPad: the pasta down to its suggestion, the Thai card to
+        // its servings control.
+        let pasta = Card(name: "Pasta", frame: CGRect(x: 16, y: 216, width: 352, height: 531), contentBottom: 747)
+        let thai = Card(name: "Thai", frame: CGRect(x: 380, y: 216, width: 352, height: 420.5), contentBottom: 636.5)
+        XCTAssertEqual(MenuQAChecks.heldRoomProblems([pasta, thai], screen: "Menu"), [])
+        // Stretched to the row: 110 points of empty card under Serves.
+        let stretched = Card(name: "Thai", frame: CGRect(x: 380, y: 216, width: 352, height: 531), contentBottom: 636.5)
+        let found = MenuQAChecks.heldRoomProblems([pasta, stretched], screen: "Menu")
+        XCTAssertEqual(found.count, 1, "\(found)")
+        XCTAssertTrue(found.first?.contains("“Thai” keeps 110 points") == true, "\(found)")
+        // Rounding is allowed.
+        let rounded = Card(name: "Thai", frame: CGRect(x: 380, y: 216, width: 352, height: 425), contentBottom: 636.5)
+        XCTAssertEqual(MenuQAChecks.heldRoomProblems([pasta, rounded], screen: "Menu"), [])
+    }
+
+    /// On a wide card the suggestion sits beside Serves, and the card may be at most 24 points
+    /// taller than its neighbour (Hark's build 123 review, round 11).
+    func testASuggestionBesideServingsGrowsTheCardLittle() {
+        typealias Card = MenuQAChecks.LinedUpCard
+        let thai = Card(name: "Thai", frame: CGRect(x: 380, y: 216, width: 352, height: 420.5), outcome: nil)
+        // Beside Serves, its reason line 20 points under the control.
+        let pasta = Card(name: "Pasta", frame: CGRect(x: 16, y: 216, width: 352, height: 440.5), outcome: nil)
+        XCTAssertEqual(MenuQAChecks.besideGrowthProblems([(pasta, 20), (thai, nil)], screen: "Menu"), [])
+        XCTAssertEqual(
+            MenuQAChecks.lineUpProblems([pasta.withoutBesideSuggestion(20), thai], screen: "Menu"), [])
+        // 30 points taller is too much.
+        var tall = pasta
+        tall.frame.size.height = 450.5
+        let found = MenuQAChecks.besideGrowthProblems([(tall, 30), (thai, nil)], screen: "Menu")
+        XCTAssertEqual(found.count, 1, "\(found)")
+        XCTAssertTrue(found.first?.contains("30 points taller") == true, "\(found)")
+        // The box under Serves, as in build 123: 110 points.
+        tall.frame.size.height = 531
+        XCTAssertEqual(MenuQAChecks.besideGrowthProblems([(tall, 110), (thai, nil)], screen: "Menu").count, 1)
+        // No neighbour without one: nothing to measure against.
+        XCTAssertEqual(MenuQAChecks.besideGrowthProblems([(tall, 110)], screen: "Menu"), [])
+        // "Didn't make it?" moves up with the card.
+        let past = Card(
+            name: "Pasta", frame: CGRect(x: 16, y: 216, width: 352, height: 480.5),
+            outcome: CGRect(x: 16, y: 650, width: 120, height: 30))
+        XCTAssertEqual(past.withoutBesideSuggestion(20).outcome?.minY, 630)
+        XCTAssertEqual(past.withoutBesideSuggestion(20).frame.height, 460.5)
+    }
+
+    /// Under the servings control, or beside it on a wide card; never above or across it.
+    func testTheSuggestionSitsUnderOrBesideServings() {
+        let serves = CGRect(x: 141.5, y: 592.5, width: 44, height: 44)
+        let under = CGRect(x: 16, y: 646.5, width: 352, height: 100)
+        let beside = CGRect(x: 206, y: 588, width: 150, height: 52)
+        let above = CGRect(x: 16, y: 500, width: 352, height: 60)
+        let across = CGRect(x: 100, y: 590, width: 200, height: 50)
+        XCTAssertTrue(CompanionQATests.suggestionPlacedByServings(under, serves: serves))
+        XCTAssertTrue(CompanionQATests.suggestionPlacedByServings(beside, serves: serves))
+        XCTAssertFalse(CompanionQATests.suggestionPlacedByServings(above, serves: serves))
+        XCTAssertFalse(CompanionQATests.suggestionPlacedByServings(across, serves: serves))
+    }
+
+    /// A card with a suggestion is taller by the row alone; its neighbour keeps no room for it
+    /// (Hark, build 123), and the check measures both without the row.
+    func testASuggestionRowIsLeftOutOfTheLineUp() {
+        typealias Card = MenuQAChecks.LinedUpCard
+        // The row ends 10 points above "Didn’t make it?", the space between a card's rows.
+        let row = CGRect(x: 20, y: 800, width: 380, height: 100)
+        let pasta = Card(
+            name: "Pasta", frame: CGRect(x: 20, y: 300, width: 380, height: 630),
+            outcome: CGRect(x: 20, y: 910, width: 120, height: 20)
+        ).withoutSuggestion(row)
+        let thai = Card(
+            name: "Thai", frame: CGRect(x: 412, y: 300, width: 380, height: 520),
+            outcome: CGRect(x: 412, y: 800, width: 120, height: 20)
+        ).withoutSuggestion(nil)
+        XCTAssertEqual(pasta.frame.height, 520)
+        XCTAssertEqual(pasta.outcome?.minY, 800)
+        XCTAssertEqual(MenuQAChecks.lineUpProblems([pasta, thai], screen: "Menu"), [])
+        // Without leaving the row out, the cards don't line up.
+        let raw = Card(name: "Pasta", frame: CGRect(x: 20, y: 300, width: 380, height: 630), outcome: nil)
+        XCTAssertEqual(MenuQAChecks.lineUpProblems([raw, thai], screen: "Menu").count, 1)
+    }
+
     /// Build 123 review, item 7: the search result's add button 200 points in from the edge of an
     /// iPad in portrait; at the 20-point margin it passes.
     func testSearchAddButtonAtTheMargin() {

@@ -31,7 +31,7 @@ nonisolated enum PairingFixtures {
         inPlan: Bool = false, source: String = "learned", frequency: String = "suggest",
         mealCategory: String = #""pasta""#, confidence: String = "0.95",
         learned: String = #"{"weeksTogether":186,"mealCategoryWeeks":195,"otherWeeks":35,"otherWeeksRate":0.49}"#,
-        reason: String = "You usually have Sample Garlic Bread with pasta (95% of pasta weeks)",
+        reason: String = "You usually have it with pasta",
         ruleID: String = "null", canMakeRule: Bool = true, servings: String = "2",
         quantityOverride: String? = nil, extra: String = ""
     ) -> String {
@@ -52,7 +52,7 @@ nonisolated enum PairingFixtures {
     static func crackersPairing(inPlan: Bool = false, extra: String = "") -> String {
         pairing(
             key: "grocery:club crackers", name: "Club Crackers", isRecipe: false, inPlan: inPlan, source: "rule",
-            mealCategory: #""soup""#, reason: "Your rule: soup → Club Crackers", ruleID: #""rule-2""#,
+            mealCategory: #""soup""#, reason: "Your rule for soup", ruleID: #""rule-2""#,
             canMakeRule: false, extra: extra)
     }
 

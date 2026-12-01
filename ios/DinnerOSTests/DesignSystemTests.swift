@@ -52,7 +52,7 @@ struct DesignSystemTests {
     }
 
     @Test func textLinksAreAtLeastATapTargetTall() {
-        #expect(size(button("Sign in with email").buttonStyle(.dsTextLink)).height >= DS.Size.tapTarget)
+        #expect(size(button("Sign in with Email").buttonStyle(.dsTextLink)).height >= DS.Size.tapTarget)
     }
 
     @Test func largerTextMakesTallerButtons() {
@@ -93,6 +93,16 @@ struct DesignSystemTests {
             ]
             for background in backgrounds {
                 #expect(contrast(DS.Colors.emptyStar, background, dark: dark) >= 3)
+            }
+        }
+    }
+
+    /// A Shop meal's name over the grouped background reads at 4.5:1 or better, light and dark
+    /// (Hark's build 123 review, round 12: about 2:1).
+    @Test func sectionHeadersAreReadableInLightAndDark() {
+        for dark in [false, true] {
+            for background in [DS.Colors.groupedBackground, DS.Colors.background] {
+                #expect(contrast(DS.Colors.sectionHeaderText, background, dark: dark) >= 4.5)
             }
         }
     }

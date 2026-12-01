@@ -26,7 +26,9 @@ REPO = "Linesmerrill/DinnerOS"
 # sign-in screen with and without Face ID, and Start Cooking on a scrolled recipe.
 TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "StartCookingQATests",
          "testComingBackFromTheBackgroundNeverAsksForFaceID", "ShopComponentQATests", "ShopPrepQATests",
-         "MenuCardsQATests")
+         "MenuCardsQATests", "ShopSameAsQATests",
+         "ChangeProductQATests", "MealCardSuggestionQATests", "ExpiredPantryQATests",
+         "PrepPutAwayQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",
@@ -47,13 +49,15 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Cooking › imported › end of ingredients", "Cooking › typed by hand › end of ingredients",
             "Menu › Your Meals with a meal made",
             # Pantry's Butter and Shop's Cream Sauce Base flour, so their percent and amount can be
-            # checked in every config (Hark's build 121 review, item 18). On a phone the sweep
-            # scrolls to each; an iPad keeps the shot with the row already in view.
+            # checked in every config (Hark's build 121 review, item 18). The sweep scrolls each
+            # up near the top in every config, so the shot always differs from the tab's.
             "Pantry › scrolled to Butter", "Shop › scrolled to Flour",
             # By Day at its Saturday, the typed recipe's Ingredients tab at its end, and a dish's
             # Save Some for Later with an ingredient skipped there and used later in the week, in
             # every config (Hark's build 121 review, round 4, items 2 and 3), and that tab's middle,
             # so every row's thumbnail is in some shot (Hark's qa/124 review, item 5).
+            # An expired pantry item is bought again and says Expired (Merrill's 1.0 report).
+            "Shop › Expired sour cream is on the list", "Pantry › Expired sour cream says Expired",
             "Menu › By Day › Saturday", "Recipe page › typed by hand › Ingredients › end",
             "Recipe page › typed by hand › Ingredients › middle",
             "Start Cooking › an ingredient skipped here and used later",
@@ -61,17 +65,72 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # of the typed recipe's cooking list, where its top and end leave rows between them
             # (Hark's review, build 121 round 2, items 1 and 6: Basil Pesto on the Duo).
             "Start Cooking › Steps scrolled", "Cooking › typed by hand › middle of ingredients",
+            # The imported recipe's middle too, and its recipe page's Ingredients end and middle
+            # (Hark's build 123 review, round 2, item 9).
+            "Cooking › imported › middle of ingredients",
+            "Recipe page › imported › Ingredients › end", "Recipe page › imported › Ingredients › middle",
             # What sits under a bottom fade as a screen opens, seen whole in a shot of its own
             # (Hark's build 121 round 2 review, item 2): the end of Account (where Account fits on
             # the screen, the same screen as it opens: an allowed look-alike), and the freeze card
-            # screen's two cards brought up under the week bar. The typed recipe's Add Nutrition
+            # screen's two cards brought up under the week bar (each left out where an earlier
+            # shot already shows its card whole: SHOWN_IN). The typed recipe's Add Nutrition
             # shows whole in its Nutrition shot, so its More menu has no end shot.
             "Face ID › Back from the background › end", "Shop › Freeze card › order",
-            "Shop › Freeze card › this week’s cost")
+            "Shop › Freeze card › this week’s cost",
+            # The starter's Ingredients end, in every config where the list doesn't fit under its
+            # heading (Hark's build 123 review, round 9, item 10, and round 10, item 7: SHOWN_IN).
+            "Recipe page › starter (Shared Recipes) › Ingredients › end",
+            # Household's version line in view, in every config, so a shot can be matched to a
+            # phone (Hark's build 123 review, round 12: the SE had none). Where Household fits,
+            # its own shot shows the line (SHOWN_IN; the sweep checks it's there).
+            "Household › Version")
+
+
+def twin_mismatches(files):
+    """Each light config whose published files differ from its dark twin's ("large-light" and
+    "large-dark"), given config -> set of file names: light and dark take the same shots at the
+    same places (Hark's build 123 review, round 9, item 10). A config with no twin is left to the
+    coverage check."""
+    problems = []
+    for light in sorted(c for c in files if c.endswith("-light")):
+        dark = light[:-len("light")] + "dark"
+        if dark not in files:
+            continue
+        only_light, only_dark = sorted(files[light] - files[dark]), sorted(files[dark] - files[light])
+        if only_light:
+            problems.append(f"{light} has what {dark} doesn't: {', '.join(only_light)}")
+        if only_dark:
+            problems.append(f"{dark} has what {light} doesn't: {', '.join(only_dark)}")
+    return problems
+
+
+# Required screens the test leaves out where a shot it already kept shows all of it, each with the
+# shots that can stand in (Hark's build 123 review, round 10, item 7: an end or card shot that
+# repeats the shot before it is dropped, not allowed as a look-alike). The UI tests decide from the
+# layout, which is the same in light and dark, and check every row they leave out is whole and
+# clear in the shot that stands in; the twin check catches a decision that differs.
+SHOWN_IN = {
+    "Shop › Freeze card › order": ("Shop › Freeze card",),
+    "Shop › Freeze card › this week’s cost": ("Shop › Freeze card › order", "Shop › Freeze card"),
+    "Recipe page › starter (Shared Recipes) › Ingredients › end": (
+        "Recipe page › starter (Shared Recipes) › Ingredients",),
+    "Household › Version": ("Household",),
+}
+
+
 def missing_screens(config, screens):
     """The required screens `config` ("small-dark") lacks, given the screen names it has. Every
-    config must have the same set (Hark's build 123 review, item 3)."""
-    return [r for r in REQUIRED if r not in screens and (config, r) not in COVERAGE_EXCEPTIONS]
+    config must have the same set (Hark's build 123 review, item 3), less a screen whose content
+    a shot in SHOWN_IN already shows."""
+    return [r for r in REQUIRED if r not in screens and (config, r) not in COVERAGE_EXCEPTIONS
+            and not any(s in screens for s in SHOWN_IN.get(r, ()))]
+
+
+def shown_elsewhere(screens):
+    """The SHOWN_IN screens left out of a config that has `screens`, each with the shot that
+    stands in for it, for the review to see."""
+    return [(r, next(s for s in SHOWN_IN[r] if s in screens)) for r in SHOWN_IN
+            if r not in screens and any(s in screens for s in SHOWN_IN[r])]
 
 
 # Required screens a config may lack, each with its reason. None since Hark's build 123 review
@@ -277,6 +336,16 @@ def main():
         print("\n".join(problems), file=sys.stderr)
         if os.environ.get("MISSING_OK") != "1":
             sys.exit("Screenshot coverage is incomplete (MISSING_OK=1 to publish anyway)")
+    # Light and dark have the same shots: a difference means a decision in the harness turned on
+    # a few points, and the review can't compare the pair. Never published.
+    files = collections.defaultdict(set)
+    for m in manifest:
+        config, name = m["file"].split("/", 1)
+        files[config].add(name)
+    twins = twin_mismatches(files)
+    if twins:
+        print("\n".join(twins), file=sys.stderr)
+        sys.exit("Light and dark screenshot sets differ: not publishing")
     # The same screen twice in one config (status bar and home indicator aside, under 1% changed)
     # is never published: build 122 passed four such pairs because the clock had moved on.
     try:
@@ -292,6 +361,9 @@ def main():
     # The named exceptions, so the review sees each one (Hark's build 122 round 4 review, item 10).
     for name, pair in qa_shot_compare.ALLOWED_PAIRS.items():
         print(f"Allowed look-alikes, {name}: {' and '.join(sorted(pair))}")
+    for c in configs:
+        for screen, shot in shown_elsewhere(screens[c]):
+            print(f"Not shot on {c}, {screen}: “{shot}” already shows it")
     for (config, screen), reason in sorted(COVERAGE_EXCEPTIONS.items()):
         if screen not in screens[config]:
             print(f"Not shot on {config}, {screen}: {reason}")

@@ -273,10 +273,12 @@ struct AddOnLabel: View {
     var body: some View {
         Text("Add-on")
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(Color(.systemBackground))
             .padding(.horizontal, DS.Space.xs)
             .padding(.vertical, DS.Space.hairline)
-            .background(.quaternary, in: .capsule)
+            // Solid, so it reads on any photo: grey text on a see-through pill over the garlic
+            // bread was under 4.5:1 (Hark, build 123).
+            .background(Color(.label), in: .capsule)
     }
 }
 
@@ -373,14 +375,16 @@ struct MenuChip: View {
     var isProminent = false
 
     var body: some View {
-        Label {
-            Text(text)
-        } icon: {
+        // The icon close to its word: a Label's own gap left the "Made" check floating off it
+        // (Hark's build 123 review, round 8).
+        HStack(spacing: DS.Space.xxs) {
             if let systemImage {
                 Image(systemName: systemImage)
+                    .accessibilityHidden(true)
             }
+            Text(text)
         }
-        .labelStyle(.titleAndIcon)
+        .accessibilityElement(children: .combine)
         .font(.caption2.weight(.semibold))
         .padding(.horizontal, DS.Space.s)
         .padding(.vertical, DS.Space.xxs)
@@ -406,6 +410,8 @@ struct ServingsStepper: View {
     /// What the label shortens to when it doesn't fit ("Serves 2"), instead of being cut off.
     var shortLabel: String?
     var style: Style = .card
+    /// Less padding at the capsule's ends, so a suggestion fits beside it on an iPad's card.
+    var tight = false
     var isBusy = false
     var canIncrease = true
     let decrease: () -> Void
@@ -448,7 +454,7 @@ struct ServingsStepper: View {
                 .opacity(canIncrease ? 1 : 0.4)
         }
         .foregroundStyle(foreground)
-        .padding(.horizontal, style == .bar ? 16 : 10)
+        .padding(.horizontal, style == .bar ? 16 : (tight ? 6 : 10))
         // The buttons carry the height now, so the capsule adds almost none of its own.
         .padding(.vertical, style == .bar ? 4 : 0)
         .background(.tint, in: .capsule)

@@ -35,35 +35,120 @@ final class AppSweepQATests: XCTestCase {
                 problems.append("\(tab): tapping the tab didn’t open it")
                 continue
             }
-            snap(app, "\(tab) (\(mode))")
+            let tabShot = capture(app)
+            keep(tabShot, "\(tab) (\(mode))")
             checkScreen(app, "\(tab) (\(mode))")
+            if tab == "Pantry" { checkPantrySearch(app, mode: mode) }
             checkNothingMissing(app, tab: tab, mode: mode)
             visitRows(app, tab: tab, mode: mode)
             if let row = Self.rowsToShow[tab] { snapRow(app, row, tab: tab, mode: mode) }
-            if tab == "Household" { checkVersion(app, mode: mode) }
+            if tab == "Household" { checkVersion(app, mode: mode, tabShot: tabShot) }
         }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
 
     /// A row on each of these tabs whose amount is checked in every config (Hark's build 121
     /// review, item 18): Butter's percentage and amount on Pantry, the Cream Sauce Base's flour on
-    /// Shop. Below the first screen on a phone, so the sweep scrolls to them; every config keeps
-    /// the shot, so all have the same set.
+    /// Shop. The sweep scrolls each up near the top of the screen; every config keeps the
+    /// shot, so all have the same set.
     static let rowsToShow = ["Pantry": "Butter", "Shop": "All-Purpose Flour"]
 
-    /// Brings `row` into view and keeps "Pantry › scrolled to Butter", in every config: a row
-    /// already in view on the tab (an iPad) is kept as it is, as the tab shot's allowed
-    /// look-alike (`QAShotCompare.allowedPairs`); one only partly in view is scrolled up.
+    /// Brings `row` up near the top of the screen and keeps "Pantry › scrolled to Butter", in
+    /// every config. Always scrolled, so the shot shows more of the list than the tab's own shot
+    /// does, the iPads included, where the row was already in view and the two shots were the
+    /// same (Hark's build 123 review, round 2, item 9).
     @MainActor
     private func snapRow(_ app: XCUIApplication, _ row: String, tab: String, mode: String) {
         let text = app.staticTexts[row].firstMatch
         if !Self.fullyInView(text, in: app) { reveal(text, in: app, maxSwipes: 12) }
+        bringNearTop(text, in: app)
         guard text.exists, Self.fullyInView(text, in: app) else {
             problems.append("\(tab) (\(mode)): no \(row) row in view to show")
             return
         }
         let short = row.split(separator: " ").last.map(String.init) ?? row
-        snap(app, "\(tab) › scrolled to \(short) (\(mode))")
+        // The shot shows the row it's named for (Hark's build 123 review, round 12: two Pantry
+        // shots read as swapped).
+        keep(capture(app), "\(tab) › scrolled to \(short) (\(mode))", showing: [row])
+    }
+
+    /// On a phone, Pantry's search field shows under the title as the tab opens, in light and
+    /// dark (Hark's build 123 review, round 12: folded away on the Duo in dark mode). An iPad's
+    /// search is a button in the bar.
+    @MainActor
+    private func checkPantrySearch(_ app: XCUIApplication, mode: String) {
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return }
+        let search = app.searchFields.firstMatch
+        let frame = search.exists ? search.frame : .zero
+        if frame.isEmpty || !app.frame.contains(frame) || frame.height < 30 {
+            problems.append("Pantry (\(mode)): the search field isn’t showing under the title (\(frame))")
+        }
+    }
+
+    /// Drags the list until `element` sits a fifth of the way down the screen (or under the bars
+    /// at the top, if they reach lower), as far as the list goes, coming back if a drag carries
+    /// it past (the iPad in landscape once left Butter's name under the top bar). Then no row
+    /// rests cut by the top bar: the first row in view starts whole under it.
+    @MainActor
+    private func bringNearTop(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<5 {
+            guard element.exists else { return }
+            let screen = app.frame
+            let target = max(Self.topEdge(app), screen.minY + screen.height * 0.2) + 16
+            let before = element.frame.minY
+            let distance = before - target
+            // Close enough: a short drag moves the list less than asked, and many of them only
+            // creep (the iPad in landscape).
+            guard abs(distance) > 24 else { break }
+            MenuQAChecks.dragList(app, by: max(min(distance, screen.height * 0.4), -screen.height * 0.4))
+            sleep(1)
+            // The list is at its top or its end.
+            if !element.exists || abs(element.frame.minY - before) < 2 { break }
+        }
+        // One move, down only: a row's last few points left under the bar show no text, and a
+        // move up to hide the cut row cut the next one, and so on (the flour went up under the
+        // iPad's week bar).
+        let edge = Self.topEdge(app)
+        let screen = app.frame
+        guard
+            let cut = app.cells.allElementsBoundByIndex.lazy.map(\.frame)
+                .first(where: { !$0.isEmpty && $0.minY < edge - 2 && $0.maxY > edge + 12 && $0.maxY < screen.maxY })
+        else { return }
+        let down = cut.minY - (edge + 4)
+        // A drag that short can land as a tap on the row: there and back instead.
+        if abs(down) < 16 {
+            MenuQAChecks.dragList(app, by: 60)
+            sleep(1)
+            MenuQAChecks.dragList(app, by: down - 60)
+        } else {
+            MenuQAChecks.dragList(app, by: max(down, -screen.height * 0.3))
+        }
+        sleep(1)
+    }
+
+    /// Where the list starts to show under what's pinned at the top: the bars the app reports,
+    /// or the navigation bar, whichever reaches lower.
+    @MainActor
+    private static func topEdge(_ app: XCUIApplication) -> CGFloat {
+        let screen = app.frame
+        let bars = (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < screen.midY }.map(\.frame.maxY)
+        let nav = app.navigationBars.firstMatch
+        let navBottom = nav.exists && !nav.frame.isEmpty ? nav.frame.maxY : screen.minY
+        return max(bars.max() ?? screen.minY, navBottom)
+    }
+
+    /// Whether `element` rests whole on the screen, clear of the bars and fades the app reports
+    /// and the tab bar.
+    @MainActor
+    private static func wholeInView(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists, !element.frame.isEmpty else { return false }
+        let frame = element.frame
+        let screen = app.frame
+        let covers = (FadeQAChecks.covers(app) ?? []).map(\.frame)
+        let tabBar = app.tabBars.firstMatch
+        let blocking = covers + (tabBar.exists && !tabBar.frame.isEmpty ? [tabBar.frame] : [])
+        return screen.contains(frame) && frame.minY > topEdge(app) - 1
+            && !blocking.contains { $0.intersects(frame.insetBy(dx: 0, dy: 1)) }
     }
 
     /// Whether `element` sits in the top 70% of the screen, clear of a pinned bottom bar and the
@@ -103,20 +188,43 @@ final class AppSweepQATests: XCTestCase {
         }
     }
 
-    /// Household's last line names the build as TestFlight numbers it ("Version 1.0 (121)"), the
+    /// Household's last line names the version and the build as TestFlight numbers it ("Version 1.0.1 (123)"), the
     /// number the matrix built with (BUILD_NUMBER), so a screenshot can be matched to a phone. The
     /// Household shot shows it.
+    ///
+    /// Every config has a shot with it in view (Hark's build 123 review, round 12: the SE had
+    /// none): "Household › Version" scrolled to it, or, where Household fits on the screen, the
+    /// Household shot itself, checked to show it whole (the publisher's SHOWN_IN).
     @MainActor
-    private func checkVersion(_ app: XCUIApplication, mode: String) {
+    private func checkVersion(_ app: XCUIApplication, mode: String, tabShot: QAShot) {
         let build = ProcessInfo.processInfo.environment["QA_BUILD_NUMBER"] ?? ""
         let version = app.staticTexts["household.version"].firstMatch
-        reveal(version, in: app, maxSwipes: 12)
+        let inTabShot = Self.wholeInView(version, in: app)
+        if !inTabShot {
+            reveal(version, in: app, maxSwipes: 12)
+            bringWhole(version, in: app)
+        }
         guard version.waitForExistence(timeout: 5) else {
             problems.append("Household (\(mode)): no version line")
             return
         }
-        if build.isEmpty || !version.label.hasSuffix("(\(build))") {
-            problems.append("Household (\(mode)): shows “\(version.label)”, want build \(build)")
+        if inTabShot {
+            print("QA-SKIP: “Household › Version (\(mode))” left out: the Household shot shows it whole")
+            if !tabShot.onScreen.contains(where: { $0.hasPrefix("Version ") }) {
+                problems.append("Household (\(mode)): the shot doesn’t show the version line")
+            }
+        } else if Self.wholeInView(version, in: app) {
+            keep(capture(app), "Household › Version (\(mode))", showing: ["Version "])
+        } else {
+            let covers = (FadeQAChecks.covers(app) ?? []).map(\.frame)
+            problems.append(
+                "Household (\(mode)): the version line won’t come into view: \(version.frame), covers \(covers)")
+        }
+        // The marketing version too: 1.0 is live, so this build must say 1.0.1 (Hark, build 123).
+        let marketing = ProcessInfo.processInfo.environment["QA_MARKETING_VERSION"] ?? ""
+        let want = "Version \(marketing) (\(build))"
+        if build.isEmpty || marketing.isEmpty || version.label != want {
+            problems.append("Household (\(mode)): shows “\(version.label)”, want “\(want)”")
         }
     }
 

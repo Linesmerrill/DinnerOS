@@ -108,7 +108,8 @@ final class BiometricSignInQATests: XCTestCase {
             let failuresBefore = testRun?.totalFailureCount ?? 0
             defer {
                 let passed = (testRun?.totalFailureCount ?? 0) == failuresBefore
-                print("QA-FACEID-STEP: \(passed ? "passed" : "FAILED"), no Face ID prompt after \(seconds)s in the background (\(mode))")
+                let result = passed ? "passed" : "FAILED"
+                print("QA-FACEID-STEP: \(result), no Face ID prompt after \(seconds)s in the background (\(mode))")
             }
             XCUIDevice.shared.press(.home)
             sleep(seconds)
@@ -127,7 +128,10 @@ final class BiometricSignInQATests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["Signed in with, Email"].waitForExistence(timeout: 5),
             "Account doesn’t say they signed in with email")
-        snap(app, "Face ID › Back from the background (\(mode))")
+        let opened = capture(app)
+        keep(opened, "Face ID › Back from the background (\(mode))")
+        // Every row's words start in line, icon or not (Hark's build 123 review).
+        var aligned = accountAlignmentProblems(app, opened, screen: "Account, as it opens (\(mode))")
         // The end of Account: the last rows rest whole above the tab bar, not washed out by its
         // fade, and are seen whole in a shot of their own (Hark's review, build 121 round 2: Sign
         // Out and Delete Account under the fade as Account opens on an SE and the Duo).
@@ -143,6 +147,8 @@ final class BiometricSignInQATests: XCTestCase {
         // look-alike, QAShotCompare.allowedPairs).
         keep(end, "Face ID › Back from the background › end (\(mode))")
         XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
+        aligned += accountAlignmentProblems(app, end, screen: "Account, at the end (\(mode))")
+        XCTAssertTrue(aligned.isEmpty, aligned.joined(separator: "\n"))
 
         // The app switcher: up from the bottom edge and held, then back to the app.
         openAppSwitcher(app)
@@ -164,6 +170,36 @@ final class BiometricSignInQATests: XCTestCase {
         assertOpenWithoutFaceID(app, after: "the background after a relaunch")
         setToggle(app, on: false)
         app.terminate()
+    }
+
+    /// Account's rows in full view, between the top bar and the tab bar, with where each one's
+    /// words start, measured from `shot`: they start in line (within a point).
+    @MainActor
+    private func accountAlignmentProblems(_ app: XCUIApplication, _ shot: QAShot, screen: String) -> [String] {
+        guard let image = shot.image else { return ["\(screen): no screenshot to measure"] }
+        let frame = app.frame
+        let tabBar = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame : .null
+        let barsAtTop = !tabBar.isNull && tabBar.midY < frame.midY
+        let navigationBottom =
+            app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : frame.minY
+        let top = max(navigationBottom, barsAtTop ? tabBar.maxY : frame.minY) + 8
+        let bottom = (!tabBar.isNull && !barsAtTop ? tabBar.minY : frame.maxY) - 8
+        let cells = app.cells.allElementsBoundByIndex.filter {
+            $0.exists && !$0.frame.isEmpty && $0.frame.minY >= top && $0.frame.maxY <= bottom && $0.frame.height >= 30
+        }
+        // Not a section's footer, which is listed as a row but sits on the page.
+        .filter { RowLayoutQAChecks.isOnCard(image, $0.frame) }
+        let names = cells.map { cell -> String in
+            let text = cell.staticTexts.firstMatch
+            let button = cell.buttons.firstMatch
+            let toggle = cell.switches.firstMatch
+            return [text, button, toggle].first { $0.exists && !$0.label.isEmpty }?.label ?? "row"
+        }
+        let starts = RowLayoutQAChecks.wordStarts(image, rows: cells.map(\.frame))
+        let measured = zip(names, starts).map { name, start in "\(name): \(start.map { "\(Int($0))" } ?? "?")" }
+        print("QA-INFO: \(screen): words start at \(measured)")
+        guard cells.count >= 2 else { return ["\(screen): fewer than two rows in view to line up"] }
+        return RowLayoutQAChecks.alignmentProblems(starts, names: names, screen: screen)
     }
 
     /// Signed in and nothing asking: no lock screen, no system prompt, not signed out.
@@ -295,6 +331,10 @@ final class BiometricSignInQATests: XCTestCase {
         assertFitsOnScreen(app)
         snap(app, "Sign-in › Face ID (\(mode))")
         assertSignInButtonsMatch(app, faceID: true)
+        // Cased like the buttons above it, "Sign in with Face ID" (Hark's build 123 review,
+        // round 11: it read "Sign in with email"). Only where the API offers it.
+        let email = app.buttons["signIn.email.open"].firstMatch
+        if email.exists { XCTAssertEqual(email.label, "Sign in with Email") }
         faceIDButton(app).tap()
         XCTAssertTrue(householdTab(app).waitForExistence(timeout: 20), "Sign in with Face ID didn’t sign in")
         setToggle(app, on: false)
@@ -494,12 +534,12 @@ final class BiometricSignInQATests: XCTestCase {
         XCTAssertTrue(householdTab(app).waitForExistence(timeout: 30), "The app didn’t open after sign-in")
     }
 
-    /// Signs in through "Sign in with email" as a registered person, then past the welcome.
+    /// Signs in through "Sign in with Email" as a registered person, then past the welcome.
     @MainActor
     private func signInWithEmail(_ app: XCUIApplication, _ person: EmailPerson) {
         let open = app.buttons["signIn.email.open"]
         guard open.waitForExistence(timeout: 15) else {
-            XCTFail("No Sign in with email: the local API needs build 123's development email accounts")
+            XCTFail("No Sign in with Email: the local API needs build 123's development email accounts")
             return
         }
         open.tap()

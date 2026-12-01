@@ -125,14 +125,43 @@ final class ShoppingStore {
     /// The shown week's newest handoff with a line still pending, for the banner.
     private(set) var openHandoff: ShoppingHandoff?
     /// The shown week's prep checklist (docs/shopping-providers.md#the-prep-plan). Loaded
-    /// whenever the week changes, so both Shop and Pantry can offer it.
-    private(set) var prepSession: PrepSession?
+    /// whenever the week changes, so both Shop and Pantry can offer it. Answers given on this
+    /// phone show at once, laid over the API's copy until it confirms them.
+    var prepSession: PrepSession? {
+        guard let serverPrepSession, let householdID else { return serverPrepSession }
+        return serverPrepSession.applying(
+            pendingPrepAnswers.filter { $0.householdID == householdID && $0.week == week.description })
+    }
+    /// The API's copy of the shown week's prep checklist.
+    private var serverPrepSession: PrepSession?
     private(set) var isLoadingPrep = false
+    /// Cards answered on this phone that the API hasn't confirmed yet, oldest first, for every
+    /// household this device used. Saved on the phone so they survive the app closing.
+    private(set) var pendingPrepAnswers: [PendingPrepAnswer] = []
+    /// A save that keeps failing, for "Couldn't save Ground Pork. Trying again."
+    private(set) var prepSaveProblem: PrepSaveProblem?
+
+    /// An answer the API hasn't taken after a few tries. It's still kept and still retried.
+    struct PrepSaveProblem: Equatable {
+        let answerID: UUID
+        let name: String
+
+        var message: String { String(localized: "Couldn’t save \(name). Trying again.") }
+    }
 
     /// Cards still to answer, in order. Empty when the week needs no prepping, or when the
     /// household has already been through it.
     var openPrepCards: [PrepCard] {
         (prepSession?.cards ?? []).filter { !$0.isAnswered }
+    }
+    /// The open handoff while it still has something to ask about: `nil` once every line not
+    /// yet confirmed was put away on the checklist. A pack put away was plainly ordered and is
+    /// already in the pantry, so "Did You Order These?" would only add it twice (Hark's build
+    /// 123 review, round 12). Reads the checklist as answered on this phone, so the question
+    /// clears the moment the last item is put away, offline or with saves still on their way.
+    var handoffToReview: ShoppingHandoff? {
+        guard let openHandoff, !openHandoff.linesToReview(after: prepSession).isEmpty else { return nil }
+        return openHandoff
     }
     /// The handoff "Did you order these?" asks about. The app shell presents it.
     private(set) var confirmationPrompt: ShoppingHandoff?
@@ -273,6 +302,20 @@ final class ShoppingStore {
     @ObservationIgnored var onPantryChanged: (@MainActor () async -> Void)?
 
     @ObservationIgnored private var prepGeneration = 0
+    /// Sends `pendingPrepAnswers`, one at a time. Owned by the store, so closing the checklist
+    /// never cancels a save.
+    @ObservationIgnored private var prepFlushTask: Task<Void, Never>?
+    /// Bumped for each new sender, so one stopped by a sign-out can't clear its successor.
+    @ObservationIgnored private var prepFlushGeneration = 0
+    /// The wait before the next try; cancelled to try again at once.
+    @ObservationIgnored private var prepRetryWait: Task<Void, Never>?
+    /// Waits between tries of a save that failed: short at first, then every 30 seconds.
+    @ObservationIgnored var prepRetryDelays: [Duration] = [
+        .seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(30),
+    ]
+    /// Failed tries in a row before the checklist says a save is having trouble.
+    @ObservationIgnored var prepProblemAfter = 3
+    static let pendingPrepAnswersKey = "shopping.pendingPrepAnswers"
     @ObservationIgnored private let session: AuthSession
     @ObservationIgnored private let api: ShoppingAPI?
     @ObservationIgnored private let checks: any GroceryCheckStorage
@@ -311,6 +354,11 @@ final class ShoppingStore {
             let saved = try? JSONDecoder().decode([PendingTripStore].self, from: data)
         {
             pendingTrips = saved
+        }
+        if let data = defaults.data(forKey: Self.pendingPrepAnswersKey),
+            let saved = try? JSONDecoder().decode([PendingPrepAnswer].self, from: data)
+        {
+            pendingPrepAnswers = saved
         }
         self.session = session
         self.api = api
@@ -378,6 +426,8 @@ final class ShoppingStore {
         self.householdID = householdID
         userID = currentUserID
         week = currentWeek
+        // Answers given before the app last closed go now.
+        startPrepSaves()
     }
 
     func setPermissions(canEdit: Bool, canConfirm: Bool) {
@@ -1129,6 +1179,7 @@ final class ShoppingStore {
     /// The app came back to the foreground, often from Walmart: asks about the week's open
     /// handoff, unless its links aren't all opened yet or the member said "Not yet".
     func appDidBecomeActive() async {
+        retryPrepSavesNow()
         await refreshOpenHandoff(presenting: true)
     }
 
@@ -1149,7 +1200,7 @@ final class ShoppingStore {
                 confirmationPrompt = nil
             }
             guard presenting, let latest, canConfirm, confirmationPrompt == nil,
-                !dismissedHandoffIDs.contains(latest.id)
+                !dismissedHandoffIDs.contains(latest.id), !latest.linesToReview(after: prepSession).isEmpty
             else { return }
             if let progress = linkProgress, progress.handoff.id == latest.id, !progress.isFinished {
                 return
@@ -1179,7 +1230,7 @@ final class ShoppingStore {
                 try await api.prepSession(householdID: householdID, week: week, accessToken: token)
             }
             guard started == prepGeneration, week == self.week else { return }
-            prepSession = loaded
+            serverPrepSession = loaded
         } catch is CancellationError {
         } catch {
             Self.logger.notice("Prep session failed to load: \(Self.describe(error), privacy: .public)")
@@ -1187,44 +1238,144 @@ final class ShoppingStore {
     }
 
     /// Finishes a card: the week's need stays out of the freezer and the rest is sealed in
-    /// `portions`, or the suggested count when that is nil. The API is idempotent per
-    /// hand-off line, so a retry never seals twice.
-    @discardableResult
-    func completePrepCard(_ card: PrepCard, portions: Int?) async throws -> PrepCard {
-        let (api, householdID) = try requireHousehold()
-        let week = week
-        let result = try await session.authorized { token in
-            try await api.completePrepCard(
-                householdID: householdID, week: week, cardID: card.id, portions: portions, accessToken: token)
-        }
-        apply(result, for: week)
-        // Finishing a card writes a frozen pantry item, so the pantry and the bell follow.
-        await onPantryChanged?()
-        return result.card
+    /// `portions`, or the suggested count when that is nil. Shown at once and saved in the
+    /// background (`startPrepSaves`); the API is idempotent per hand-off line, so a retry
+    /// never seals twice.
+    func completePrepCard(_ card: PrepCard, portions: Int?) {
+        answerPrepCard(card, as: .done, portions: portions)
     }
 
-    /// "Not this one." Records nothing in the pantry and leaves the card in the list.
-    @discardableResult
-    func skipPrepCard(_ card: PrepCard) async throws -> PrepCard {
-        let (api, householdID) = try requireHousehold()
-        let week = week
-        let result = try await session.authorized { token in
-            try await api.skipPrepCard(householdID: householdID, week: week, cardID: card.id, accessToken: token)
-        }
-        apply(result, for: week)
-        return result.card
+    /// "Not this one." Records nothing in the pantry and leaves the card in the list. Shown at
+    /// once and saved in the background.
+    func skipPrepCard(_ card: PrepCard) {
+        answerPrepCard(card, as: .skipped, portions: nil)
     }
 
+    private func answerPrepCard(_ card: PrepCard, as status: PrepCardStatus, portions: Int?) {
+        guard let householdID else { return }
+        pendingPrepAnswers.append(
+            PendingPrepAnswer(
+                householdID: householdID, week: week.description, cardID: card.id, name: card.name,
+                status: status, portions: portions))
+        savePrepAnswers()
+        startPrepSaves()
+    }
+
+    /// Try Again, a connection that came back, or the app coming forward: the next try goes
+    /// now instead of after its wait.
+    func retryPrepSavesNow() {
+        prepRetryWait?.cancel()
+        startPrepSaves()
+    }
+
+    /// Starts sending the waiting answers unless that's already happening.
+    func startPrepSaves() {
+        guard api != nil, prepFlushTask == nil, !pendingPrepAnswers.isEmpty else { return }
+        prepFlushGeneration += 1
+        let generation = prepFlushGeneration
+        prepFlushTask = Task { [weak self] in await self?.sendPrepAnswers(generation: generation) }
+    }
+
+    /// Sends the waiting answers oldest first, so two answers to one card land in the order they
+    /// were given. A failed save is tried again after a wait, and keeps its place: nothing
+    /// behind it jumps ahead. One the API refuses outright (the card is gone) is dropped.
+    private func sendPrepAnswers(generation: Int) async {
+        defer { if generation == prepFlushGeneration { prepFlushTask = nil } }
+        guard let api else { return }
+        var failures = 0
+        var froze = false
+        while let next = pendingPrepAnswers.first, generation == prepFlushGeneration, !Task.isCancelled {
+            guard let week = ISOWeek(next.week) else {
+                dropPrepAnswer(next)
+                continue
+            }
+            do {
+                let result = try await session.authorized { token in
+                    switch next.status {
+                    case .skipped:
+                        try await api.skipPrepCard(
+                            householdID: next.householdID, week: week, cardID: next.cardID, accessToken: token)
+                    case .done, .pending:
+                        try await api.completePrepCard(
+                            householdID: next.householdID, week: week, cardID: next.cardID,
+                            portions: next.portions, accessToken: token)
+                    }
+                }
+                failures = 0
+                dropPrepAnswer(next)
+                if next.householdID == householdID { apply(result, for: week) }
+                if next.status == .done { froze = true }
+            } catch is CancellationError {
+                break
+            } catch let error as APIError where Self.isRefused(error) {
+                Self.logger.notice("Dropped a prep answer the API refused: \(Self.describe(error), privacy: .public)")
+                failures = 0
+                dropPrepAnswer(next)
+                if next.householdID == householdID, next.week == self.week.description { await loadPrepSession() }
+            } catch AuthSessionError.signedOut {
+                break
+            } catch {
+                failures += 1
+                Self.logger.notice("Prep answer didn’t save: \(Self.describe(error), privacy: .public)")
+                if failures >= prepProblemAfter, pendingPrepAnswers.first?.id == next.id {
+                    prepSaveProblem = PrepSaveProblem(answerID: next.id, name: next.name)
+                }
+                let delay: Duration =
+                    prepRetryDelays.isEmpty ? .seconds(30) : prepRetryDelays[min(failures, prepRetryDelays.count) - 1]
+                let wait = Task<Void, Never> { try? await Task.sleep(for: delay) }
+                prepRetryWait = wait
+                await wait.value
+                prepRetryWait = nil
+            }
+        }
+        // Finishing a card writes a frozen pantry item, so the pantry and the bell follow, once
+        // for the lot and never in the checklist's way.
+        if froze, let onPantryChanged {
+            Task { await onPantryChanged() }
+        }
+    }
+
+    private func dropPrepAnswer(_ answer: PendingPrepAnswer) {
+        pendingPrepAnswers.removeAll { $0.id == answer.id }
+        if prepSaveProblem?.answerID == answer.id { prepSaveProblem = nil }
+        savePrepAnswers()
+    }
+
+    private func savePrepAnswers() {
+        if pendingPrepAnswers.isEmpty {
+            defaults.removeObject(forKey: Self.pendingPrepAnswersKey)
+        } else if let data = try? JSONEncoder().encode(pendingPrepAnswers) {
+            defaults.set(data, forKey: Self.pendingPrepAnswersKey)
+        }
+    }
+
+    /// A 4xx the same request would get again: the card or week is gone. Not a 401 (signed
+    /// out), a 408 or a 429, which are worth another try.
+    private static func isRefused(_ error: APIError) -> Bool {
+        switch error {
+        case .server(let status, _, _, _):
+            return (400..<500).contains(status) && ![401, 408, 429].contains(status)
+        case .decoding:
+            // It saved; only the answer didn't read. The checklist reloads instead.
+            return true
+        case .transport, .invalidResponse:
+            return false
+        }
+    }
+
+    /// The API's copy after a save. A response for another week, or from before a load that
+    /// started later, is left out; answers still waiting stay laid over it.
     private func apply(_ result: PrepCardResult, for week: ISOWeek) {
         guard week == self.week else { return }
         prepGeneration += 1
-        prepSession = result.session
+        isLoadingPrep = false
+        serverPrepSession = result.session
     }
 
     /// Asks about the open handoff now, from the banner.
     func reviewOpenHandoff() {
-        guard canConfirm, let openHandoff else { return }
-        confirmationPrompt = openHandoff
+        guard canConfirm, let handoffToReview else { return }
+        confirmationPrompt = handoffToReview
     }
 
     /// "Not yet": closes the question without recording anything.
@@ -1244,6 +1395,7 @@ final class ShoppingStore {
     {
         let (api, householdID) = try requireHousehold()
         let started = scope
+        let request = Self.sparingPutAwayStillSaving(request, handoffID: handoff.id, pending: pendingPrepAnswers)
         let response: ConfirmShoppingOrderResponse
         do {
             response = try await sendConfirmation(request, handoffID: handoff.id, api: api, householdID: householdID)
@@ -1276,6 +1428,19 @@ final class ShoppingStore {
             }
         }
         return response
+    }
+
+    /// The confirm request, minus "skip the rest" while an item of this order put away on the
+    /// checklist is still saving: the API doesn't know it's put away yet, so it would mark it
+    /// not ordered, which takes it off the checklist and refuses the save. The lines left
+    /// unchecked are then asked about again later, which is the safe side.
+    nonisolated static func sparingPutAwayStillSaving(
+        _ request: ConfirmShoppingOrderRequest, handoffID: String, pending: [PendingPrepAnswer]
+    ) -> ConfirmShoppingOrderRequest {
+        guard case .lines(let lines, true) = request,
+            pending.contains(where: { $0.status == .done && $0.cardID.hasPrefix(handoffID + ":") })
+        else { return request }
+        return .lines(lines, skipRest: false)
     }
 
     private func sendConfirmation(
@@ -1753,6 +1918,14 @@ final class ShoppingStore {
         // Picks made offline belong to the account signing out.
         pendingTrips = []
         savePendingTrips()
+        // So do put-away answers still waiting to save.
+        prepFlushTask?.cancel()
+        prepFlushTask = nil
+        prepFlushGeneration += 1
+        prepRetryWait?.cancel()
+        pendingPrepAnswers = []
+        prepSaveProblem = nil
+        savePrepAnswers()
         householdID = nil
         userID = nil
         dismissedHandoffIDs = []
@@ -1773,7 +1946,7 @@ final class ShoppingStore {
         refreshError = nil
         packageOverrides = [:]
         prepGeneration += 1
-        prepSession = nil
+        serverPrepSession = nil
         isLoadingPrep = false
         isCreatingHandoff = false
         productReview = nil

@@ -174,6 +174,10 @@ struct HouseholdView: View {
         // spacing is gap enough (build 122, Hark's review item 16: too large on the Duo).
         .listSectionSpacing(.compact)
         .contentMargins(.top, 0, for: .scrollContent)
+        // Room at the end, as on the tab's own pages, so the version line scrolls clear of the
+        // fade above the tab bar: it rested in it on a small iPhone (Hark's build 123 review,
+        // round 12: no shot showed "Version 1.0.1 (123)" whole).
+        .contentMargins(.bottom, DS.Size.tabBarScrimFade, for: .scrollContent)
         .dsReadableForm()
         // The shared tab header: a small title in the bar, with the household's name one step
         // down in the card, so the tab never shows two large titles (build 121).
@@ -237,7 +241,6 @@ struct HouseholdView: View {
     /// where `BuildChannel.showsCompWording` allows it, never in a Release build.
     private var plusLine: String? {
         guard let plus, plus.isEnabled, let status = plus.status else { return nil }
-        guard status.active else { return String(localized: "No Plus yet") }
         return PlusText.status(status, channel: BuildChannelStore.shared.channel)
     }
 
@@ -286,8 +289,13 @@ struct HouseholdView: View {
 
     private var signOutSection: some View {
         Section {
-            Button("Sign Out", role: .destructive) {
+            Button(role: .destructive) {
                 isConfirmingSignOut = true
+            } label: {
+                // In the icon column like Delete Account under it, so the words line up.
+                DSIconRow(systemImage: "rectangle.portrait.and.arrow.right", tint: DS.Colors.destructive) {
+                    Text("Sign Out")
+                }
             }
             .accessibilityHint("Signs you out of \(configuration.displayName) on this device.")
             // Attached to the button, not the list: on iOS 26 the dialog is a popover
@@ -465,19 +473,21 @@ struct HouseholdView: View {
     private func notificationsRow(_ push: PushNotificationStore) -> some View {
         switch push.authorization {
         case .authorized:
-            LabeledContent("Notifications", value: String(localized: "On"))
+            AccountInfoRow(title: String(localized: "Notifications"), systemImage: "bell") {
+                Text("On")
+            }
         case .notDetermined:
             Button {
                 Task { await push.requestAuthorizationIfNeeded() }
             } label: {
-                DSIconRow(systemImage: "bell.badge") { Text("Turn on notifications") }
+                DSIconRow(systemImage: "bell.badge") { Text("Turn On Notifications") }
             }
             .accessibilityHint("Lets order-day and low-stock reminders reach this phone.")
         case .denied:
             Button {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
             } label: {
-                DSIconRow(systemImage: "bell.slash") { Text("Turn on notifications in Settings") }
+                DSIconRow(systemImage: "bell.slash") { Text("Turn On Notifications in Settings") }
             }
             .accessibilityHint("Notifications are off for DinnerOS on this phone.")
         }
@@ -488,10 +498,12 @@ struct HouseholdView: View {
         let user = me?.user ?? session.currentUser
         Section {
             if let user {
-                LabeledContent("Name") {
+                // Every row has an icon, so the words start at the same place in each (Hark's build
+                // 123 review: Name and Email sat left of Turn On Notifications).
+                AccountInfoRow(title: String(localized: "Name"), systemImage: "person") {
                     Text(user.displayName.isEmpty ? String(localized: "Not provided") : user.displayName)
                 }
-                LabeledContent("Email") {
+                AccountInfoRow(title: String(localized: "Email"), systemImage: "at") {
                     Text(user.primaryEmail ?? String(localized: "Not shared"))
                 }
             }
@@ -502,7 +514,7 @@ struct HouseholdView: View {
                 biometricRow(biometricLock, kind: kind)
             }
             if let me, !me.identities.isEmpty {
-                LabeledContent("Signed in with") {
+                AccountInfoRow(title: String(localized: "Signed in with"), systemImage: "key") {
                     Text(me.identities.map { $0.name ?? Self.providerName($0.provider) }.formatted(.list(type: .and)))
                 }
             }
@@ -616,6 +628,41 @@ struct HouseholdView: View {
 }
 
 /// One member, with a menu of the actions the current user may take.
+/// "Name   Owen Price" with an icon in the icon column, so its title lines up with the icon
+/// rows (Turn On Notifications, Sign in with Face ID) in the same card. A value too long for the
+/// line (a long email) goes under the title, in line with it, not under the icon.
+private struct AccountInfoRow<Value: View>: View {
+    let title: String
+    let systemImage: String
+    @ViewBuilder let value: () -> Value
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+            Image(systemName: systemImage)
+                .foregroundStyle(DS.Colors.accent)
+                .dsIconColumn()
+                .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                    Text(title)
+                    Spacer(minLength: DS.Space.s)
+                    value()
+                        .lineLimit(1)
+                        .foregroundStyle(DS.Colors.secondaryText)
+                }
+                VStack(alignment: .leading, spacing: DS.Space.hairline) {
+                    Text(title)
+                    value()
+                        .foregroundStyle(DS.Colors.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        // Read as one, "Name, Owen Price", as a plain LabeledContent reads.
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct HouseholdMemberRow: View {
     let member: HouseholdMember
     let isCurrentUser: Bool

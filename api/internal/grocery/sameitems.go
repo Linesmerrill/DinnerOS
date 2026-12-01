@@ -92,7 +92,7 @@ func (s SameItems) Pantry(stock PantryStock) PantryStock {
 	out := PantryStock{
 		InStock: maps.Clone(stock.InStock), OutOfStock: maps.Clone(stock.OutOfStock),
 		InFreezer: maps.Clone(stock.InFreezer), Amounts: maps.Clone(stock.Amounts),
-		Uncertain: maps.Clone(stock.Uncertain),
+		Uncertain: maps.Clone(stock.Uncertain), Expired: maps.Clone(stock.Expired),
 	}
 	known := func(k string) bool { return stock.InStock[k] || stock.OutOfStock[k] || stock.InFreezer[k] }
 	// The pantry key each kept key reads from, when it isn't its own.
@@ -120,6 +120,12 @@ func (s SameItems) Pantry(stock PantryStock) PantryStock {
 		}
 		out.InStock, out.OutOfStock, out.InFreezer, out.Uncertain =
 			set(out.InStock), set(out.OutOfStock), set(out.InFreezer), set(out.Uncertain)
+		if e, ok := stock.Expired[variant]; ok {
+			if out.Expired == nil {
+				out.Expired = map[string]Expired{}
+			}
+			out.Expired[kept] = e
+		}
 		if a, ok := stock.Amounts[variant]; ok {
 			if out.Amounts == nil {
 				out.Amounts = map[string]Amount{}

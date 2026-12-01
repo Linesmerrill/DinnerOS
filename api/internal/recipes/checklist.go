@@ -45,6 +45,9 @@ type CookIngredient struct {
 	Components []string
 	// LeftOver is what the steps don't use of it ("¾ tsp"), or empty.
 	LeftOver string
+	// Used is what the steps use of it when some is left over ("¼", "3
+	// wedges"), or empty when that doesn't read in its own unit.
+	Used string
 }
 
 // CookPart is one step's share of an ingredient: "2 Tbsp" in step 1.
@@ -110,6 +113,9 @@ func checklistIngredients(r Recipe, in Instructions) []CookIngredient {
 		}
 		if st.LeftOver != nil && !ci.LeftOut && !single {
 			ci.LeftOver = st.LeftOver.Text()
+			if st.Used != nil && st.Amount != nil && (st.Used.Unit == st.Amount.Unit || st.Used.Unit == "wedge") {
+				ci.Used = st.Used.Text()
+			}
 		}
 		if st.Component != nil && !ci.LeftOut && !single {
 			ci.Components = st.Component.Parts
@@ -212,6 +218,15 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 				}
 				amountText = seg.Amount.Quantity.Format()
 			}
+			// "half the scallion greens": a part of a scallion has no count of
+			// its own, so "1 | Scallion greens" read as one of something that
+			// isn't a whole scallion. The share reads as the step says it
+			// (Hark's build 123 review, round 9, item 4).
+			sharePrep := ""
+			if splitPart(partWord) && seg.Amount != nil && isCountUnit(seg.Amount.Unit) {
+				amountText = ""
+				sharePrep = shareWord(clause)
+			}
 			name := ing.Name
 			if partWord != "" {
 				name = singularName(ing.Name) + " " + partWord
@@ -219,6 +234,10 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 			// "Crushed Tomatoes, crushed" says nothing. "lime zest, half the
 			// cilantro": the zest is the lime's, not done to the cilantro.
 			prep := PrepWords(clause + seg.Prep + " ")
+			if sharePrep != "" {
+				prep = strings.TrimPrefix(sharePrep+", "+prep, ", ")
+				prep = strings.TrimSuffix(prep, ", ")
+			}
 			if i > 1 && step.Segments[i-2].Kind == SegmentIngredient {
 				if lc := strings.ToLower(step.Segments[i-1].Text); strings.HasPrefix(lc, " zest") || strings.HasPrefix(lc, " juice") {
 					prep = ""
@@ -228,10 +247,16 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 				prep = ""
 			}
 			// "thinly slice green pepper into strips": how it's cut comes after the name.
+			// "cut each pita into quarters": with no prep word before the
+			// name, the cut still needs its verb, so it never reads "into
+			// quarters" alone (Hark's build 123 review).
 			if tail := TrailingPrep(after); tail != "" {
-				if prep != "" {
+				switch {
+				case prep != "":
 					prep += " " + tail
-				} else {
+				case strings.HasPrefix(tail, "into "):
+					prep = "cut " + tail
+				default:
 					prep = tail
 				}
 			}
@@ -318,6 +343,7 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 			groups = append(groups, CookStepGroup{Index: step.Index, Items: items})
 		}
 	}
+	wholeAmountWhereOnlyUsed(groups, byIndex, measuredIn)
 	// Have Ready leads every recipe: each ingredient with the whole recipe's
 	// amount, to gather before the first step (decision 635). A blend made at
 	// home says to mix it first; butter or cream cheese a later step uses says
@@ -432,6 +458,9 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 		}
 	}
 	groups = kept
+	for _, ci := range all {
+		wholeCutNote(groups, ci)
+	}
 	ready := make([]CookStepItem, 0, len(all))
 	for _, ci := range all {
 		row := readyItem(ci)
@@ -445,6 +474,16 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 		// review item 10).
 		if ci.LeftOver != "" && row.Prep == "" && len(row.Parts) == 0 {
 			row.Prep = leftOverNote(groups, ci)
+			// One step uses one measured amount of it: Have Ready lists that
+			// amount, "¼ tsp Turmeric, for step 1, ¾ tsp left over", not the
+			// packet's 1 tsp the steps never use (Hark's build 123 review,
+			// round 8). A counted one (an onion, a lime) keeps the whole: the
+			// cook takes out the whole one.
+			if used, rest, ok := strings.Cut(row.Prep, " for step "); ok && !strings.HasPrefix(row.Prep, "for ") &&
+				!strings.HasPrefix(rest, "s ") && strings.ContainsFunc(used, unicode.IsLetter) {
+				row.AmountText = used
+				row.Prep = "for step " + rest
+			}
 		}
 		// Butter cut up ahead for a step that uses only some of it says
 		// what's left too: "cut into pieces, for step 4, 1 ½ tsp left over".
@@ -464,6 +503,40 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 }
 
 var oneQuantity = ingredients.NewQuantity(1, 1)
+
+// wholeAmountWhereOnlyUsed gives an ingredient that one step alone uses, and
+// no step measures, the whole recipe's amount in that step: "a drizzle of oil"
+// is the recipe's 1 tsp Cooking Oil, and "top with crispy fried onions" its 1
+// pack, not a row with no amount (Hark's build 123 review, round 10). The step
+// text stays as the card wrote it. A share of it ("scallion whites"), one
+// the steps use only some of, and one to taste keep no amount.
+func wholeAmountWhereOnlyUsed(groups []CookStepGroup, byIndex map[int]CookIngredient, measuredIn map[int]int) {
+	stepsUsing := map[int]int{}
+	for _, g := range groups {
+		seen := map[int]bool{}
+		for _, it := range g.Items {
+			if it.IngredientIndex == NoIngredient || it.LeftOut || seen[it.IngredientIndex] {
+				continue
+			}
+			seen[it.IngredientIndex] = true
+			stepsUsing[it.IngredientIndex]++
+		}
+	}
+	for _, g := range groups {
+		for i, it := range g.Items {
+			ci, ok := byIndex[it.IngredientIndex]
+			if !ok || it.IngredientIndex == NoIngredient || it.LeftOut || it.AmountText != "" ||
+				ci.AmountText == "" || ci.LeftOver != "" || it.Name != ci.Name || stepsUsing[it.IngredientIndex] != 1 ||
+				strings.Contains(it.Prep, "from step") || strings.Contains(it.Prep, "to taste") {
+				continue
+			}
+			if _, measured := measuredIn[it.IngredientIndex]; measured {
+				continue
+			}
+			g.Items[i].AmountText = ci.AmountText
+		}
+	}
+}
 
 // leftOverNote is where an ingredient the steps don't use all of goes, and
 // what's left: "¼ tsp for step 1, ¾ tsp left over".
@@ -490,6 +563,45 @@ func leftOverNote(groups []CookStepGroup, ci CookIngredient) string {
 		return fmt.Sprintf("for step %d, %s left over", stepNums[0], ci.LeftOver)
 	}
 	return fmt.Sprintf("for steps %s, %s left over", joinSteps(stepNums), ci.LeftOver)
+}
+
+// wholeCutNote finishes the story of an ingredient cut whole in one step
+// and only partly used after: "Halve 1 lime" lists "1 | Lime, halved, ½ for
+// step 3, ½ left over", so its 1 doesn't read as all of it used against Have
+// Ready's "½ left over" (build 123, Hark's review item 8).
+func wholeCutNote(groups []CookStepGroup, ci CookIngredient) {
+	if ci.LeftOver == "" || ci.LeftOut || ci.AmountText == "" {
+		return
+	}
+	for gi, g := range groups {
+		for i, it := range g.Items {
+			if it.IngredientIndex != ci.Index || it.AmountText != ci.AmountText || it.LeftOut ||
+				strings.Contains(it.Prep, "from step") || strings.Contains(it.Prep, "left over") {
+				continue
+			}
+			// The later steps that take their share of what this step cut:
+			// the whole amount is cut here, so every later use is from it.
+			var later []int
+			for _, lg := range groups[gi+1:] {
+				for _, lt := range lg.Items {
+					if lt.IngredientIndex == ci.Index && !lt.LeftOut && (lt.AmountText != "" || strings.Contains(lt.Prep, "from step")) &&
+						!slices.Contains(later, lg.Index) {
+						later = append(later, lg.Index)
+					}
+				}
+			}
+			note := ci.LeftOver + " left over"
+			switch {
+			case ci.Used == "" || len(later) == 0:
+			case len(later) == 1:
+				note = fmt.Sprintf("%s for step %d, %s", ci.Used, later[0], note)
+			default:
+				note = fmt.Sprintf("%s for steps %s, %s", ci.Used, joinSteps(later), note)
+			}
+			g.Items[i].Prep = strings.TrimPrefix(it.Prep+", "+note, ", ")
+		}
+		groups[gi] = g
+	}
 }
 
 // joinSteps is "1, 2 and 5".
@@ -560,6 +672,7 @@ var prepFillers = map[string]bool{
 	"and": true, "or": true, "the": true, "a": true, "an": true, "then": true, "from": true, "half": true,
 	"of": true, "your": true, "remaining": true, "tsp": true, "tbsp": true, "cup": true, "cups": true,
 	"oz": true, "clove": true, "cloves": true, "lb": true, "g": true, "can": true, "cans": true,
+	"each": true,
 }
 
 // closeFillers may sit between a participle and its ingredient: "diced 1 Tbsp butter".
@@ -797,6 +910,29 @@ func leadingPart(text string) string {
 	for _, part := range []string{"whites", "greens", "wedges", "zest"} {
 		if strings.HasPrefix(lower, " "+part) {
 			return part
+		}
+	}
+	return ""
+}
+
+// splitPart is true for a part an ingredient was split into ("whites",
+// "greens"), which has no count of its own.
+func splitPart(word string) bool {
+	return word == "whites" || word == "greens"
+}
+
+func isCountUnit(unit string) bool {
+	return unit == "" || unit == "count"
+}
+
+// shareWord is how much of a split part a clause takes, in its own words:
+// "stir in half the" is "half". "" when it names no share.
+func shareWord(clause string) string {
+	lower := strings.TrimSpace(strings.ToLower(clause))
+	lower = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(lower, " the"), " of"))
+	for _, share := range []string{"half", "a third", "a quarter", "a few", "some"} {
+		if strings.HasSuffix(lower, " "+share) || lower == share {
+			return share
 		}
 	}
 	return ""

@@ -34,7 +34,20 @@ const UnresolvedKeyPrefix = "name:"
 // An in-stock item in the freezer goes to InFreezer instead, so its line is
 // fromFreezer: still on the list, so somebody remembers to take it out, but
 // not bought again (freezer.go).
+//
+// An item whose date (ExpiresOn) is before today, in UTC, counts as none at
+// home; GroceryPantryOn takes the household's own today.
 func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocery.PantryStock, error) {
+	return s.GroceryPantryOn(ctx, householdID, s.now().UTC().Format(DateLayout))
+}
+
+// GroceryPantryOn is GroceryPantry on the calendar date today (DateLayout,
+// the household's own). An in-stock or low item dated before today is
+// expired, or past its best-by date: it counts as none at home, so the week
+// buys what it needs, and grocery.PantryStock.Expired names it so the list
+// can say why (Merrill's 1.0 report: sour cream that expired showed In Stock
+// and wasn't bought).
+func (s *Service) GroceryPantryOn(ctx context.Context, householdID, today string) (grocery.PantryStock, error) {
 	if householdID == "" {
 		return grocery.PantryStock{}, errHouseholdRequired
 	}
@@ -63,7 +76,10 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 		}
 	}
 
-	stock := grocery.PantryStock{InStock: map[string]bool{}, OutOfStock: map[string]bool{}, InFreezer: map[string]bool{}}
+	stock := grocery.PantryStock{
+		InStock: map[string]bool{}, OutOfStock: map[string]bool{}, InFreezer: map[string]bool{},
+		Expired: map[string]grocery.Expired{},
+	}
 	settings, err := s.Settings(ctx, householdID)
 	if err != nil {
 		return grocery.PantryStock{}, err
@@ -79,14 +95,17 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 	byKey := map[string]Item{}
 	for _, item := range items {
 		var set map[string]bool
-		switch item.Status {
-		case StatusInStock:
+		expired := item.Status != StatusOut && Expired(item, today)
+		switch {
+		case expired:
+			set = stock.OutOfStock
+		case item.Status == StatusInStock:
 			if item.Storage == StorageFreezer {
 				set = stock.InFreezer
 			} else {
 				set = stock.InStock
 			}
-		case StatusLow, StatusOut:
+		case item.Status == StatusLow, item.Status == StatusOut:
 			set = stock.OutOfStock
 		default:
 			continue
@@ -109,6 +128,12 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 		trusted := known && (item.Tracking == nil || item.Tracking.SegmentSkippedUses == 0)
 		for _, key := range keys {
 			set[key] = true
+			if expired {
+				if _, ok := stock.Expired[key]; !ok {
+					stock.Expired[key] = grocery.Expired{Name: item.DisplayName, BestBy: item.BestByDate()}
+				}
+				continue
+			}
 			if item.Status != StatusInStock {
 				continue
 			}
@@ -136,6 +161,24 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 		return convertNeed(item, name, need.Quantity.Rat(), need.Unit.Code, to.Code)
 	}
 	return stock, nil
+}
+
+// Expired reports whether item's date (ExpiresOn) is before today, a
+// DateLayout date: expired, or past its best-by date. An item with no date
+// never expires.
+func Expired(item Item, today string) bool {
+	if item.ExpiresOn == "" || today == "" {
+		return false
+	}
+	return item.ExpiresOn < today
+}
+
+// BestByDate reports whether the item's date is a recommended best-by date
+// rather than the package's own expiry: frozen food, and anything dated from
+// when it was put away. The app words the two differently, and so does the
+// grocery list.
+func (item Item) BestByDate() bool {
+	return item.Storage == StorageFreezer || item.StoredOn != ""
 }
 
 // pantryKeys are the normalized names an item answers for: its own key; when

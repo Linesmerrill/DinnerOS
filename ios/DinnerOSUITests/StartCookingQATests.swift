@@ -52,6 +52,9 @@ final class StartCookingQATests: XCTestCase {
             _ = waitGone(welcome, timeout: 5)
         }
         XCTAssertTrue(openedCooking(recipe, in: app), "Start Cooking didn’t open \(recipe)’s cooking screen")
+        // Its name and Serves line as it opens, in every config (Hark's build 123 review, round 11).
+        let header = CookingQAChecks.checkHeader(app, recipe: recipe, screen: "Cooking › \(recipe)")
+        XCTAssertTrue(header.isEmpty, header.joined(separator: "\n"))
 
         // A phone shows the steps on a tab of their own; an iPad shows them beside the
         // ingredients.
@@ -160,7 +163,21 @@ final class StartCookingQATests: XCTestCase {
         let mode = ProcessInfo.processInfo.environment["QA_MODE"] ?? "light"
         let screen = "Cooking › \(recipe.name) (\(mode))"
 
-        var problems = CookingQAChecks.checkPhoto(app, recipe: recipe.name, screen: screen) { capture(app) }
+        var problems = CookingQAChecks.checkHeader(app, recipe: recipe.name, screen: screen)
+        problems += CookingQAChecks.checkPhoto(app, recipe: recipe.name, screen: screen) { capture(app) }
+        // One lemon story (Hark's build 123 review, item 8): step 1 zests and quarters the whole
+        // lemon, step 5 squeezes a wedge, and step 1 says ¾ is left over. Listed once, there, not
+        // again under Have Ready (round 12).
+        let lemons = Set(
+            app.descendants(matching: .any).matching(identifier: QAMarkers.cookIngredient)
+                .matching(NSPredicate(format: "label CONTAINS 'Lemon'")).allElementsBoundByIndex.map(\.label))
+        let want = "1 Lemon zested and quartered, ¼ for step 5, ¾ left over"
+        if !lemons.contains(want) {
+            problems.append("\(screen): no \"\(want)\" row: \(lemons.sorted())")
+        }
+        if lemons.contains(where: { $0.contains("for steps 1 and 5") }) {
+            problems.append("\(screen): the lemon is listed under Have Ready and again in step 1: \(lemons.sorted())")
+        }
         snap(app, "Cooking › a recipe with a photo")
         // The ingredients are the left column on an iPad and the whole page on a phone.
         let pad = UIDevice.current.userInterfaceIdiom == .pad
@@ -223,12 +240,14 @@ final class StartCookingQATests: XCTestCase {
             _ = waitGone(welcome, timeout: 5)
         }
         XCTAssertTrue(openedCooking(recipe.name, in: app), "Start Cooking didn’t open \(recipe.name)")
-        let header = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH 'Serves'")).firstMatch
+        let header = app.descendants(matching: .any).matching(identifier: CookingQAChecks.factsID).firstMatch
         shown.append(("The cooking screen", header.waitForExistence(timeout: 10) ? header.label : nil))
+        let headerProblems = CookingQAChecks.checkHeader(app, recipe: recipe.name, screen: "Cooking › \(recipe.name)")
 
-        let problems = QATimeChecks.problems(
-            shown, expected: QARecipeTimes.minutes(recipe.name), recipe: recipe.name)
+        let problems =
+            headerProblems
+            + QATimeChecks.problems(
+                shown, expected: QARecipeTimes.minutes(recipe.name), recipe: recipe.name)
         if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
         signOut(app)
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
@@ -261,16 +280,30 @@ final class StartCookingQATests: XCTestCase {
         var problems: [String] = []
 
         if let first = cookingList(
-            tacos.name, in: app, shot: "Start Cooking › an ingredient skipped here and used later (\(skipped))")
+            tacos.name, in: app, shot: "Start Cooking › an ingredient skipped here and used later (\(skipped))",
+            problems: &problems)
         {
             let rows = first.rows.filter { $0.localizedCaseInsensitiveContains("cilantro") }
             if !rows.isEmpty { problems.append("\(tacos.name) skip cilantro, but its list has \(rows)") }
+            // Step 1 halves the whole lime and says where the halves go, so its 1 doesn't read as
+            // all of it used against Have Ready's ½ left over (Hark's build 123 review, item 8).
+            // Its row carries the Save Some for Later reminder now that it's the lime's first row.
+            if !first.rows.contains(where: { $0.hasPrefix("1 Lime halved, ½ for step 3, ½ left over") }) {
+                problems.append(
+                    "\(tacos.name)’s step 1 lime doesn’t say ½ is left over: \(first.rows.filter { $0.contains("Lime") })"
+                )
+            }
+            // Listed once, in step 1, not again under Have Ready (Hark's build 123 review, round 12).
+            if first.rows.contains(where: { $0.contains("Lime for steps 1 and 3") }) {
+                problems.append(
+                    "\(tacos.name)’s lime is under Have Ready and step 1: \(first.rows.filter { $0.contains("Lime") })")
+            }
             if let card = first.card {
                 if card.contains("Cilantro") {
                     problems.append("\(tacos.name)’s Save Some for Later names cilantro: \(card)")
                 }
                 // One lime story (Hark's build 123 review): step 1 halves it, step 3 squeezes
-                // half, Have Ready says ½ is left over, and the card uses ½.
+                // half, step 1 says ½ is left over, and the card uses ½.
                 if !card.contains("Lime: Use ½ Lime. Save 1 Lime for \(bowls.name)") {
                     problems.append("\(tacos.name)’s Save Some for Later doesn’t use ½ lime: \(card)")
                 }
@@ -284,7 +317,7 @@ final class StartCookingQATests: XCTestCase {
             problems.append("\(tacos.name)’s cooking screen didn’t open")
         }
 
-        if let later = cookingList(bowls.name, in: app) {
+        if let later = cookingList(bowls.name, in: app, problems: &problems) {
             if !later.rows.contains(where: { $0.localizedCaseInsensitiveContains("cilantro") }) {
                 problems.append("\(bowls.name) use cilantro, but its list has none: \(later.rows)")
             }
@@ -307,10 +340,11 @@ final class StartCookingQATests: XCTestCase {
     }
 
     /// Opens `recipe`'s cooking screen from All Meals and reads its Save Some for Later card and
-    /// its ingredient rows, then goes back to the Menu. `nil` when it didn't open.
+    /// its ingredient rows, then goes back to the Menu. `nil` when it didn't open. Adds to
+    /// `problems` when the screen doesn't name the dish and its Serves line.
     @MainActor
     private func cookingList(
-        _ recipe: String, in app: XCUIApplication, shot: String? = nil
+        _ recipe: String, in app: XCUIApplication, shot: String? = nil, problems: inout [String]
     ) -> (card: String?, rows: [String])? {
         open(recipe, in: app)
         let start = app.buttons["Start Cooking"].firstMatch
@@ -322,13 +356,21 @@ final class StartCookingQATests: XCTestCase {
             _ = waitGone(welcome, timeout: 5)
         }
         guard openedCooking(recipe, in: app) else { return nil }
+        let screen = "Cooking › \(recipe)"
+        problems += CookingQAChecks.checkHeader(app, recipe: recipe, screen: screen)
         let card = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Save Some for Later")).firstMatch
         let cardLabel = card.waitForExistence(timeout: 10) ? card.label : nil
-        // The card as a person sees it (Hark's build 121 review, round 4): brought up under the bar,
-        // in the ingredients column.
+        // The card as a person sees it (Hark's build 121 review, round 4), with the dish's name,
+        // photo and Serves line above it where they fit together (round 11: brought up under
+        // the bar, the iPad's shot started at Ingredients). Brought up under the bar only where
+        // the card isn't whole on the screen as it opens.
         if let shot, cardLabel != nil {
-            bringToTop(card, in: app, column: UIDevice.current.userInterfaceIdiom == .pad ? 0.2 : 0.5)
+            if Self.restsWhole(card, in: app) {
+                problems += CookingQAChecks.checkHeader(app, recipe: recipe, screen: "\(screen), its shot")
+            } else {
+                bringToTop(card, in: app, column: UIDevice.current.userInterfaceIdiom == .pad ? 0.2 : 0.5)
+            }
             snap(app, shot)
         }
         // One snapshot, walked here: asking each row for its label is a query each.
@@ -342,6 +384,15 @@ final class StartCookingQATests: XCTestCase {
         let back = backButton(app)
         if back.waitForExistence(timeout: 5) { back.tap() }
         return (cardLabel, rows)
+    }
+
+    /// Whether `element` rests whole between the cooking screen's top bar (and the fade under it)
+    /// and the bottom of the screen.
+    @MainActor
+    static func restsWhole(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists, !element.frame.isEmpty else { return false }
+        let bar = CookingQAChecks.barBottom(app)
+        return element.frame.minY >= bar + 8 && element.frame.maxY <= app.frame.maxY - 24
     }
 
     /// A step on the cooking screen's steps column: one element, labelled "Step 3, …".

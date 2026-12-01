@@ -139,6 +139,7 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | POST | `/api/v1/households/{householdId}/grocery-skips` `{ingredientKey, name?, scope, week?, recipeId?}` → `201` skip, or `200` when it replaced the ingredient's skip | `plan.edit` | 6 | ✅ |
 | DELETE | `/api/v1/households/{householdId}/grocery-skips/{skipId}` → `204` | `plan.edit` | 6 | ✅ |
 | GET | `/api/v1/households/{householdId}/same-items` → `{items}` | `household.view` | 8 | ✅ |
+| GET | `/api/v1/households/{householdId}/same-items/choices?week=` → `{items: [{key, name, source, detail}]}` | `household.view` | 123 | ✅ |
 | POST | `/api/v1/households/{householdId}/same-items` `{variantKey, variantName, keptKey, keptName}` → `201` link, or `200` when it replaced that name's link | `plan.edit` | 8 | ✅ |
 | DELETE | `/api/v1/households/{householdId}/same-items/{linkId}` → `204` | `plan.edit` | 8 | ✅ |
 | GET | `/api/v1/households/{householdId}/companions` → `{items, frequencies, modes}` | `household.view` | 114 | ✅ |
@@ -217,7 +218,7 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | PUT | `/api/v1/households/{householdId}/shopping/weeks/{week}/store` `{provider}` → settings | `shopping.edit` | 8a | ✅ |
 | GET | `/api/v1/households/{householdId}/shopping/{provider}/preferences` → `{items}` | `household.view` | 8a | ✅ |
 | GET | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` → saved product | `household.view` | 8a | ✅ |
-| PUT | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` `{productUrl or productId, displayName, packageSize?, ingredientName?, coverage?, priceCents?}` → `201` saved product, or `200` when replaced | `shopping.edit` | 8a | ✅ |
+| PUT | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` `{productUrl or productId, displayName, packageSize?, ingredientName?, coverage?, priceCents?, recipeName?, everyRecipe?}` → `201` saved product, or `200` when replaced | `shopping.edit` | 8a | ✅ |
 | DELETE | `/api/v1/households/{householdId}/shopping/{provider}/preferences/{ingredientKey}` → `204` | `shopping.edit` | 8a | ✅ |
 | POST | `/api/v1/households/{householdId}/plans/{week}/shopping/{provider}/match` `{lines?, checkedOffKeys?, excludeKeys?, productChecks?}` → proposal (not stored) | `household.view` | 8a | ✅ |
 | POST | `/api/v1/households/{householdId}/plans/{week}/shopping/{provider}/handoffs` `{lines?, checkedOffKeys?, excludeKeys?, productChecks?}` → `201` new handoff, or `200` the week's handoff with links for only what's new | `shopping.edit` | 8a | ✅ |
@@ -1465,6 +1466,21 @@ variantName, keptKey, keptName, createdBy, createdAt}]}`, oldest first.
 `DELETE .../same-items/{linkId}` (`plan.edit`) → `204`; the variant is its own
 item again on the next list built.
 
+`GET .../same-items/choices?week=2026-W48` (`household.view`) → `{items: [{key,
+name, source, detail}]}`: what the Same As picker offers for that week's Shop
+tab (Merrill, Nov 29). `source` is `thisWeek` (the week's list), `pastWeek`
+(the lists of the 12 weeks before it), or `pantry`, in that order, and `detail`
+is the line the app shows under the name ("On this week’s list", "On the list
+Nov 15–21" for a past week's item, naming the newest of the household's weeks
+whose list had it, or "In your pantry"). Lists are read before the pantry and skips, under the
+names they'd be bought by now (a linked name is its kept item). Each key and
+each normalized name shows once, under the first source that has it, so an item
+on this week's list is always this week's; within a source, items are in name
+order. The app leaves out the item it was opened for and the names that item
+already goes by, and searches the list itself, so a saved answer works
+offline. A bad `week` is `400 invalid_week`. Linking to a past week's item
+works like any link: future lists buy both names as that item.
+
 Grocery items, Shop lines, and excluded Shop lines carry `alsoCalled:
 [{linkId, name}]`, the other names a meal this week used for that item (never
 null). A variant is matched under the key it was linked from, its
@@ -2148,6 +2164,27 @@ settings' provider matches.
 and `DELETE` (`shopping.edit`) `.../preferences/{ingredientKey}` read, save,
 and remove one. `{ingredientKey}` is the grocery line's `ingredientKey`,
 percent-encoded (`name:red%20onion`).
+
+**Just for one recipe.** A product can be saved for one recipe only under
+`{ingredientKey}@{recipeId}` (`66e5…0110@66e5…0201`, with `recipeName` in the
+body). When that recipe is planned, the match splits the ingredient's line:
+the recipe's own share becomes a line under the per-recipe key, sized and sent
+as its own product, and the rest stays the ingredient's line with the usual
+product, so each product is bought for its own meals' amount. A per-recipe
+product that is the usual one doesn't split anything. Such a preference
+returns `recipeId`, `recipeName`, and `note` ("Just for Tacos"), all `null`
+on the usual one. `DELETE` on the per-recipe key goes back to the usual
+product. `PUT` on the plain key with `"everyRecipe": true` makes it the
+product for every recipe and removes the ingredient's per-recipe products.
+Every match line and exclusion carries `productChoices`: `{ingredientKey}`
+(the plain key), `recipes` (`[{recipeId, recipeName, key}]`, the meals this
+line's product can be changed for alone, in plan order: on a recipe's own line
+that recipe only, on the usual line the meals without a line of their own),
+`forRecipe`
+(`{id, name}` on a recipe's own line, else `null`), and `note` ("Just for
+Tacos", else `null`). Checked-off and left-out keys, and what was ordered,
+apply to the ingredient's per-recipe lines too; a confirmed purchase reports
+the plain key.
 
 ```json
 {
@@ -3830,7 +3867,7 @@ usually has ([autopilot.md](autopilot.md#add-on-pairings)).
           "mealCategory": "pasta",
           "confidence": 0.95,
           "learned": { "weeksTogether": 186, "mealCategoryWeeks": 195, "otherWeeks": 35, "otherWeeksRate": 0.49 },
-          "reason": "You usually have Garlic Bread with pasta (95% of pasta weeks)",
+          "reason": "You usually have it with pasta",
           "ruleId": null,
           "inPlan": false,
           "canMakeRule": true
@@ -3890,7 +3927,7 @@ item. `409 plan_finalized`: accepting or removing in a finalized week.
   "entryId": "66e5a1f2c3b4a5d6e7f80c01",
   "mealCategories": ["pasta"],
   "items": [ { "key": "recipe:66e5…", "target": { "kind": "recipe", "recipe": { "…": "…" } }, "source": "learned",
-               "confidence": 0.95, "reason": "You usually have Garlic Bread with pasta (95% of pasta weeks)",
+               "confidence": 0.95, "reason": "You usually have it with pasta",
                "inPlan": false, "ruleId": null, "canMakeRule": true } ]
 }
 ```

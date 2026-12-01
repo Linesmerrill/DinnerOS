@@ -67,6 +67,22 @@ func TestShortLineSaysWhatsAtHome(t *testing.T) {
 	if got := haveText(LineSource{}); got != "" {
 		t.Errorf("covered haveText = %q", got)
 	}
+	// What's at home reads as a kitchen amount (Hark's build 123 review:
+	// "You have 6.08 oz of the 10 oz needed").
+	for _, c := range []struct{ have, haveUnit, need, needUnit, want string }{
+		{"152/25", "oz", "10", "oz", "You have 6\u00a0oz of the 10\u00a0oz needed."},
+		{"33/100", "cup", "1", "cup", "You have ⅓\u00a0cup of the 1\u00a0cup needed."},
+		{"3/2", "lb", "2", "lb", "You have 1\u00a0½\u00a0lb of the 2\u00a0lb needed."},
+		{"1/3", "count", "2", "count", "You have ⅓ of the 2 needed."},
+		{"4537/10", "g", "500", "g", "You have 454\u00a0g of the 500\u00a0g needed."},
+		// Rounding up to all that's needed would read as enough: the exact amount stays.
+		{"99/10", "oz", "10", "oz", "You have 9.9\u00a0oz of the 10\u00a0oz needed."},
+	} {
+		src := LineSource{OnHand: &Amount{Quantity: c.have, Unit: c.haveUnit}, Needed: &Amount{Quantity: c.need, Unit: c.needUnit}}
+		if got := haveText(src); got != c.want {
+			t.Errorf("haveText(%s %s of %s %s) = %q, want %q", c.have, c.haveUnit, c.need, c.needUnit, got, c.want)
+		}
+	}
 	oz, _ := ingredients.LookupUnit("oz")
 	size := &ingredients.Amount{Quantity: ingredients.NewQuantity(16, 1), Unit: oz}
 	for _, c := range []struct {

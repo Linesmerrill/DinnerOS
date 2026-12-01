@@ -23,11 +23,48 @@ struct DSMenuItem: Identifiable {
     /// Starts a new group under a line, with this heading over it ("Autopilot"), or with no
     /// heading when it's empty.
     var group: String?
+    /// The choice in effect, shown with a checkmark, like a system menu's selected row.
+    var isChecked = false
+    /// Tells apart two rows that could share a title in different groups, and keeps a row's id
+    /// steady when its title changes ("Skip in Every Recipe" is `skip|every`).
+    var identity: String?
+    /// Rows this one opens in the card's place, under a row back (Autopilot's, on the Menu's
+    /// week menu). On a small iPhone the week menu ran past the bottom of the screen with them
+    /// all at its top level (Hark's build 123 review, round 9).
+    var submenu: [DSMenuItem] = []
+    /// The row back out of a submenu, drawn at its top.
+    var isBackRow = false
     let action: () -> Void
 
-    var id: String { title }
+    var id: String { identity ?? title }
 
     var isDestructive: Bool { role == .destructive }
+
+    var opensSubmenu: Bool { !submenu.isEmpty }
+
+    /// A row that opens `items` in the card's place, with a row back to the rest.
+    static func submenu(_ title: String, systemImage: String, group: String? = nil, items: [DSMenuItem])
+        -> DSMenuItem
+    {
+        DSMenuItem(
+            title: title, systemImage: systemImage, group: group, identity: "submenu|\(title)", submenu: items,
+            action: {})
+    }
+}
+
+/// The rows a menu card shows: its own, or an open submenu's under a row back.
+enum DSMenuRows {
+    static func shown(_ items: [DSMenuItem], openSubmenu: String?) -> [DSMenuItem] {
+        guard let openSubmenu, let parent = items.first(where: { $0.id == openSubmenu && $0.opensSubmenu })
+        else { return items }
+        var rows = parent.submenu
+        // Its own heading is the row back, so its first row starts a group with none.
+        rows[0].group = ""
+        let back = DSMenuItem(
+            title: parent.title, systemImage: "chevron.left", identity: "back|\(parent.title)", isBackRow: true,
+            action: {})
+        return [back] + rows
+    }
 }
 
 /// Where the menu's card goes, in the coordinates of the screen it covers.
@@ -65,6 +102,20 @@ nonisolated enum DSMenuPlacement {
     /// menu (the Menu's week menu on the iPhone Duo's cover screen) scrolls inside the card.
     static func maxHeight(top: CGFloat, containerHeight: CGFloat, bottomInset: CGFloat) -> CGFloat {
         max(DS.Size.tapTarget, containerHeight - bottomInset - top - DS.Space.s)
+    }
+
+    /// A list row's card's top edge, for a card `cardHeight` tall, so the whole card is on screen
+    /// between `roomTop` and `roomBottom`: under the button when it fits there, else above it,
+    /// else as low as it fits, over the row. Under a low Shop row a small iPhone had room for
+    /// part of Change Product's menu either way, and "Same As Another Item…" was cut off above
+    /// the tab bar (Hark's build 123 review, round 8). Only a card taller than the whole room
+    /// starts at its top (and scrolls).
+    static func flippingTop(anchor: CGRect, cardHeight: CGFloat, roomTop: CGFloat, roomBottom: CGFloat) -> CGFloat {
+        let below = max(anchor.maxY, roomTop) + DS.Space.s
+        if below + cardHeight <= roomBottom { return below }
+        let above = min(anchor.minY - DS.Space.s, roomBottom) - cardHeight
+        if above >= roomTop { return above }
+        return max(roomTop, roomBottom - cardHeight)
     }
 }
 
@@ -107,9 +158,12 @@ extension DSMenuButton where Label == Image {
 extension View {
     /// The card for a `DSMenuButton`, drawn over this view (put it on the screen's root, after
     /// any pinned bars, so a tap anywhere outside the card closes it).
-    func dsMenuPopover(isPresented: Binding<Bool>, anchor: CGRect, items: [DSMenuItem]) -> some View {
+    /// `flips`: opens above the button when it's low on the screen (a list row's menu).
+    func dsMenuPopover(isPresented: Binding<Bool>, anchor: CGRect, items: [DSMenuItem], flips: Bool = false)
+        -> some View
+    {
         overlay {
-            DSMenuLayer(isPresented: isPresented, anchor: anchor, items: items)
+            DSMenuLayer(isPresented: isPresented, anchor: anchor, items: items, flips: flips)
         }
     }
 }
@@ -118,15 +172,78 @@ private struct DSMenuLayer: View {
     @Binding var isPresented: Bool
     let anchor: CGRect
     let items: [DSMenuItem]
+    var flips = false
+    /// The card's height as drawn, for placing a list row's card wholly on screen.
+    @State private var cardHeight: CGFloat = 0
 
     var body: some View {
+        // A list row's menu may cover the screen's pinned bars (Shop's week bar and Open in
+        // Walmart bar), as the system menu does: measured inside them, a small iPhone had room
+        // for two of Change Product's choices either way (Hark's build 123 review). It still
+        // keeps clear of the status bar, the toolbar and the tab bar.
+        if flips {
+            // The page's own top, under its pinned bars drawn above this layer (Shop's week
+            // bar): the card stops there, or its top rows sat under the bar.
+            GeometryReader { page in
+                layer(pageTop: page.frame(in: .global).minY).ignoresSafeArea()
+            }
+        } else {
+            layer(pageTop: 0)
+        }
+    }
+
+    /// What a list row's menu keeps clear of, over the whole screen: the status bar and the
+    /// toolbar at the top, and the tab bar at the bottom, measured where it's drawn (on iOS 26 a
+    /// small iPhone's floating bar starts 83 points up; an iPad's tabs are at the top, and the
+    /// iPhone Duo's cover screen has them in its side rail), with a margin so the last row isn't
+    /// flush with it (Hark's build 123 review, round 8).
+    private func screenInsets(width: CGFloat, height: CGFloat, pageTop: CGFloat) -> EdgeInsets {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+        let safe = window?.safeAreaInsets ?? .zero
+        let isWide = width >= 700
+        let tabBarTop = window.flatMap { Self.bottomTabBarTop(in: $0) }
+        let bottom =
+            tabBarTop.map { max(0, (window?.bounds.height ?? height) - $0) }
+            ?? (safe.bottom + (isWide ? 0 : 49))
+        return EdgeInsets(
+            top: max(safe.top + (isWide ? 72 : 44), pageTop) + DS.Space.s, leading: safe.left,
+            bottom: bottom + DS.Space.s, trailing: safe.right)
+    }
+
+    /// The top of a tab bar shown along the bottom of the window, if there is one.
+    private static func bottomTabBarTop(in window: UIWindow) -> CGFloat? {
+        var found: CGFloat?
+        func visit(_ view: UIView) {
+            if let bar = view as? UITabBar, !bar.isHidden, bar.alpha > 0.01, bar.window != nil {
+                let frame = bar.convert(bar.bounds, to: window)
+                if frame.height > 0, frame.minY > window.bounds.midY {
+                    found = min(found ?? frame.minY, frame.minY)
+                }
+                return
+            }
+            view.subviews.forEach(visit)
+        }
+        visit(window)
+        return found
+    }
+
+    private func layer(pageTop: CGFloat) -> some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             let local = anchor.offsetBy(dx: -origin.x, dy: -origin.y)
-            let insets = proxy.safeAreaInsets
+            let insets =
+                flips
+                ? screenInsets(width: proxy.size.width, height: proxy.size.height, pageTop: pageTop)
+                : proxy.safeAreaInsets
             let trailing = DSMenuPlacement.trailingEdge(
                 anchor: local, containerWidth: proxy.size.width, trailingInset: insets.trailing)
-            let top = DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
+            let roomBottom = proxy.size.height - insets.bottom
+            let top =
+                flips
+                ? DSMenuPlacement.flippingTop(
+                    anchor: local, cardHeight: cardHeight, roomTop: insets.top, roomBottom: roomBottom)
+                : DSMenuPlacement.top(anchor: local, topInset: 0, containerWidth: proxy.size.width)
             ZStack(alignment: .topLeading) {
                 if isPresented {
                     // A tap anywhere else closes it, as with the system menu.
@@ -137,9 +254,18 @@ private struct DSMenuLayer: View {
                         .accessibilityHidden(true)
                     DSMenuCard(
                         items: items,
-                        maxHeight: DSMenuPlacement.maxHeight(
-                            top: top, containerHeight: proxy.size.height, bottomInset: insets.bottom)
+                        maxHeight: flips
+                            ? max(DS.Size.tapTarget, roomBottom - insets.top)
+                            : DSMenuPlacement.maxHeight(
+                                top: top, containerHeight: proxy.size.height, bottomInset: insets.bottom)
                     ) { isPresented = false }
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: { height in
+                        if height != cardHeight { cardHeight = height }
+                    }
+                    // Placed once it's measured, so it doesn't open in one place and jump.
+                    .opacity(flips && cardHeight == 0 ? 0 : 1)
                     .frame(
                         maxWidth: DSMenuPlacement.maxWidth(trailingEdge: trailing, leadingInset: insets.leading),
                         alignment: .trailing
@@ -170,6 +296,10 @@ private struct DSMenuCard: View {
     let items: [DSMenuItem]
     let maxHeight: CGFloat
     let close: () -> Void
+    /// The submenu shown in the card's place, by its row's id.
+    @State private var openSubmenu: String?
+
+    private var shown: [DSMenuItem] { DSMenuRows.shown(items, openSubmenu: openSubmenu) }
 
     var body: some View {
         // As tall as its rows when they fit, and scrolling inside the tallest it may be when
@@ -185,8 +315,29 @@ private struct DSMenuCard: View {
         // At the top of the room it's given, not centered in it: the card hugs its rows.
         .frame(maxHeight: maxHeight, alignment: .top)
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dsMenu.card")
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { close() }
+        .accessibilityAction(.escape) {
+            if openSubmenu != nil { openSubmenu = nil } else { close() }
+        }
+        // VoiceOver starts again at the top of the rows that took the card's place.
+        .onChange(of: openSubmenu) {
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
+    }
+
+    /// What a row does: opens its submenu, goes back out of one, or runs and closes the card.
+    private func tap(_ item: DSMenuItem) {
+        if item.isBackRow {
+            withAnimation(.snappy(duration: 0.2)) { openSubmenu = nil }
+        } else if item.opensSubmenu {
+            withAnimation(.snappy(duration: 0.2)) { openSubmenu = item.id }
+        } else {
+            // Closed first, so whatever the row opens (a sheet, a confirmation) has nothing
+            // over it.
+            close()
+            item.action()
+        }
     }
 
     /// The opaque card around the rows, as wide as its widest row.
@@ -203,10 +354,10 @@ private struct DSMenuCard: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                 if let group = item.group, index > 0 {
                     // A wider gap than a row's line, like a system menu's groups.
-                    DS.Colors.menuGroupGap.frame(height: DS.Space.s)
+                    DS.Colors.menuGroupGap.frame(height: DS.Space.xs)
                     if !group.isEmpty { groupHeading(group) }
                 } else if let group = item.group, !group.isEmpty {
                     groupHeading(group)
@@ -214,13 +365,20 @@ private struct DSMenuCard: View {
                     Divider()
                 }
                 Button(role: item.role) {
-                    // Closed first, so whatever the row opens (a sheet, a confirmation) has
-                    // nothing over it.
-                    close()
-                    item.action()
+                    tap(item)
                 } label: {
                     DSIconRow(systemImage: item.systemImage, tint: tint(item)) {
-                        Text(item.title).foregroundStyle(tint(item))
+                        HStack(spacing: DS.Space.m) {
+                            Text(item.title).foregroundStyle(tint(item))
+                                .fontWeight(item.isBackRow ? .semibold : nil)
+                            if item.isChecked || item.opensSubmenu {
+                                Spacer(minLength: 0)
+                                Image(systemName: item.isChecked ? "checkmark" : "chevron.right")
+                                    .font(DS.Typography.body.weight(.semibold))
+                                    .foregroundStyle(item.isChecked ? DS.Colors.accent : DS.Colors.secondaryText)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                     }
                     .font(DS.Typography.body)
                     .padding(.horizontal, DS.Space.l)
@@ -229,9 +387,13 @@ private struct DSMenuCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(item.isDisabled)
+                .accessibilityAddTraits(item.isChecked ? .isSelected : [])
+                .accessibilityLabel(item.isBackRow ? Text("Back") : Text(item.title))
+                .accessibilityHint(item.opensSubmenu ? Text("Shows more choices") : Text(""))
+                .accessibilityIdentifier(
+                    item.isBackRow ? "dsMenu.back" : item.opensSubmenu ? "dsMenu.submenu" : "")
             }
         }
-        .padding(.vertical, DS.Space.xxs)
         .frame(minWidth: DS.Size.menuMinWidth, alignment: .leading)
     }
 
@@ -240,7 +402,7 @@ private struct DSMenuCard: View {
             .font(DS.Typography.footnote.weight(.semibold))
             .foregroundStyle(DS.Colors.secondaryText)
             .padding(.horizontal, DS.Space.l)
-            .padding(.top, DS.Space.s)
+            .padding(.top, DS.Space.xs)
             .padding(.bottom, DS.Space.xxs)
             .accessibilityAddTraits(.isHeader)
     }

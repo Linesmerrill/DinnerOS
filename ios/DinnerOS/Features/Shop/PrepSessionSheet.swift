@@ -7,6 +7,10 @@ import SwiftUI
 /// to keep out, then one frosted card per freezer bag. **Freeze** and **Skip** move to the
 /// next card, and a household that closes it half way finds it where it left it. Doing
 /// nothing is still fine — nothing is recorded until a card is answered.
+///
+/// An answer moves to the next card at once: the store keeps it on the phone and saves it in
+/// the background, so the checklist never waits on the network (build 123: each Done took about
+/// 30 seconds). A save that keeps failing says so above the card, with Try Again.
 struct PrepSessionSheet: View {
     @Environment(ShoppingStore.self) private var shopping
     @Environment(MealPlanner.self) private var planner
@@ -16,6 +20,15 @@ struct PrepSessionSheet: View {
     @State private var bags: Int?
     @State private var isBusy = false
     @State private var errorMessage: String?
+    /// When the last answer was tapped, until the next item shows: for the UI tests' timing
+    /// (PrepPutAwayQATests), shown only as a QA marker.
+    @State private var answeredAt: ContinuousClock.Instant?
+    @State private var stepMilliseconds: Int?
+    @State private var steps = 0
+    /// The card's blocks where they'd rest unmoved, by index, and how much of the card shows
+    /// above the bar, for `PrepFold`.
+    @State private var foldBlocks: [Int: PrepFoldBlockFrame] = [:]
+    @State private var visibleHeight: CGFloat = 0
 
     private var cards: [PrepCard] { shopping.prepSession?.cards ?? [] }
     private var card: PrepCard? { index < cards.count ? cards[index] : nil }
@@ -31,8 +44,23 @@ struct PrepSessionSheet: View {
                         Button("Done") { dismiss() }
                     }
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let problem = shopping.prepSaveProblem {
+                        PrepSaveNotice(message: problem.message, retry: shopping.retryPrepSavesNow)
+                    }
+                }
         }
         .onAppear { startAtFirstUnanswered() }
+        // The next item (or the summary) is on screen: how long since the tap.
+        .task(id: card?.id ?? "summary") {
+            guard QAMarkers.isOn, let answeredAt else { return }
+            stepMilliseconds = Int((ContinuousClock.now - answeredAt) / .milliseconds(1))
+            steps += 1
+            self.answeredAt = nil
+        }
+        .qaMarker(
+            "prep.step", label: stepMilliseconds.map { "step \(steps): \($0) ms" } ?? "",
+            isShown: stepMilliseconds != nil, behind: true)
     }
 
     @ViewBuilder
@@ -40,30 +68,52 @@ struct PrepSessionSheet: View {
         if let card {
             let presentation = PrepCardPresentation(card: card, chosenBags: bags)
             ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.l) {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
                     if let errorMessage {
                         FormErrorLabel(message: errorMessage)
                     }
                     PrepCardContent(
                         presentation: presentation, canEdit: canEdit, isBusy: isBusy,
                         setBags: { bags = $0 },
-                        plan: { suggestion in Task { await plan(suggestion, on: card) } })
+                        plan: { suggestion in Task { await plan(suggestion, on: card) } },
+                        fold: fold,
+                        // Kept across cards: the next card often lays out the same, and then
+                        // reports nothing new. A block another card had and this one hasn't
+                        // keeps its old place, and moving a block that isn't there moves nothing.
+                        report: { index, frame in
+                            if foldBlocks[index] != frame { foldBlocks[index] = frame }
+                        })
                 }
-                .padding(DS.Space.l)
+                .padding(.horizontal, DS.Space.l)
+                .padding(.vertical, DS.Space.m)
+                .coordinateSpace(.named(PrepFoldBlock.space))
+            }
+            // The container is already the part between the progress line and the bar; its
+            // insets are those bars, so they aren't taken off again.
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.containerSize.height
+            } action: { _, height in
+                if abs(height - visibleHeight) > 0.5 { visibleHeight = height }
             }
             .background(DS.Colors.groupedBackground)
             .safeAreaInset(edge: .top, spacing: 0) { progress }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if canEdit {
-                    PrepActionBar(
-                        presentation: presentation, isBusy: isBusy,
-                        finish: { Task { await finish(card, bags: presentation.bags) } },
-                        skip: { Task { await skip(card) } })
-                }
+            // Solid, with the bar's line: under the clear bar the bags and their label showed
+            // through, smeared, behind Freeze (build 123 round 12).
+            .dsBottomBar(isShown: canEdit, background: DS.Colors.groupedBackground, solid: true) {
+                PrepActionBar(
+                    presentation: presentation, isBusy: isBusy,
+                    finish: { finish(card, bags: presentation.bags) },
+                    skip: { skip(card) })
             }
         } else {
             summary
         }
+    }
+
+    /// The block the bar would cut, moved to start below it (`PrepFold`).
+    private var fold: (index: Int, amount: CGFloat)? {
+        let blocks = foldBlocks.keys.sorted().compactMap { foldBlocks[$0] }.map { (top: $0.top, height: $0.height) }
+        return PrepFold.push(blocks: blocks, visible: visibleHeight)
     }
 
     private var progress: some View {
@@ -81,23 +131,23 @@ struct PrepSessionSheet: View {
     }
 
     /// What the member sees when there is nothing left — and when there never was. An empty
-    /// week is a good outcome, not a blank screen.
+    /// week is a good outcome, not a blank screen. The bar's Done is the one way out, as on
+    /// every item; the title and the line under it never say the same thing, and Go Back shows
+    /// only when something was skipped (Hark's build 123 review, round 12).
     @ViewBuilder
     private var summary: some View {
-        let session = shopping.prepSession
+        let text = PrepSummaryText(session: shopping.prepSession)
         ContentUnavailableView {
-            Label(
-                session?.state == .nothingToPrep ? "Nothing to Prep" : "All Put Away",
-                systemImage: session?.state == .nothingToPrep ? "checkmark.seal" : "snowflake")
+            Label(text.title, systemImage: text.systemImage)
         } description: {
-            Text(session?.headline ?? String(localized: "Nothing to prep this week."))
+            if let detail = text.detail {
+                Text(detail)
+            }
         } actions: {
-            if let session, session.skipped > 0 {
-                Button("Go Back to the Skipped Ones") { index = firstSkipped(in: session) ?? 0 }
+            if let session = shopping.prepSession, let goBack = text.goBackTitle {
+                Button(goBack) { index = firstSkipped(in: session) ?? 0 }
                     .buttonStyle(.dsSecondary(.small))
             }
-            Button("Close") { dismiss() }
-                .buttonStyle(.dsPrimary(.small))
         }
     }
 
@@ -113,28 +163,20 @@ struct PrepSessionSheet: View {
         session.cards.firstIndex { $0.status == .skipped }
     }
 
-    private func finish(_ card: PrepCard, bags: Int) async {
-        // Zero bags means "nothing to seal"; sending 0 would ask the API for its suggestion.
-        await answer {
-            try await shopping.completePrepCard(card, portions: card.freezable && bags > 0 ? bags : nil)
-        }
-    }
-
-    private func skip(_ card: PrepCard) async {
-        await answer { try await shopping.skipPrepCard(card) }
-    }
-
-    private func answer(_ work: () async throws -> PrepCard) async {
-        isBusy = true
-        defer { isBusy = false }
+    /// Shown as finished at once; the store saves it in the background.
+    private func finish(_ card: PrepCard, bags: Int) {
+        if QAMarkers.isOn { answeredAt = .now }
         errorMessage = nil
-        do {
-            _ = try await work()
-            advance()
-        } catch is CancellationError {
-        } catch {
-            errorMessage = HouseholdStore.message(for: error)
-        }
+        // Zero bags means "nothing to seal"; sending 0 would ask the API for its suggestion.
+        shopping.completePrepCard(card, portions: card.freezable && bags > 0 ? bags : nil)
+        advance()
+    }
+
+    private func skip(_ card: PrepCard) {
+        if QAMarkers.isOn { answeredAt = .now }
+        errorMessage = nil
+        shopping.skipPrepCard(card)
+        advance()
     }
 
     /// Moves to the next card nobody has answered, or to the summary.
@@ -169,38 +211,51 @@ struct PrepCardContent: View {
     let isBusy: Bool
     let setBags: (Int) -> Void
     let plan: (PrepSuggestion) -> Void
+    /// The block to start below the bar, and by how much (`PrepFold`).
+    var fold: (index: Int, amount: CGFloat)?
+    /// Each block's unmoved place, for `PrepFold`.
+    var report: ((Int, PrepFoldBlockFrame) -> Void)?
 
     private var card: PrepCard { presentation.card }
 
+    private func block(_ index: Int) -> PrepFoldBlock {
+        let moved = fold.map { index >= $0.index ? $0.amount : 0 } ?? 0
+        return PrepFoldBlock(
+            index: index, push: fold?.index == index ? moved : 0, shift: moved, report: report)
+    }
+
+    /// Spaced tightly enough that the name, the leftover, the week's amount and the bags all
+    /// rest above the bar on an iPhone SE (Hark's build 123 review, round 12).
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.l) {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
             header
+                .modifier(block(0))
             PrepThisWeekCard(presentation: presentation)
+                .modifier(block(1))
             if presentation.hasBags {
                 PrepFreezerBags(presentation: presentation, canEdit: canEdit, isBusy: isBusy, setBags: setBags)
+                    .modifier(block(2))
                 if let label = card.bagLabel, !label.isEmpty {
                     PrepBagLabel(lines: label)
+                        .modifier(block(3))
                 }
-            }
-            if let leftover = presentation.leftoverLine {
-                Text(leftover)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(Text(presentation.leftoverAccessibilityLabel ?? leftover))
             }
             if !card.freezable {
                 // Nothing to bag: the one line of guidance is the whole answer.
                 Text(card.instruction)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .modifier(block(4))
             }
             if !card.suggestions.isEmpty {
                 PrepSuggestions(suggestions: card.suggestions, isDisabled: isBusy || !canEdit, plan: plan)
+                    .modifier(block(5))
             }
             if !card.reminderText.isEmpty, presentation.hasBags {
                 Text(card.reminderText)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .modifier(block(6))
             }
         }
     }
@@ -214,6 +269,16 @@ struct PrepCardContent: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            // Under the pack size, so "32 oz pack" adds up on screen with the week's amount and
+            // the bags, on every device, above the bar (Hark's build 123 review, round 12: 10 oz
+            // and two 10 oz bags from 32 oz left 2 oz unexplained under the fold).
+            if let leftover = presentation.leftoverLine {
+                Text(leftover)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Text(presentation.leftoverAccessibilityLabel ?? leftover))
+            }
             if card.frozen {
                 Label("Already in the freezer", systemImage: "snowflake")
                     .font(.footnote)
@@ -226,12 +291,40 @@ struct PrepCardContent: View {
     }
 }
 
+/// A card block's place in the scroll content as it would rest unmoved.
+nonisolated struct PrepFoldBlockFrame: Equatable, Sendable {
+    let top: CGFloat
+    let height: CGFloat
+}
+
+/// Reports a card block's unmoved place and, for the block `PrepFold` picked, moves it down to
+/// start below the bar. `shift` is how far this block is moved, its own push or an earlier one's.
+struct PrepFoldBlock: ViewModifier {
+    static let space = "prep.content"
+
+    let index: Int
+    let push: CGFloat
+    let shift: CGFloat
+    let report: ((Int, PrepFoldBlockFrame) -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: PrepFoldBlockFrame.self) { [shift] proxy in
+                let frame = proxy.frame(in: .named(Self.space))
+                return PrepFoldBlockFrame(top: frame.minY - shift, height: frame.height)
+            } action: { [index, report] frame in
+                report?(index, frame)
+            }
+            .padding(.top, push)
+    }
+}
+
 /// The amount to weigh out and leave in the fridge, in the app's green.
 private struct PrepThisWeekCard: View {
     let presentation: PrepCardPresentation
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .largeTitle) private var photoSize: CGFloat = 88
+    @ScaledMetric(relativeTo: .largeTitle) private var photoSize: CGFloat = 76
 
     var body: some View {
         let layout =
@@ -258,7 +351,7 @@ private struct PrepThisWeekCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(DS.Space.l)
+        .padding(DS.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.Colors.groupedSurface, in: PrepStyle.cardShape)
         .overlay(PrepStyle.cardShape.strokeBorder(PrepStyle.week.opacity(0.55), lineWidth: 1.5))
@@ -278,7 +371,7 @@ private struct PrepFreezerBags: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
             controls
             if dynamicTypeSize.isAccessibilitySize {
                 // Large text: one bag per line, full width, so the readout never truncates.
@@ -363,14 +456,14 @@ private struct PrepBagCard: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .title) private var photoSize: CGFloat = 56
+    @ScaledMetric(relativeTo: .title) private var photoSize: CGFloat = 48
 
     var body: some View {
         let wide = dynamicTypeSize.isAccessibilitySize
         let layout =
             wide
             ? AnyLayout(HStackLayout(alignment: .center, spacing: 18))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: DS.Space.s))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: DS.Space.xs))
         layout {
             PrepIngredientTile(
                 url: presentation.card.imageURL, name: presentation.card.name, size: min(photoSize, 96)
@@ -395,7 +488,7 @@ private struct PrepBagCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(DS.Space.m)
+        .padding(DS.Space.sm)
         .frame(width: wide ? nil : 136, alignment: .leading)
         .frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
         .background {
@@ -413,8 +506,12 @@ private struct PrepBagCard: View {
     }
 }
 
-/// The primary button, named by what it does, and Skip. Pinned to the bottom so the next step
-/// is always in reach however long the card is.
+/// The primary button, named by what it does, and Skip. Pinned to the bottom (`dsBottomBar`) so
+/// the next step is always in reach however long the card is.
+///
+/// The shared green primary, like every other main action: the freezer's blue was the only
+/// blue primary in the app, and white on it read 3.4:1 in light mode (Hark's build 123 review,
+/// round 12). The snowflake on the label and the blue on the bags still say "freezer".
 private struct PrepActionBar: View {
     let presentation: PrepCardPresentation
     let isBusy: Bool
@@ -422,21 +519,42 @@ private struct PrepActionBar: View {
     let skip: () -> Void
 
     var body: some View {
-        VStack(spacing: DS.Space.xs) {
-            Button(action: finish) {
-                Label(presentation.buttonTitle, systemImage: presentation.hasBags ? "snowflake" : "checkmark")
-            }
-            .buttonStyle(.dsPrimary(fullWidth: true))
-            // The freezer's color when the button freezes something; the app's otherwise.
-            .tint(presentation.hasBags ? PrepStyle.ice : PrepStyle.week)
+        Button(action: finish) {
+            Label(presentation.buttonTitle, systemImage: presentation.hasBags ? "snowflake" : "checkmark")
+        }
+        .buttonStyle(.dsPrimary(fullWidth: true))
+        .disabled(isBusy)
+        Button("Skip This One", action: skip)
+            .buttonStyle(.dsTextLink)
             .disabled(isBusy)
-            Button("Skip This One", action: skip)
-                .buttonStyle(.dsTextLink)
-                .disabled(isBusy)
+    }
+}
+
+/// "Couldn't save Ground Pork. Trying again." A quiet line under the checklist, never in the
+/// way: the answer is kept and retried on its own, and Try Again only hurries it.
+struct PrepSaveNotice: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: DS.Space.sm) {
+            Image(systemName: "exclamationmark.arrow.circlepath")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Space.xs)
+            Button("Try Again", action: retry)
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.borderless)
         }
         .padding(.horizontal)
-        .padding(.vertical, DS.Space.sm)
+        .padding(.vertical, DS.Space.s)
+        .frame(maxWidth: .infinity)
         .background(.bar)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -783,7 +901,7 @@ private struct PrepCardPreview: View {
                 .padding(DS.Space.l)
             }
             .background(DS.Colors.groupedBackground)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .dsBottomBar(background: DS.Colors.groupedBackground, solid: true) {
                 PrepActionBar(presentation: presentation, isBusy: false, finish: {}, skip: {})
             }
             .environment(\.imageLoader, PrepPreviewData.imageLoader)

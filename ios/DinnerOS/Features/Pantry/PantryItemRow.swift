@@ -24,7 +24,7 @@ struct PantryItemRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if let estimate = item.estimate {
+                if let estimate = item.shownEstimate() {
                     PantryEstimateLabel(estimate: estimate, shownAmount: amount)
                 }
                 if let frozen = item.frozen {
@@ -45,7 +45,13 @@ struct PantryItemRow: View {
                 }
             }
             Spacer(minLength: DS.Space.s)
-            PantryStatusPill(status: item.status, isEstimated: item.isEstimatedLow)
+            // An item past its date says Expired, not In Stock: it no longer counts as at home
+            // (Merrill, 1.0: "Expired" beside an In Stock pill).
+            if item.isExpired() {
+                PantryExpiredPill()
+            } else {
+                PantryStatusPill(status: item.status, isEstimated: item.isEstimatedLow)
+            }
         }
         // Inside a list Button, hierarchical styles like `.secondary` resolve against the tint;
         // anchoring them to the primary color keeps amounts and estimates gray.
@@ -96,6 +102,20 @@ struct PantryStatusPill: View {
         case .low: .orange
         case .out: .red
         }
+    }
+}
+
+/// The status pill of an item past its date: red, like Out.
+struct PantryExpiredPill: View {
+    var body: some View {
+        Text(PantryShownStatus.expired.title)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, DS.Space.s)
+            .padding(.vertical, 3)
+            .foregroundStyle(.red)
+            .background(Capsule().fill(Color.red.opacity(0.15)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(PantryShownStatus.expired.title))
     }
 }
 

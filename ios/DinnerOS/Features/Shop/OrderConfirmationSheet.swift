@@ -20,9 +20,11 @@ struct OrderConfirmationSheet: View {
     /// Complete meals the member opened again.
     @State private var expanded: Set<String> = []
 
-    init(handoff: ShoppingHandoff) {
+    /// `prep`: the week's checklist as answered on this phone. Lines put away there were
+    /// plainly ordered and are already in the pantry, so they aren't listed.
+    init(handoff: ShoppingHandoff, prep: PrepSession? = nil) {
         self.handoff = handoff
-        _draft = State(initialValue: OrderConfirmationDraft(handoff: handoff))
+        _draft = State(initialValue: OrderConfirmationDraft(handoff: handoff, prep: prep))
     }
 
     private var groups: OrderConfirmationGroups {

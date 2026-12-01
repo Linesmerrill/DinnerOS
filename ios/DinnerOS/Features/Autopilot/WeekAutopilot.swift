@@ -288,6 +288,17 @@ struct WeekAutopilotSection: View {
 /// The Autopilot rows of the Menu tab's week menu (a `DSMenuPopover` card, build 122).
 @MainActor
 enum WeekAutopilotMenuItems {
+    /// The week menu's one Autopilot row, which opens Autopilot's rows in the card's place: all
+    /// of them at the top level ran past the bottom of a small iPhone's screen (Hark's build 123
+    /// review, round 9).
+    static func row(
+        flow: WeekAutopilotFlow, canEdit: Bool, autopilot: AutopilotStore, plans: PlanStore
+    ) -> DSMenuItem {
+        .submenu(
+            String(localized: "Autopilot"), systemImage: "sparkles", group: "",
+            items: items(flow: flow, canEdit: canEdit, autopilot: autopilot, plans: plans))
+    }
+
     static func items(
         flow: WeekAutopilotFlow, canEdit: Bool, autopilot: AutopilotStore, plans: PlanStore
     ) -> [DSMenuItem] {
