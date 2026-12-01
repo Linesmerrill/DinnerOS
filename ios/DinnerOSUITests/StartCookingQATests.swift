@@ -166,15 +166,17 @@ final class StartCookingQATests: XCTestCase {
         var problems = CookingQAChecks.checkHeader(app, recipe: recipe.name, screen: screen)
         problems += CookingQAChecks.checkPhoto(app, recipe: recipe.name, screen: screen) { capture(app) }
         // One lemon story (Hark's build 123 review, item 8): step 1 zests and quarters the whole
-        // lemon, step 5 squeezes a wedge, and both Have Ready and step 1 say ¾ is left over.
+        // lemon, step 5 squeezes a wedge, and step 1 says ¾ is left over. Listed once, there, not
+        // again under Have Ready (round 12).
         let lemons = Set(
             app.descendants(matching: .any).matching(identifier: QAMarkers.cookIngredient)
                 .matching(NSPredicate(format: "label CONTAINS 'Lemon'")).allElementsBoundByIndex.map(\.label))
-        for want in [
-            "1 Lemon for steps 1 and 5, ¾ left over", "1 Lemon zested and quartered, ¼ for step 5, ¾ left over",
-        ]
-        where !lemons.contains(want) {
+        let want = "1 Lemon zested and quartered, ¼ for step 5, ¾ left over"
+        if !lemons.contains(want) {
             problems.append("\(screen): no \"\(want)\" row: \(lemons.sorted())")
+        }
+        if lemons.contains(where: { $0.contains("for steps 1 and 5") }) {
+            problems.append("\(screen): the lemon is listed under Have Ready and again in step 1: \(lemons.sorted())")
         }
         snap(app, "Cooking › a recipe with a photo")
         // The ingredients are the left column on an iPad and the whole page on a phone.
@@ -285,17 +287,23 @@ final class StartCookingQATests: XCTestCase {
             if !rows.isEmpty { problems.append("\(tacos.name) skip cilantro, but its list has \(rows)") }
             // Step 1 halves the whole lime and says where the halves go, so its 1 doesn't read as
             // all of it used against Have Ready's ½ left over (Hark's build 123 review, item 8).
-            if !first.rows.contains("1 Lime halved, ½ for step 3, ½ left over") {
+            // Its row carries the Save Some for Later reminder now that it's the lime's first row.
+            if !first.rows.contains(where: { $0.hasPrefix("1 Lime halved, ½ for step 3, ½ left over") }) {
                 problems.append(
                     "\(tacos.name)’s step 1 lime doesn’t say ½ is left over: \(first.rows.filter { $0.contains("Lime") })"
                 )
+            }
+            // Listed once, in step 1, not again under Have Ready (Hark's build 123 review, round 12).
+            if first.rows.contains(where: { $0.contains("Lime for steps 1 and 3") }) {
+                problems.append(
+                    "\(tacos.name)’s lime is under Have Ready and step 1: \(first.rows.filter { $0.contains("Lime") })")
             }
             if let card = first.card {
                 if card.contains("Cilantro") {
                     problems.append("\(tacos.name)’s Save Some for Later names cilantro: \(card)")
                 }
                 // One lime story (Hark's build 123 review): step 1 halves it, step 3 squeezes
-                // half, Have Ready says ½ is left over, and the card uses ½.
+                // half, step 1 says ½ is left over, and the card uses ½.
                 if !card.contains("Lime: Use ½ Lime. Save 1 Lime for \(bowls.name)") {
                     problems.append("\(tacos.name)’s Save Some for Later doesn’t use ½ lime: \(card)")
                 }

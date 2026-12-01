@@ -24,7 +24,7 @@ struct PantryItemRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if let estimate = item.estimate {
+                if let estimate = item.shownEstimate() {
                     PantryEstimateLabel(estimate: estimate, shownAmount: amount)
                 }
                 if let frozen = item.frozen {

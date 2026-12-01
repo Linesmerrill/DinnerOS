@@ -59,7 +59,8 @@ final class ShopPrepQATests: XCTestCase {
                 || card.label.contains("23 ounces left after this week"))
         sleep(1)
         let opened = capture(app)
-        keep(opened, "Shop › Freeze card (\(mode))")
+        // Only kept when the freeze card is on screen: its title says the bags.
+        keep(opened, "Shop › Freeze card (\(mode))", showing: ["bags to freeze"])
         // What sits under the Walmart note's fade as Shop opens is seen whole in shots of its
         // own: Did You Order These?, then This Week's Cost down to Add Prices, each card brought
         // up under the week bar (Hark's review, build 121 round 2). Two cards don't fit above the

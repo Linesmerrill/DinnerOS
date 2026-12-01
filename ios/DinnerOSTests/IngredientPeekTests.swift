@@ -3,288 +3,296 @@ import Testing
 
 @testable import DinnerOS
 
-/// The ingredient list against the bottom bar's fade, wherever it rests: the next row's name
-/// shows whole above the fade, the rest of that row under it (Hark's build 123 review, round 11,
-/// medium 1: on every device the next row hid in the fade, or a blank band followed the last).
+/// The ingredient list against the bottom bar's fade, wherever it rests: the rows above the cut
+/// one whole, the cut row's name whole above the fade and the rest of it going on under it, and
+/// nothing of the row after it (Hark's build 123 review, round 12, item 1: a whole-looking row
+/// with its amount ghosted, then a nameless sliver of the next photo, on every phone).
 struct IngredientPeekTests {
     /// A recipe page row: a 48-point photo, the name's line ending 24.5 points down, 14 apart.
-    private func recipeRows(_ count: Int, from top: CGFloat = 0) -> [IngredientPeek.Row] {
-        (0..<count).map { index in
-            let rowTop = top + CGFloat(index) * 62
-            return IngredientPeek.Row(top: rowTop, nameBottom: rowTop + 24.5, bottom: rowTop + 48)
-        }
+    private let recipeShape = IngredientPeek.Shape(height: 48, nameOffset: 24.5)
+
+    private func recipeRows(_ count: Int, from top: CGFloat = 0, gap: CGFloat = 14) -> [IngredientPeek.Row] {
+        IngredientPeek.laidOut(Array(repeating: recipeShape, count: count), rowGap: gap, from: top)
     }
 
     /// A shared recipe's row: the name's line, the amount under it, 16 apart.
     private func starterRows(_ count: Int, from top: CGFloat = 0) -> [IngredientPeek.Row] {
-        (0..<count).map { index in
-            let rowTop = top + CGFloat(index) * 59
-            return IngredientPeek.Row(top: rowTop, nameBottom: rowTop + 22, bottom: rowTop + 43)
+        IngredientPeek.laidOut(
+            Array(repeating: IngredientPeek.Shape(height: 43, nameOffset: 22), count: count), rowGap: 16, from: top)
+    }
+
+    /// What a test reading the screen checks (`FadeQAChecks.nextNameProblems`): the next row's
+    /// name above the fade, the rows before it whole, and no row after it starting above the bar
+    /// (beyond what the fade's last points hide).
+    private func readsRight(_ rows: [IngredientPeek.Row], _ fit: IngredientPeek.Fit) -> Bool {
+        let sorted = rows.sorted { $0.top < $1.top }
+        guard let first = sorted.first,
+            first.nameBottom + IngredientPeek.nameClear + IngredientPeek.shortestFade <= fit.barTop
+        else { return true }
+        guard let next = sorted.firstIndex(where: { $0.bottom > fit.fadeTop + 0.5 }) else { return true }
+        guard sorted[next].nameBottom <= fit.fadeTop + 0.01 else { return false }
+        // The bar's edge, or the fade's solid part, crosses the next row: it doesn't read whole.
+        guard fit.solidFrom <= sorted[next].bottom - IngredientPeek.cutBite + 0.01 else { return false }
+        if next + 1 < sorted.count, sorted[next + 1].top < fit.solidFrom - IngredientPeek.hiddenUnder - 0.01 {
+            return false
+        }
+        return true
+    }
+
+    // MARK: The fade
+
+    /// The iPad in portrait: the bar's edge across a row's amount. The fade starts under that
+    /// row's name, and nothing is solid.
+    @Test func theBarAcrossARowsAmountCutsThatRow() {
+        let rows = recipeRows(17)
+        let fit = IngredientPeek.fit(rows, barTop: rows[5].top + 40)
+        #expect(fit.isClean)
+        #expect(fit.fadeTop == rows[5].nameBottom + IngredientPeek.nameClear)
+        #expect(fit.height == 40 - 24.5 - 1)
+        #expect(readsRight(rows, fit))
+    }
+
+    /// Round 12's SE at rest: the bar 10 points into Scallions, its name under it. Chicken
+    /// Bouillon Base is cut, under its name, and the fade turns solid a little above its bottom,
+    /// so its amount goes into the bar and nothing of Scallions shows.
+    @Test func aRowShowingOnlyItsTopIsHidden() {
+        let rows = recipeRows(17)
+        let fit = IngredientPeek.fit(rows, barTop: rows[3].top + 10)
+        #expect(fit.fadeTop == rows[2].nameBottom + IngredientPeek.nameClear)
+        #expect(fit.solidFrom == rows[2].bottom - IngredientPeek.cutBite)
+        #expect(fit.solid == 62 + 10 - 48 + IngredientPeek.cutBite)
+        #expect(!fit.isClean)
+        #expect(readsRight(rows, fit))
+    }
+
+    /// The bar in the gap under a row, or just past the next row's top: the row above is still
+    /// cut, the fade solid a little above its bottom. A whole row with its amount ghosted and
+    /// nothing under it read as the list's end (round 12).
+    @Test func theBarInTheGapStillCutsTheRowAboveIt() {
+        let rows = recipeRows(17)
+        for barTop in stride(from: rows[2].bottom - IngredientPeek.cutBite, through: rows[3].top + 8, by: 1) {
+            let fit = IngredientPeek.fit(rows, barTop: barTop)
+            #expect(fit.fadeTop == rows[2].nameBottom + IngredientPeek.nameClear, "bar at \(barTop)")
+            #expect(fit.solidFrom == rows[2].bottom - IngredientPeek.cutBite, "bar at \(barTop)")
+            #expect(readsRight(rows, fit))
         }
     }
 
-    // MARK: Reading right
-
-    /// The imported recipe on a small iPhone: the usual fade starts 10 points into the third
-    /// row, over its name. That doesn't read right; another height does.
-    @Test func aNameUnderTheFadeGetsAFadeBelowIt() {
-        let rows = recipeRows(12)
-        let barTop = rows[2].top + 10 + IngredientPeek.usualFade
-        #expect(!IngredientPeek.reads(rows, fadeTop: barTop - IngredientPeek.usualFade, barTop: barTop))
-        let height = IngredientPeek.fadeHeight(rows, barTop: barTop)
-        #expect(height != nil)
-        if let height {
-            #expect(IngredientPeek.fadeRange.contains(height))
-            #expect(IngredientPeek.reads(rows, fadeTop: barTop - height, barTop: barTop))
+    /// Wherever a list rests against the bar, it reads right, and the fade is never shorter
+    /// than the shortest.
+    @Test func everyRestingPlaceReadsRight() {
+        for (rows, name) in [(recipeRows(17), "recipe"), (starterRows(15), "starter")] {
+            for barTop in stride(from: CGFloat(-20), through: rows.last!.bottom + 80, by: 0.5) {
+                let fit = IngredientPeek.fit(rows, barTop: barTop)
+                #expect(readsRight(rows, fit), "\(name), bar at \(barTop)")
+                #expect(fit.solidFrom - fit.fadeTop >= IngredientPeek.shortestFade - 0.01, "\(name), bar at \(barTop)")
+                #expect(fit.height <= IngredientPeek.tallestFade, "\(name), bar at \(barTop)")
+            }
         }
     }
 
-    /// A blank band: the last whole row ends just above the fade and the next is hidden in it.
-    @Test func aBlankBandDoesNotReadRight() {
-        let rows = recipeRows(12)
-        #expect(!IngredientPeek.reads(rows, fadeTop: rows[3].bottom + 2, barTop: rows[3].bottom + 34))
-    }
-
-    /// A row whose amount shows above the fade too reads as whole, and the one after is hidden:
-    /// Sour Cream's name 12 points above the fade on a large iPhone, Mayonnaise gone.
-    @Test func aNearlyWholeRowDoesNotReadRight() {
-        let rows = recipeRows(12)
-        for fadeTop in [rows[3].nameBottom + 12, rows[3].bottom - 6] {
-            #expect(!IngredientPeek.reads(rows, fadeTop: fadeTop, barTop: fadeTop + 32))
-        }
-    }
-
-    /// The next row's name just above the fade, its amount in it: fine.
-    @Test func aPeekingNameReadsRight() {
-        let rows = recipeRows(12)
-        for clear in [IngredientPeek.nameClear, IngredientPeek.maxNameClear] {
-            let fadeTop = rows[4].nameBottom + clear
-            #expect(IngredientPeek.reads(rows, fadeTop: fadeTop, barTop: fadeTop + 32))
-        }
-        let fadeTop = rows[4].nameBottom
-        #expect(!IngredientPeek.reads(rows, fadeTop: fadeTop, barTop: fadeTop + 32))
-        #expect(!IngredientPeek.reads(rows, fadeTop: fadeTop + 6, barTop: fadeTop + 38))
-    }
-
-    /// The shortest fade that reads right: the row cut is the lowest whose name fits above the
-    /// bar, and no tall fade lies under it as a blank band (round 11: "10 oz", then 110 px of
-    /// white above Add to Library). Row 4's name fits 3 points above the usual fade, but row 5's
-    /// fits above a shorter one, so row 5 is cut.
-    @Test func theShortestFadeIsChosen() {
-        let rows = recipeRows(12)
-        let barTop = rows[5].nameBottom + IngredientPeek.nameClear + 20
-        let height = IngredientPeek.fadeHeight(rows, barTop: barTop)
-        #expect(height != nil)
-        if let height {
-            #expect(height <= 20.5)
-            #expect(IngredientPeek.reads(rows, fadeTop: barTop - height, barTop: barTop))
-        }
-        // With room for only the shortest fade under row 6's name, it's row 6.
-        let lower = rows[6].nameBottom + 2 + IngredientPeek.fadeRange.lowerBound
-        #expect((IngredientPeek.fadeHeight(rows, barTop: lower) ?? 99) <= IngredientPeek.fadeRange.lowerBound + 1.5)
-    }
-
-    /// A list that ends above the fade, or hasn't started showing above it, has nothing to show.
+    /// A list that ends above the usual fade keeps it; so does one that hasn't reached the bar,
+    /// solid under a first row that would show only its top.
     @Test func aListEndingOrNotStartedKeepsTheUsualFade() {
-        #expect(IngredientPeek.fadeHeight(recipeRows(4), barTop: 600) == IngredientPeek.usualFade)
-        #expect(IngredientPeek.fadeHeight(recipeRows(4, from: 700), barTop: 600) == IngredientPeek.usualFade)
-        #expect(IngredientPeek.fadeHeight([], barTop: 600) == IngredientPeek.usualFade)
+        let rows = recipeRows(4)
+        #expect(IngredientPeek.fit(rows, barTop: rows[3].bottom + 40) == .usual(barTop: rows[3].bottom + 40))
+        #expect(IngredientPeek.fit([], barTop: 500) == .usual(barTop: 500))
+        let late = recipeRows(4, from: 490)
+        let fit = IngredientPeek.fit(late, barTop: 500)
+        #expect(fit.fadeTop == 500 - IngredientPeek.usualFade)
+        #expect(fit.solidFrom == 490 + IngredientPeek.hiddenUnder)
+        #expect(IngredientPeek.fit(recipeRows(4, from: 498), barTop: 500) == .usual(barTop: 500))
     }
 
-    /// Wherever a recipe page's or a shared recipe's list rests against the bar, to the half
-    /// point, some fade height within the range reads right: every screen, bar and stop.
-    @Test func everyRestingPlaceGetsAFade() {
-        for (name, rows) in [("recipe", recipeRows(17)), ("shared", starterRows(15))] {
-            for barTop in stride(from: CGFloat(100), through: 900, by: 0.5) {
-                let height = IngredientPeek.fadeHeight(rows, barTop: barTop)
-                #expect(height != nil, "\(name) rows, the bar at \(barTop)")
-                if let height {
-                    #expect(IngredientPeek.fadeRange.contains(height))
-                    #expect(IngredientPeek.reads(rows, fadeTop: barTop - height, barTop: barTop))
-                }
-            }
-        }
+    /// The list's last row with room under it shows whole.
+    @Test func theLastRowWithRoomShowsWhole() {
+        let rows = recipeRows(4)
+        let fit = IngredientPeek.fit(rows, barTop: rows[3].bottom + 20)
+        #expect(fit.fadeTop == rows[3].bottom)
+        #expect(fit.isClean)
     }
 
-    // MARK: Moving the stop
+    // MARK: The line under the name
 
-    /// Rows far apart (a larger text size, or a list with room between its groups) leave places
-    /// where no fade height reads right: the page moves on to the nearest row resting on the
-    /// line under the pinned picker where one does.
-    @Test func aStopNoFadeFitsMovesToARowThatDoes() {
-        var rows: [IngredientPeek.Row] = []
-        var top: CGFloat = 0
-        for index in 0..<12 {
-            let gap: CGFloat = index.isMultiple(of: 3) ? 90 : 14
-            rows.append(IngredientPeek.Row(top: top, nameBottom: top + 24.5, bottom: top + 48))
-            top += 48 + gap
-        }
-        let restLine: CGFloat = 0
-        let stops = stride(from: CGFloat(200), through: 700, by: 0.5).filter {
-            IngredientPeek.fadeHeight(rows, barTop: $0) == nil
-        }
-        #expect(!stops.isEmpty, "a list where no fade height fits somewhere")
-        for barTop in stops {
-            let shift = IngredientPeek.restShift(
-                rows, barTop: barTop, restLine: restLine, allowed: -400...400, current: false)
-            #expect(shift != nil, "the bar at \(barTop)")
-            if let shift {
-                #expect(rows.contains { abs($0.top - shift - restLine) < 0.01 })
-                #expect(IngredientPeek.fadeHeight(rows.map { $0.moved(by: -shift) }, barTop: barTop) != nil)
-            }
-        }
+    /// Round 12's SE: "Middle Eastern" ends 10 points into the usual fade; the fade starts
+    /// under it instead. A line too near the bar, or clear of the fade, leaves it.
+    @Test func theFadeStartsUnderTheLineUnderTheName() {
+        let fit = IngredientPeek.Fit.usual(barTop: 512)
+        let line: CGFloat = 512 - IngredientPeek.usualFade + 10
+        #expect(IngredientPeek.lineToClear([line, 300], in: fit) == line)
+        let cleared = IngredientPeek.clearing(fit, lineBottom: line)
+        #expect(cleared.fadeTop == line + IngredientPeek.nameClear)
+        #expect(cleared.solidFrom == 512)
+        #expect(IngredientPeek.lineToClear([509, 300], in: fit) == nil)
+        #expect(IngredientPeek.clearing(fit, lineBottom: nil) == fit)
+        #expect(IngredientPeek.clearing(fit, lineBottom: 509) == fit)
+        // The SE's cuisine, 9 points above the bar: a short fade under it.
+        let near = IngredientPeek.clearing(IngredientPeek.Fit.usual(barTop: 502), lineBottom: 493)
+        #expect(near.fadeTop == 494)
+        #expect(near.height == 8)
     }
 
-    /// A stop that reads right stays; a move beyond where the page may go is never made.
-    @Test func theStopStaysOrKeepsWithinItsRoom() {
-        let rows = recipeRows(12)
-        let barTop = rows[4].nameBottom + 3 + IngredientPeek.fadeRange.lowerBound
-        #expect(IngredientPeek.restShift(rows, barTop: barTop, restLine: 0, allowed: -100...100) == 0)
-        #expect(IngredientPeek.restShift(rows, barTop: barTop, restLine: 0, allowed: 1000...2000) == nil)
-    }
+    // MARK: Stops
 
-    /// A fling past the pinned picker ends with a row's top on the line under it; one heading
-    /// for the pin or the page's end is left alone.
-    @Test func aFlingEndsOnARow() {
-        let rest = IngredientRest(rows: recipeRows(17, from: 500), barTop: 760, restLine: 150, insetTop: 0)
-        let target = rest.target(437, floor: 350, reachable: 900)
-        #expect(rest.rows.contains { abs($0.top - target - 150) < 0.01 })
-        #expect(rest.fadeHeight(scrolled: target) != nil)
-        #expect(rest.target(340, floor: 350, reachable: 900) == 340)
-        #expect(rest.target(900, floor: 350, reachable: 900) == 900)
-    }
-
-    /// The cutting fade: clear at its start, more than half solid a sixth of the way, solid at the
-    /// bar, never thinning on the way. A tall one holds at a veil under the bite, near solid only
-    /// in its last few points, so there's never a solid band over the list taller than a line.
-    @Test func theCuttingFadeBitesAndNeverMakesATallSolidBand() {
-        for height in stride(from: CGFloat(12), through: 72, by: 1) {
-            let stops = DSEdgeFade.cutStops(height: height)
-            #expect(stops.first?.location == 0 && stops.first?.opacity == 0)
-            #expect(abs((stops.last?.location ?? 0) - 1) < 0.0001 && abs((stops.last?.opacity ?? 0) - 1) < 0.0001)
-            #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.opacity <= $1.opacity && $0.location <= $1.location })
-            // More than half solid 6 points in on a tall one, a sixth of the way on a short one.
-            let bite = height > DSEdgeFade.cutBite + DSEdgeFade.cutSolid ? 6 : height / 6
-            let early = stops.first { $0.location * height >= bite - 0.01 }
-            #expect((early?.opacity ?? 0) > 0.5, "height \(height)")
-            // Near solid (90%+) only over the last 12 points at most.
-            let solidFrom = stops.first { $0.opacity >= 0.9 }.map { $0.location * height } ?? height
-            #expect(height - solidFrom <= 12.5, "height \(height)")
-        }
-    }
-
-    // MARK: No blank band under the cut row, at any resting place
-
-    /// How much of a recipe row shows against the background, line by line, as the screenshot
-    /// check measures it (the most a line's pixels differ, 0 to 255): the name's letters, the
-    /// amount's grey ones, and a pale photo's rim (the separator color on white, 23 levels).
-    private func contrast(at y: CGFloat, rows: [IngredientPeek.Row]) -> Double {
-        rows.map { row -> Double in
-            if y >= row.top + 8 && y <= row.nameBottom { return 200 }
-            if y >= row.nameBottom + 4 && y <= row.top + 42 { return 120 }
-            if y >= row.top && y <= row.bottom { return 23 }
-            return 0
-        }.max() ?? 0
-    }
-
-    /// The fade's opacity `y` points down the screen, read off its stops.
-    private func opacity(
-        at y: CGFloat, stops: [(location: CGFloat, opacity: Double)], fadeTop: CGFloat, height: CGFloat
-    )
-        -> Double
-    {
-        guard y > fadeTop else { return 0 }
-        let at = (y - fadeTop) / height
-        guard at < 1 else { return 1 }
-        for (a, b) in zip(stops, stops.dropFirst()) where at >= a.location && at <= b.location {
-            let span = b.location - a.location
-            return span > 0 ? a.opacity + (b.opacity - a.opacity) * Double((at - a.location) / span) : b.opacity
-        }
-        return 1
-    }
-
-    /// The tallest stretch, from the cut row's name down to the bar, where nothing shows through
-    /// the fade by more than 10 levels: the screenshot check's blank band.
-    private func tallestBlank(rows: [IngredientPeek.Row], barTop: CGFloat, height: CGFloat, lightFrom: CGFloat?)
-        -> CGFloat
-    {
-        let fadeTop = barTop - height
-        guard let cut = rows.first(where: { $0.bottom > fadeTop + 0.5 }) else { return 0 }
-        let stops = DSEdgeFade.cutStops(height: height, lightFrom: lightFrom)
-        var tallest: CGFloat = 0
-        var run: CGFloat = 0
-        var y = cut.nameBottom.rounded(.up)
-        while y + 1 <= barTop {
-            let shows =
-                contrast(at: y + 0.5, rows: rows)
-                * (1 - opacity(at: y + 0.5, stops: stops, fadeTop: fadeTop, height: height))
-            run = shows < 10 ? run + 1 : 0
-            tallest = max(tallest, run)
-            y += 1
-        }
-        return tallest
-    }
-
-    /// Wherever the rows rest against the bar, a whole row's pitch of places, the fade the page
-    /// picks leaves no blank band taller than 24 points between the cut row's name and the bar:
-    /// past the cut row its veil lightens, so the gap is the only blank and the next row's rim
-    /// and name show (Hark's build 123 review, round 11: Salt, then 28 points of white, then
-    /// Black Pepper sliced by the bar on a large iPhone; 25 on the Duo). One veil all the way
-    /// down left that band at some of these places.
-    @Test func noRestingPlaceLeavesABlankBand() {
-        let rows = recipeRows(14)
-        var unlightened: CGFloat = 0
-        for step in 0..<124 {
-            let barTop = rows[6].top + 20 + CGFloat(step) / 2
-            guard let height = IngredientPeek.fadeHeight(rows, barTop: barTop) else { continue }
-            let lightFrom = IngredientPeek.lightFrom(rows, barTop: barTop, fadeHeight: height)
-            let blank = tallestBlank(rows: rows, barTop: barTop, height: height, lightFrom: lightFrom)
-            #expect(blank <= 24, "bar at \(barTop - rows[6].top) into a row: \(blank) points blank, fade \(height)")
-            unlightened = max(unlightened, tallestBlank(rows: rows, barTop: barTop, height: height, lightFrom: nil))
-        }
-        #expect(unlightened > 24)
-    }
-
-    /// The veil lightens just above the bottom of the row the fade cuts, never over its name;
-    /// not at all where the fade cuts no row, or ends with the row.
-    @Test func theVeilLightensPastTheCutRow() {
-        let rows = recipeRows(14)
-        let barTop = rows[6].top + 79
-        let height = IngredientPeek.fadeHeight(rows, barTop: barTop) ?? 0
-        let cut = rows[6]
-        let lightFrom = IngredientPeek.lightFrom(rows, barTop: barTop, fadeHeight: height)
-        #expect(lightFrom.map { abs(barTop - height + $0 - (cut.bottom - IngredientPeek.lightenAbove)) < 0.01 } == true)
-        // The whole list above the fade: nothing cut.
-        #expect(IngredientPeek.lightFrom(rows, barTop: rows[13].bottom + 40, fadeHeight: 20) == nil)
-        // The bar just under the cut row: no room to lighten.
-        #expect(IngredientPeek.lightFrom(rows, barTop: cut.bottom + 2, fadeHeight: 30) == nil)
-    }
-
-    /// A lightened cutting fade: clear at its start, solid at the bar, its stops in order; the
-    /// thick veil down to where it lightens, the light one from the turn to the solid end.
-    @Test func aLightenedFadeHoldsTwoVeils() {
-        for height in stride(from: CGFloat(24), through: 72, by: 1) {
-            for lightFrom in stride(
-                from: CGFloat(4), through: height - DSEdgeFade.cutSolid - DSEdgeFade.lightTurn, by: 2)
-            {
-                let stops = DSEdgeFade.cutStops(height: height, lightFrom: lightFrom)
-                #expect(stops.first?.location == 0 && stops.first?.opacity == 0)
-                #expect(abs((stops.last?.location ?? 0) - 1) < 0.0001 && abs((stops.last?.opacity ?? 0) - 1) < 0.0001)
-                #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.location <= $1.location + 0.000_001 })
-                for stop in stops where stop.location * height <= lightFrom + 0.01 {
-                    #expect(stop.opacity <= DSEdgeFade.cutHold + 0.0001)
-                }
-                for stop in stops
-                where stop.location * height >= lightFrom + DSEdgeFade.lightTurn - 0.01
-                    && stop.location * height <= height - DSEdgeFade.cutSolid + 0.01
-                {
-                    #expect(abs(stop.opacity - DSEdgeFade.lightHold) < 0.0001, "height \(height), from \(lightFrom)")
-                }
-            }
-        }
-        // No room for the turn above the solid end: one veil, as before.
+    /// A stop whose fade needs a solid part moves to the nearest row-aligned stop that doesn't.
+    @Test func aStopNeedingASolidPartMovesToOneThatDoesnt() {
+        let restLine: CGFloat = 150
+        // Rows rest on the line with 5 rows and 40 points of the sixth above the bar: clean.
+        let barTop = restLine + 5 * 62 + 40
+        // Resting 20 points lower, the bar is 20 points into the sixth row, under its name.
+        let rows = recipeRows(17, from: restLine + 20)
+        #expect(!IngredientPeek.fit(rows, barTop: barTop).isClean)
+        let shift = IngredientPeek.restShift(rows, barTop: barTop, restLine: restLine, allowed: -500...500)
+        #expect(shift == 20)
+        // Where it's clean already, it stays; with no clean stop in reach, nothing.
         #expect(
-            DSEdgeFade.cutStops(height: 30, lightFrom: 25).map(\.opacity)
-                == DSEdgeFade.cutStops(height: 30).map(\.opacity))
+            IngredientPeek.restShift(
+                recipeRows(17, from: restLine), barTop: barTop, restLine: restLine, allowed: -500...500) == 0)
+        #expect(IngredientPeek.restShift(rows, barTop: barTop, restLine: restLine, allowed: -10...10) == nil)
+        // Never more than about a row: a clean stop further away is left alone.
+        #expect(
+            IngredientPeek.restShift(
+                rows, barTop: barTop, restLine: restLine, allowed: -500...500, maxShift: 15) == nil)
+    }
+
+    /// A fling past the picker's pin ends with a row resting under the picker where the fade
+    /// needs no solid part.
+    @Test func aFlingEndsOnACleanStop() {
+        let rest = IngredientRest(rows: recipeRows(17, from: 500), barTop: 150 + 5 * 62 + 40, restLine: 150)
+        let target = rest.target(437, floor: 0, reachable: 2000)
+        #expect(rest.fit(scrolled: target).isClean)
+        #expect(rest.rows(scrolled: target).contains { abs($0.top - 150) < 0.01 })
+    }
+
+    /// A shared recipe's page comes to rest anywhere: it moves the few points to where a row
+    /// rests just under the top bar and the bar's edge crosses a row's amount, unless that cuts
+    /// a row at the top bar.
+    @Test func aFreePageMovesToACleanStop() {
+        let shapes = Array(repeating: IngredientPeek.Shape(height: 43, nameOffset: 22), count: 15)
+        let topEdge: CGFloat = 100
+        let restLine = topEdge + IngredientPeek.freeRestInset
+        // Round 12's large iPhone: the bar through Sesame Oil's name.
+        let restSpan: CGFloat = 640
+        let gap = IngredientPeek.rowGap(shapes, restSpan: restSpan, usual: IngredientPeek.usualStarterRowGap)
+        let barTop = restLine + restSpan
+        // Somewhere a drag left it with the fade needing a solid part.
+        let start =
+            stride(from: CGFloat(1), through: 60, by: 1).first { offset in
+                !IngredientPeek.fit(
+                    IngredientPeek.laidOut(shapes, rowGap: gap, from: restLine - offset), barTop: barTop
+                )
+                .isClean
+            } ?? 20
+        let rows = IngredientPeek.laidOut(shapes, rowGap: gap, from: restLine - start)
+        let blocks = rows.map { $0.top...$0.bottom }
+        let shift = IngredientPeek.freeShift(
+            rows, blocks: blocks, barTop: barTop, topEdge: topEdge, restLine: restLine, allowed: -500...500)
+        #expect(shift != nil)
+        if let shift {
+            #expect(abs(shift) <= IngredientPeek.maxRestShift)
+            let moved = rows.map { $0.moved(by: -shift) }
+            #expect(IngredientPeek.fit(moved, barTop: barTop).isClean)
+            #expect(moved.contains { abs($0.top - restLine) < 0.01 })
+        }
+        // Something tall over the whole list (a long step) would be cut by the top bar however
+        // it moves: it stays.
+        let tall = blocks + [CGFloat(-1000)...CGFloat(5000)]
+        #expect(
+            IngredientPeek.freeShift(
+                rows, blocks: tall, barTop: barTop, topEdge: topEdge, restLine: restLine, allowed: -500...500) == nil)
+    }
+
+    // MARK: Spacing
+
+    /// On every screen height, the row gap puts every stop's bar edge on a row's amount, so no
+    /// stop needs a solid part, and the gap stays within its range.
+    @Test func theRowGapMakesEveryStopClean() {
+        let shapes = Array(repeating: recipeShape, count: 17)
+        // From 280 points (four rows and a bit, shorter than any screen's list) up.
+        for span in stride(from: CGFloat(280), through: 900, by: 1) {
+            let gap = IngredientPeek.rowGap(shapes, restSpan: span)
+            #expect(IngredientPeek.rowGapRange.contains(gap))
+            #expect(IngredientPeek.restCost(shapes, rowGap: gap, restSpan: span).stops == 0, "span \(span), gap \(gap)")
+        }
+    }
+
+    /// A stop counts as needing no solid part only with a couple of points to spare either way:
+    /// the Duo's names ended half a point lower than reckoned, and a stop that just fit needed
+    /// a 45-point solid band.
+    @Test func aStopThatJustFitsCountsAsNeedingSolid() {
+        let shapes = Array(repeating: recipeShape, count: 17)
+        // Six rows 57.5 apart and 33.5 points of the seventh: its name and the shortest fade just fit.
+        let span = 6 * 57.5 + 24.5 + IngredientPeek.nameClear + IngredientPeek.shortestFade
+        let rows = IngredientPeek.laidOut(shapes, rowGap: 9.5, from: 0)
+        #expect(IngredientPeek.fit(rows, barTop: span).isClean)
+        #expect(IngredientPeek.restCost(shapes, rowGap: 9.5, restSpan: span).stops > 0)
+        #expect(IngredientPeek.restCost(shapes, rowGap: 9.5, restSpan: span + 4).stops == 0)
+    }
+
+    /// Where the usual gap already works it's kept: every recipe's rows stand alike.
+    @Test func theUsualRowGapIsKeptWhereItWorks() {
+        let shapes = Array(repeating: recipeShape, count: 17)
+        // 5 rows, then 40 points of the sixth: the bar across its amount.
+        #expect(IngredientPeek.rowGap(shapes, restSpan: 5 * 62 + 40) == IngredientPeek.usualRowGap)
+        #expect(IngredientPeek.rowGap([], restSpan: 400) == IngredientPeek.usualRowGap)
+    }
+
+    /// The space above the list puts the bar's edge on a row's amount as the tab opens, or as
+    /// near as its range allows.
+    @Test func theListGapFitsTheTabAsItOpens() {
+        let shapes = Array(repeating: recipeShape, count: 17)
+        var worst: CGFloat = 0
+        for span in stride(from: CGFloat(150), through: 900, by: 1) {
+            let gap = IngredientPeek.listGap(shapes, rowGap: 14, topSpan: span)
+            #expect(IngredientPeek.listGapRange.contains(gap))
+            let fit = IngredientPeek.fit(IngredientPeek.laidOut(shapes, rowGap: 14, from: gap), barTop: span)
+            worst = max(worst, fit.solid)
+        }
+        // Within its range the gap can't always do it, but what's left stays under the blank
+        // band the UI tests allow (24 points, with the fade's bite).
+        #expect(worst <= 20, "worst solid part \(worst)")
+        // Clean already: the usual gap.
+        #expect(IngredientPeek.listGap(shapes, rowGap: 14, topSpan: 20 + 2 * 62 + 40) == IngredientPeek.usualListGap)
+    }
+
+    /// The space above the list goes past `maxListGap` only above the allergens.
+    @Test func aWideListGapSplitsAboveTheAllergens() {
+        let shapes = Array(repeating: recipeShape, count: 17)
+        for span in stride(from: CGFloat(150), through: 700, by: 1) {
+            let spacing = IngredientSpacing.make(.init(shapes: shapes, restSpan: 5 * 62 + 40, topSpan: span))
+            #expect(spacing.listGap <= IngredientPeek.maxListGap)
+            #expect(spacing.headerPad >= 0)
+            #expect(spacing.headerPad == 0 || spacing.listGap == IngredientPeek.maxListGap)
+            #expect(IngredientPeek.listGapRange.contains(spacing.listGap + spacing.headerPad))
+        }
+    }
+
+    @Test func spacingInputsRoundToHalfPoints() {
+        let inputs = IngredientSpacing.Inputs(
+            shapes: [
+                .init(height: 48.2, nameOffset: 24.4), .init(height: 48, nameOffset: 24.6),
+                .init(height: 48, nameOffset: 30),
+            ], restSpan: 327.3, topSpan: 210.74)
+        // A name measured a frame behind its row takes the others' place.
+        #expect(inputs.shapes == Array(repeating: .init(height: 48, nameOffset: 24.5), count: 3))
+        // A taller row (a name on two lines) keeps its own shape.
+        let tall = IngredientPeek.Shape.settled([
+            .init(height: 48, nameOffset: 24.5), .init(height: 48, nameOffset: 24.5), .init(height: 68, nameOffset: 45),
+            .init(height: 48, nameOffset: 23),
+        ])
+        #expect(tall.map(\.nameOffset) == [24.5, 24.5, 45, 24.5])
+        #expect(inputs.restSpan == 327.5)
+        #expect(inputs.topSpan == 210.5)
+    }
+
+    // MARK: Drawing
+
+    /// The eased fade runs from clear to solid, never going back.
+    @Test func theEasedFadeRunsClearToSolid() {
+        let stops = DSEdgeFade.stops(eased: true)
+        #expect(stops.first?.opacity == 0)
+        #expect(stops.last?.opacity == 1)
+        #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.opacity <= $1.opacity && $0.location < $1.location })
+        #expect(DSEdgeFade.stops(eased: false).map(\.opacity) == [0, 1])
     }
 }

@@ -97,6 +97,16 @@ struct DesignSystemTests {
         }
     }
 
+    /// A Shop meal's name over the grouped background reads at 4.5:1 or better, light and dark
+    /// (Hark's build 123 review, round 12: about 2:1).
+    @Test func sectionHeadersAreReadableInLightAndDark() {
+        for dark in [false, true] {
+            for background in [DS.Colors.groupedBackground, DS.Colors.background] {
+                #expect(contrast(DS.Colors.sectionHeaderText, background, dark: dark) >= 4.5)
+            }
+        }
+    }
+
     @Test func theSignInButtonsShareOneHeight() {
         let faceID = Button {
         } label: {

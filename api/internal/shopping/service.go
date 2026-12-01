@@ -1107,6 +1107,22 @@ func (s *Service) Confirm(ctx context.Context, actor households.Membership, hand
 	if err != nil {
 		return ConfirmResult{}, err
 	}
+	// A pack put away on the week's checklist was plainly ordered and is already in the
+	// pantry: "all" doesn't add it again, and "skip the rest" doesn't mark it not ordered,
+	// which would also take it off the checklist (Hark's build 123 review, round 12).
+	putAway, err := s.putAwayLines(ctx, actor.HouseholdID, h)
+	if err != nil {
+		return ConfirmResult{}, err
+	}
+	if in.All {
+		kept := targets[:0]
+		for _, t := range targets {
+			if !putAway[t.LineID] {
+				kept = append(kept, t)
+			}
+		}
+		targets = kept
+	}
 
 	var res ConfirmResult
 	payload := events.ShoppingOrderConfirmed{HandoffID: h.ID, Provider: string(h.Provider)}
@@ -1129,7 +1145,7 @@ func (s *Service) Confirm(ctx context.Context, actor households.Membership, hand
 			chosen[t.LineID] = true
 		}
 		for _, l := range h.Lines {
-			if l.Status != LinePending || chosen[l.ID] {
+			if l.Status != LinePending || chosen[l.ID] || putAway[l.ID] {
 				continue
 			}
 			skipped, err := s.store.SkipLine(ctx, h.HouseholdID, h.ID, l.ID, actor.UserID, s.timestamp())

@@ -35,12 +35,14 @@ final class AppSweepQATests: XCTestCase {
                 problems.append("\(tab): tapping the tab didn’t open it")
                 continue
             }
-            snap(app, "\(tab) (\(mode))")
+            let tabShot = capture(app)
+            keep(tabShot, "\(tab) (\(mode))")
             checkScreen(app, "\(tab) (\(mode))")
+            if tab == "Pantry" { checkPantrySearch(app, mode: mode) }
             checkNothingMissing(app, tab: tab, mode: mode)
             visitRows(app, tab: tab, mode: mode)
             if let row = Self.rowsToShow[tab] { snapRow(app, row, tab: tab, mode: mode) }
-            if tab == "Household" { checkVersion(app, mode: mode) }
+            if tab == "Household" { checkVersion(app, mode: mode, tabShot: tabShot) }
         }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
@@ -65,7 +67,22 @@ final class AppSweepQATests: XCTestCase {
             return
         }
         let short = row.split(separator: " ").last.map(String.init) ?? row
-        snap(app, "\(tab) › scrolled to \(short) (\(mode))")
+        // The shot shows the row it's named for (Hark's build 123 review, round 12: two Pantry
+        // shots read as swapped).
+        keep(capture(app), "\(tab) › scrolled to \(short) (\(mode))", showing: [row])
+    }
+
+    /// On a phone, Pantry's search field shows under the title as the tab opens, in light and
+    /// dark (Hark's build 123 review, round 12: folded away on the Duo in dark mode). An iPad's
+    /// search is a button in the bar.
+    @MainActor
+    private func checkPantrySearch(_ app: XCUIApplication, mode: String) {
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return }
+        let search = app.searchFields.firstMatch
+        let frame = search.exists ? search.frame : .zero
+        if frame.isEmpty || !app.frame.contains(frame) || frame.height < 30 {
+            problems.append("Pantry (\(mode)): the search field isn’t showing under the title (\(frame))")
+        }
     }
 
     /// Drags the list until `element` sits a fifth of the way down the screen (or under the bars
@@ -120,6 +137,20 @@ final class AppSweepQATests: XCTestCase {
         return max(bars.max() ?? screen.minY, navBottom)
     }
 
+    /// Whether `element` rests whole on the screen, clear of the bars and fades the app reports
+    /// and the tab bar.
+    @MainActor
+    private static func wholeInView(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists, !element.frame.isEmpty else { return false }
+        let frame = element.frame
+        let screen = app.frame
+        let covers = (FadeQAChecks.covers(app) ?? []).map(\.frame)
+        let tabBar = app.tabBars.firstMatch
+        let blocking = covers + (tabBar.exists && !tabBar.frame.isEmpty ? [tabBar.frame] : [])
+        return screen.contains(frame) && frame.minY > topEdge(app) - 1
+            && !blocking.contains { $0.intersects(frame.insetBy(dx: 0, dy: 1)) }
+    }
+
     /// Whether `element` sits in the top 70% of the screen, clear of a pinned bottom bar and the
     /// tab bar, with room under it for its amount lines.
     @MainActor
@@ -160,14 +191,34 @@ final class AppSweepQATests: XCTestCase {
     /// Household's last line names the version and the build as TestFlight numbers it ("Version 1.0.1 (123)"), the
     /// number the matrix built with (BUILD_NUMBER), so a screenshot can be matched to a phone. The
     /// Household shot shows it.
+    ///
+    /// Every config has a shot with it in view (Hark's build 123 review, round 12: the SE had
+    /// none): "Household › Version" scrolled to it, or, where Household fits on the screen, the
+    /// Household shot itself, checked to show it whole (the publisher's SHOWN_IN).
     @MainActor
-    private func checkVersion(_ app: XCUIApplication, mode: String) {
+    private func checkVersion(_ app: XCUIApplication, mode: String, tabShot: QAShot) {
         let build = ProcessInfo.processInfo.environment["QA_BUILD_NUMBER"] ?? ""
         let version = app.staticTexts["household.version"].firstMatch
-        reveal(version, in: app, maxSwipes: 12)
+        let inTabShot = Self.wholeInView(version, in: app)
+        if !inTabShot {
+            reveal(version, in: app, maxSwipes: 12)
+            bringWhole(version, in: app)
+        }
         guard version.waitForExistence(timeout: 5) else {
             problems.append("Household (\(mode)): no version line")
             return
+        }
+        if inTabShot {
+            print("QA-SKIP: “Household › Version (\(mode))” left out: the Household shot shows it whole")
+            if !tabShot.onScreen.contains(where: { $0.hasPrefix("Version ") }) {
+                problems.append("Household (\(mode)): the shot doesn’t show the version line")
+            }
+        } else if Self.wholeInView(version, in: app) {
+            keep(capture(app), "Household › Version (\(mode))", showing: ["Version "])
+        } else {
+            let covers = (FadeQAChecks.covers(app) ?? []).map(\.frame)
+            problems.append(
+                "Household (\(mode)): the version line won’t come into view: \(version.frame), covers \(covers)")
         }
         // The marketing version too: 1.0 is live, so this build must say 1.0.1 (Hark, build 123).
         let marketing = ProcessInfo.processInfo.environment["QA_MARKETING_VERSION"] ?? ""

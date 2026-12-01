@@ -180,8 +180,22 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(qa.shown_elsewhere(have), [(order, opened), (cost, opened)])
         self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED) - {cost}), [(cost, order)])
         self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED)), [])
-        # Only these three may be left out this way.
-        self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end"})
+        # Only these may be left out this way.
+        self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end",
+                                            "Household › Version"})
+
+    def test_every_config_shows_the_version_line(self):
+        # Hark's build 123 review, round 12: the SE had no shot with "Version 1.0.1 (123)". A
+        # config needs "Household › Version", or the Household shot where Household fits.
+        version = "Household › Version"
+        self.assertIn(version, qa.REQUIRED)
+        self.assertEqual(qa.missing_screens("small-light", set(qa.REQUIRED) - {version, "Household"}),
+                         ["Household", version])
+        self.assertEqual(qa.missing_screens("ipadL-dark", set(qa.REQUIRED) - {version}), [])
+        self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED) - {version}), [(version, "Household")])
+        sweep = open(os.path.join(os.path.dirname(__file__), "..", "ios", "DinnerOSUITests",
+                                  "AppSweepQATests.swift")).read()
+        self.assertIn('"Household › Version (\\(mode))"', sweep)
 
     def test_account_that_fits_may_match_its_end(self):
         import qa_shot_compare

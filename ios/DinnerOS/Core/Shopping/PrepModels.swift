@@ -330,3 +330,14 @@ extension PrepSession {
         return session
     }
 }
+
+extension ShoppingHandoff {
+    /// The lines "Did You Order These?" still asks about: not confirmed, and not put away on the
+    /// week's checklist (`session`, as answered on this phone). Skipping an item on the
+    /// checklist doesn't count as putting it away.
+    nonisolated func linesToReview(after session: PrepSession?) -> [ShoppingHandoffLine] {
+        let putAway = Set(
+            (session?.cards ?? []).filter { $0.handoffID == id && $0.status == .done }.map(\.lineID))
+        return lines.filter { $0.confirmation?.status != .confirmed && !putAway.contains($0.id) }
+    }
+}

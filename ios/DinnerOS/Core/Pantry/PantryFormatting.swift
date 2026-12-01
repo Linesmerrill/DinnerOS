@@ -55,22 +55,27 @@ nonisolated struct PantryExpiry: Equatable, Sendable {
     var isExpired: Bool { daysRemaining < 0 }
     var isSoon: Bool { (0...Self.soonDays).contains(daysRemaining) }
 
-    /// "Expired", "Expires today", "Expires in 3 days", or a date for far-off expiries. A
-    /// recommended date (frozen food, or anything dated from when it was put away) is about
-    /// quality, so it reads as best by: "Best by Jan 29, 2027", "Best by tomorrow".
+    /// "Expires today", "Expires in 3 days", or a date for far-off expiries. A recommended date
+    /// (frozen food, or anything dated from when it was put away) is about quality, so it reads
+    /// as best by: "Best by Jan 29, 2027", "Best by tomorrow".
+    ///
+    /// Once the date has passed, either kind reads the same, with the date: "Past its date, Nov
+    /// 27, 2026". The pill beside it already says Expired; "Past its best-by date" on one row and
+    /// "Expired" on the next read as two different problems (Hark's build 123 review, round 12).
     func text(locale: Locale = .autoupdatingCurrent, frozen: Bool = false) -> String {
+        if daysRemaining < 0 {
+            let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: timeZone)
+            return String(localized: "Past its date, \(date.formatted(style))")
+        }
         if frozen {
             let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: timeZone)
             switch daysRemaining {
-            case ..<0: return String(localized: "Past its best-by date")
             case 0: return String(localized: "Best by today")
             case 1: return String(localized: "Best by tomorrow")
             default: return String(localized: "Best by \(date.formatted(style))")
             }
         }
         switch daysRemaining {
-        case ..<0:
-            return String(localized: "Expired")
         case 0:
             return String(localized: "Expires today")
         case 1:
@@ -251,6 +256,13 @@ nonisolated enum PantryShownStatus: Equatable, Sendable {
 }
 
 extension PantryItem {
+    /// The usage estimate a pantry row shows: none once the item is past its date. A full green
+    /// "~100% left" ring beside a red Expired pill said "plenty here" and "none here" at once
+    /// (Hark's build 123 review, round 12); the amount line still says how much there is.
+    nonisolated func shownEstimate(today: Date = .now, timeZone: TimeZone = .autoupdatingCurrent) -> PantryEstimate? {
+        isExpired(today: today, timeZone: timeZone) ? nil : estimate
+    }
+
     /// Expired or past its best-by date, and not already marked out.
     nonisolated func isExpired(today: Date = .now, timeZone: TimeZone = .autoupdatingCurrent) -> Bool {
         shownExpiry(today: today, timeZone: timeZone)?.isExpired ?? false

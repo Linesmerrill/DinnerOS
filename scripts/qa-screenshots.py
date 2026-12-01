@@ -79,7 +79,11 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Shop › Freeze card › this week’s cost",
             # The starter's Ingredients end, in every config where the list doesn't fit under its
             # heading (Hark's build 123 review, round 9, item 10, and round 10, item 7: SHOWN_IN).
-            "Recipe page › starter (Shared Recipes) › Ingredients › end")
+            "Recipe page › starter (Shared Recipes) › Ingredients › end",
+            # Household's version line in view, in every config, so a shot can be matched to a
+            # phone (Hark's build 123 review, round 12: the SE had none). Where Household fits,
+            # its own shot shows the line (SHOWN_IN; the sweep checks it's there).
+            "Household › Version")
 
 
 def twin_mismatches(files):
@@ -110,6 +114,7 @@ SHOWN_IN = {
     "Shop › Freeze card › this week’s cost": ("Shop › Freeze card › order", "Shop › Freeze card"),
     "Recipe page › starter (Shared Recipes) › Ingredients › end": (
         "Recipe page › starter (Shared Recipes) › Ingredients",),
+    "Household › Version": ("Household",),
 }
 
 

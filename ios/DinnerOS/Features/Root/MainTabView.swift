@@ -93,7 +93,7 @@ struct MainTabView: View {
             if week != nil { tabs.selection = .menu }
         }
         .dsSheet(item: confirmationPrompt) { handoff in
-            OrderConfirmationSheet(handoff: handoff)
+            OrderConfirmationSheet(handoff: handoff, prep: shopping.prepSession)
         }
         // A tapped push opens once its household is the current one.
         .onChange(
