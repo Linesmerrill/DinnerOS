@@ -109,11 +109,13 @@ var accents = strings.NewReplacer(
 	"ú", "u", "ù", "u", "û", "u", "ü", "u", "ñ", "n", "ç", "c",
 )
 
+var apostrophes = strings.NewReplacer("'", "", "’", "")
+
 // words is s lowercase, without accents or apostrophes, with every other
 // non-letter a space, padded with spaces so " phrase " matches whole words.
 func words(s string) string {
 	s = accents.Replace(strings.ToLower(s))
-	s = strings.NewReplacer("'", "", "’", "").Replace(s)
+	s = apostrophes.Replace(s)
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return r
@@ -123,19 +125,54 @@ func words(s string) string {
 	return " " + strings.Join(strings.Fields(s), " ") + " "
 }
 
-// find is where phrase first appears in text as whole words, plural or not,
-// or -1. text comes from words; phrase may hold a hyphen ("tex-mex"), which
-// words turned into a space.
-func find(text, phrase string) int {
-	phrase = strings.TrimSpace(words(phrase))
-	best := -1
-	for _, form := range []string{phrase, phrase + "s", phrase + "es"} {
-		if i := strings.Index(text, " "+form+" "); i >= 0 && (best < 0 || i < best) {
-			best = i
+// guessKey is one phrase a title or tag may say, prepared once: Guess runs
+// for every recipe in a catalog, and normalizing each of a few hundred
+// phrases and searching the title for each on every call made one Autopilot
+// input for a 2,000-recipe catalog take seconds.
+type guessKey struct {
+	// form is the phrase as whole words, singular or plural ("taco",
+	// "tacos", "tacoes"), followed by a space.
+	form string
+	// keyLen is the length of the phrase as written, the tie-break.
+	keyLen  int
+	cuisine string
+}
+
+// guessIndex holds each phrase's forms by their first word, so a title is
+// read once, word by word, instead of searched once per phrase.
+type guessIndex map[string][]guessKey
+
+func newGuessIndex(keys map[string]string) guessIndex {
+	out := guessIndex{}
+	for key, c := range keys {
+		phrase := strings.TrimSpace(words(key))
+		for _, form := range []string{phrase, phrase + "s", phrase + "es"} {
+			first, _, _ := strings.Cut(form, " ")
+			out[first] = append(out[first], guessKey{form: form + " ", keyLen: len(key), cuisine: c})
 		}
 	}
-	return best
+	return out
 }
+
+var (
+	nameIndex = newGuessIndex(nameKeys)
+	dishIndex = newGuessIndex(func() map[string]string {
+		dishes := map[string]string{}
+		for c, list := range dishCuisines {
+			for _, d := range list {
+				dishes[d] = c
+			}
+		}
+		return dishes
+	}())
+	notCuisineWords = func() []string {
+		out := make([]string, 0, len(notCuisines))
+		for _, phrase := range notCuisines {
+			out = append(out, " "+strings.TrimSpace(words(phrase))+" ")
+		}
+		return out
+	}()
+)
 
 // Guess returns the cuisine a recipe most likely is, from its tags and name,
 // as one standard canonical value, or nil when nothing says. A tag naming a
@@ -148,23 +185,17 @@ func Guess(name string, tags []string) []string {
 		}
 	}
 	text := words(name)
-	for _, phrase := range notCuisines {
-		text = strings.ReplaceAll(text, " "+strings.TrimSpace(words(phrase))+" ", " ")
+	for _, phrase := range notCuisineWords {
+		text = strings.ReplaceAll(text, phrase, " ")
 	}
-	if c := earliest(text, nameKeys); c != "" {
+	if c := earliest(text, nameIndex); c != "" {
 		return []string{c}
 	}
-	dishes := map[string]string{}
-	for c, list := range dishCuisines {
-		for _, d := range list {
-			dishes[d] = c
-		}
-	}
-	if c := earliest(text, dishes); c != "" {
+	if c := earliest(text, dishIndex); c != "" {
 		return []string{c}
 	}
 	for _, t := range tags {
-		if c := earliest(words(t), dishes); c != "" {
+		if c := earliest(words(t), dishIndex); c != "" {
 			return []string{c}
 		}
 	}
@@ -172,19 +203,30 @@ func Guess(name string, tags []string) []string {
 }
 
 // earliest is the cuisine of the key found first in text, the longer key on
-// a tie ("pad see ew" before "pad"), or "".
-func earliest(text string, keys map[string]string) string {
-	best, bestAt, bestLen := "", -1, 0
-	for key, c := range keys {
-		at := find(text, key)
-		if at < 0 {
+// a tie ("pad see ew" before "pad"), or "". text comes from words: single
+// spaces, with one at each end, so a phrase can only start after a space and
+// its first word is the word there.
+func earliest(text string, keys guessIndex) string {
+	for i := 0; i < len(text)-1; i++ {
+		if text[i] != ' ' {
 			continue
 		}
-		if bestAt < 0 || at < bestAt || at == bestAt && (len(key) > bestLen || len(key) == bestLen && c < best) {
-			best, bestAt, bestLen = c, at, len(key)
+		rest := text[i+1:]
+		word, _, _ := strings.Cut(rest, " ")
+		best, bestLen := "", 0
+		for _, k := range keys[word] {
+			if !strings.HasPrefix(rest, k.form) {
+				continue
+			}
+			if best == "" || k.keyLen > bestLen || k.keyLen == bestLen && k.cuisine < best {
+				best, bestLen = k.cuisine, k.keyLen
+			}
+		}
+		if best != "" {
+			return best
 		}
 	}
-	return best
+	return ""
 }
 
 // Fill is a recipe's cuisines for reading: its own as Shown, or a guess
