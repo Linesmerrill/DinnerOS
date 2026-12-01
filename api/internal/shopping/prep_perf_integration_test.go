@@ -93,6 +93,11 @@ func (c *countingCatalog) Catalog(ctx context.Context, householdID string) ([]re
 	return c.Service.Catalog(ctx, householdID)
 }
 
+func (c *countingCatalog) ScanCatalog(ctx context.Context, householdID string, fn func(recipes.CatalogEntry) error) error {
+	c.loads.Add(1)
+	return c.Service.ScanCatalog(ctx, householdID, fn)
+}
+
 type prepPerf struct {
 	ctx     context.Context
 	svc     *Service
@@ -266,7 +271,10 @@ const prepPerfMaxCommands = 40
 // when every pack built Autopilot's input on its own, twice over. Each answer
 // must read the catalog once, make a bounded number of MongoDB commands, and
 // typically finish under prepPerfBudget (the median, so one answer slowed by
-// a busy machine doesn't fail the build).
+// a busy machine doesn't fail the build). The setup reads the session first,
+// as the app does when the sheet opens, so Autopilot's catalog cache is warm
+// the way it is for a member putting groceries away (catalog_cache.go in
+// recommendations). The budget holds under -race, which CI runs.
 func TestIntegrationPrepDoneIsQuick(t *testing.T) {
 	p := newPrepPerf(t)
 	actor := memberOf(testUser)

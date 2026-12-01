@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"slices"
 	"time"
 
@@ -577,13 +578,7 @@ func (s *MongoStore) ListCatalog(ctx context.Context, householdID string, limit 
 	if err != nil {
 		return nil, nil
 	}
-	opts := options.Find().
-		SetSort(bson.D{{Key: "_id", Value: 1}}).
-		SetLimit(int64(limit)).
-		SetProjection(bson.D{
-			{Key: "steps", Value: 0}, {Key: "nutritionPerServing", Value: 0}, {Key: "description", Value: 0},
-		})
-	cur, err := s.recipes.Find(ctx, bson.D{{Key: "householdId", Value: hid}, notDeleted}, opts)
+	cur, err := s.recipes.Find(ctx, bson.D{{Key: "householdId", Value: hid}, notDeleted}, catalogFindOptions(limit))
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -596,6 +591,49 @@ func (s *MongoStore) ListCatalog(ctx context.Context, householdID string, limit 
 		out = append(out, d.toRecipe())
 	}
 	return out, nil
+}
+
+// ScanCatalog implements catalogScanner with ListCatalog's query, handing
+// over each document's bytes undecoded with their fingerprint.
+func (s *MongoStore) ScanCatalog(ctx context.Context, householdID string, limit int, fn func(CatalogEntry) error) error {
+	hid, err := mongodb.ParseID(householdID)
+	if err != nil {
+		return nil
+	}
+	cur, err := s.recipes.Find(ctx, bson.D{{Key: "householdId", Value: hid}, notDeleted}, catalogFindOptions(limit))
+	if err != nil {
+		return translate(err)
+	}
+	defer func() { _ = cur.Close(context.WithoutCancel(ctx)) }()
+	for cur.Next(ctx) {
+		raw := cur.Current
+		oid, ok := raw.Lookup("_id").ObjectIDOK()
+		if !ok {
+			continue
+		}
+		entry := CatalogEntry{ID: oid.Hex(), Sum: maphash.Bytes(catalogSeed, raw), decode: func() (Recipe, error) {
+			var d recipeDoc
+			if err := bson.Unmarshal(raw, &d); err != nil {
+				return Recipe{}, translate(err)
+			}
+			return d.toRecipe(), nil
+		}}
+		if err := fn(entry); err != nil {
+			return err
+		}
+	}
+	return translate(cur.Err())
+}
+
+// catalogFindOptions are ListCatalog's: by ID, at most limit, without what
+// the whole-collection readers never use.
+func catalogFindOptions(limit int) *options.FindOptionsBuilder {
+	return options.Find().
+		SetSort(bson.D{{Key: "_id", Value: 1}}).
+		SetLimit(int64(limit)).
+		SetProjection(bson.D{
+			{Key: "steps", Value: 0}, {Key: "nutritionPerServing", Value: 0}, {Key: "description", Value: 0},
+		})
 }
 
 // ListRecipesAfter implements Store with one query on the _id index.
