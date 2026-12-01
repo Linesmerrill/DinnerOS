@@ -277,12 +277,15 @@ nonisolated struct PrepBannerPresentation: Equatable, Sendable {
     /// The line under an item with less than a bag, the API's word when it sends one.
     static let extrasNote = String(localized: "Too little to freeze. Cook it in or toss it.")
 
-    /// "1 bag to freeze" when anything is being frozen; otherwise what the rows are.
+    /// "1 bag to freeze" when anything is being frozen; otherwise what the rows are. Counts
+    /// every item still to do, not only the rows shown: with five items and four rows it said
+    /// "8 bags to freeze" for ten (Hark's build 123 review, round 12).
     var countTitle: String {
-        let bags = rows.reduce(0) { $0 + $1.bags }
+        let toPutAway = presentations.filter { !$0.isExtraOnly }
+        let bags = toPutAway.reduce(0) { $0 + $1.bags }
         if bags == 1 { return String(localized: "1 bag to freeze") }
         if bags > 1 { return String(localized: "\(bags) bags to freeze") }
-        if !rows.isEmpty { return String(localized: "\(rows.count) things to put away") }
+        if !toPutAway.isEmpty { return String(localized: "\(toPutAway.count) things to put away") }
         return String(localized: "A little extra this week")
     }
 
@@ -330,5 +333,65 @@ nonisolated struct PrepBannerPresentation: Equatable, Sendable {
         ]
         if let detailText { parts.append(detailText) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// The checklist's last screen, in words: a title, at most one line under it that says
+/// something the title doesn't, and Go Back only when an item was skipped (Hark's build 123
+/// review, round 12: "All Put Away" over "Everything's put away.", and Go Back with nothing
+/// skipped).
+nonisolated struct PrepSummaryText: Equatable, Sendable {
+    let title: String
+    let detail: String?
+    /// The button back to the skipped items; `nil` when none was skipped.
+    let goBackTitle: String?
+    let systemImage: String
+
+    init(session: PrepSession?, locale: Locale = .autoupdatingCurrent) {
+        let skipped = (session?.cards ?? []).filter { $0.status == .skipped }
+        if session == nil || session?.state == .nothingToPrep {
+            title = String(localized: "Nothing to Prep")
+            detail = String(localized: "Every pack was about the size this week needs.")
+            goBackTitle = nil
+            systemImage = "checkmark.seal"
+        } else if skipped.isEmpty {
+            title = String(localized: "All Put Away")
+            detail = nil
+            goBackTitle = nil
+            systemImage = "snowflake"
+        } else {
+            let names = skipped.map(\.name).formatted(.list(type: .and).locale(locale))
+            title = String(localized: "Done for Now")
+            detail = String(localized: "You skipped \(names).")
+            goBackTitle =
+                skipped.count == 1
+                ? String(localized: "Go Back to \(skipped[0].name)") : String(localized: "Go Back to the Skipped Ones")
+            systemImage = "snowflake"
+        }
+    }
+}
+
+/// Where the checklist card rests against its bar. A block the bar would cut across (the bag
+/// label, a suggestion, the reminder) starts just below the bar instead, so the card at rest
+/// shows only whole blocks and the rest is a plain scroll away (Hark's build 123 review, round
+/// 12: "Write on Each Bag" sat half under the bar).
+nonisolated enum PrepFold {
+    /// How far below the bar a pushed block starts.
+    static let gap: CGFloat = 12
+
+    /// `blocks`: each block's natural top and height in the scroll content, in order.
+    /// `visible`: how much of the content shows above the bar at rest. Returns the block to
+    /// start below the bar and how far to move it, or `nil` when no block is cut. The first
+    /// block never moves, and neither does one that starts in the top half: moving it would
+    /// leave a screen mostly empty (large text).
+    static func push(blocks: [(top: CGFloat, height: CGFloat)], visible: CGFloat) -> (index: Int, amount: CGFloat)? {
+        guard visible > 0 else { return nil }
+        for (index, block) in blocks.enumerated() {
+            if block.top >= visible { return nil }
+            guard block.top + block.height > visible + 0.5 else { continue }
+            guard index > 0, block.top > visible / 2 else { return nil }
+            return (index, visible - block.top + gap)
+        }
+        return nil
     }
 }

@@ -22,6 +22,11 @@ final class FadeQAChecksTests: XCTestCase {
                 FadeQAChecks.Cover(isFade: true, frame: CGRect(x: 0, y: 660, width: 400, height: 32.5)),
             ])
         XCTAssertEqual(FadeQAChecks.decode(""), [])
+        // A fade's solid part hides like a bar but is blank page, so the blank band runs through it.
+        let solid = FadeQAChecks.decode("f:0,440,400,20;s:0,460,400,40;b:0,500,400,80")
+        XCTAssertEqual(solid.map(\.isSolid), [false, true, false])
+        XCTAssertEqual(FadeQAChecks.bottomBarTop(covers: solid, screen: screen), 460)
+        XCTAssertEqual(FadeQAChecks.realBottomBarTop(covers: solid, screen: screen), 500)
         XCTAssertEqual(FadeQAChecks.decode("f:1,2,3;x:1,2,3,4"), [])
     }
 
@@ -91,7 +96,7 @@ final class FadeQAChecksTests: XCTestCase {
 
     private func problems(_ list: [CGRect], fadeTop: CGFloat, barTop: CGFloat? = nil) -> [String] {
         FadeQAChecks.nextNameProblems(
-            rows: list, names: names(list), fadeTop: fadeTop, barTop: barTop ?? fadeTop + 32, screen: "Recipe")
+            rows: list, names: names(list), fadeTop: fadeTop, barTop: barTop ?? fadeTop + 20, screen: "Recipe")
     }
 
     func testTheBottomEdgeIsTheBottomFade() {
@@ -120,10 +125,11 @@ final class FadeQAChecksTests: XCTestCase {
     /// too, so it read as whole and Mayonnaise under it was hidden.
     func testANearlyWholeRowFails() {
         let list = rows(13)
-        let found = problems(list, fadeTop: list[8].minY + 24 + 12)
+        // The bar across the row: only the nearly whole row fails.
+        let found = problems(list, fadeTop: list[8].minY + 24 + 12, barTop: list[8].minY + 46)
         XCTAssertEqual(found.count, 1)
         XCTAssertTrue(found[0].contains("reads as whole"), found[0])
-        XCTAssertEqual(problems(list, fadeTop: list[8].maxY - 5).count, 1)
+        XCTAssertEqual(problems(list, fadeTop: list[8].maxY - 5, barTop: list[8].minY + 46).count, 1)
     }
 
     /// The next name just above the fade, the rest of its row in it: passes.
@@ -131,6 +137,59 @@ final class FadeQAChecksTests: XCTestCase {
         let list = rows(13)
         XCTAssertEqual(problems(list, fadeTop: list[8].minY + 24 + 3), [])
         XCTAssertEqual(problems(list, fadeTop: list[8].minY + 24), [])
+    }
+
+    private func amounts(_ rows: [CGRect]) -> [CGRect] {
+        rows.map { CGRect(x: 76, y: $0.minY + 25, width: 80, height: 20) }
+    }
+
+    /// Hark's round 12 small iPhone: Chicken Bouillon Base's name over the fade, its amount in
+    /// it, then the top of the Scallions photo above the bar with no name.
+    func testASliverOfTheRowAfterFails() {
+        let list = rows(17)
+        let fadeTop = list[2].minY + 25
+        let found = FadeQAChecks.nextNameProblems(
+            rows: list, names: names(list), amounts: amounts(list), fadeTop: fadeTop, barTop: list[3].minY + 10,
+            screen: "Recipe")
+        // The bar under Chicken Bouillon Base, and the sliver of Scallions above it.
+        XCTAssertEqual(found.count, 2)
+        XCTAssertTrue(found.contains { $0.contains("sliver") }, found.joined(separator: "\n"))
+        XCTAssertTrue(found.contains { $0.contains("as if the list ended") }, found.joined(separator: "\n"))
+    }
+
+    /// Round 12's first try: Baby Spinach whole, its amount ghosted, the bar under it after a
+    /// blank gap. It read as the list's end.
+    func testABarUnderTheNextRowFails() {
+        let list = rows(17)
+        let found = FadeQAChecks.nextNameProblems(
+            rows: list, names: names(list), amounts: amounts(list), fadeTop: list[3].minY + 25,
+            barTop: list[3].maxY + 10, screen: "Recipe")
+        XCTAssertEqual(found.count, 1)
+        XCTAssertTrue(found[0].contains("as if the list ended"), found[0])
+    }
+
+    /// The iPad in portrait: the bar's edge across the cut row's amount, its name above the
+    /// fade, the rows before it whole.
+    func testTheBarAcrossTheCutRowsAmountPasses() {
+        let list = rows(17)
+        XCTAssertEqual(
+            FadeQAChecks.nextNameProblems(
+                rows: list, names: names(list), amounts: amounts(list), fadeTop: list[5].minY + 25,
+                barTop: list[5].minY + 40, screen: "Recipe"), [])
+    }
+
+    // MARK: The line under the name clear of the fade
+
+    /// Hark's round 12 SE: "Middle Eastern" 10 points into the fade above Pick a Day.
+    func testALineUnderTheNameInTheFadeFails() {
+        let line = CGRect(x: 16, y: 470, width: 200, height: 20)
+        let found = FadeQAChecks.metaLineProblems(lines: [line], fadeTop: 480, barTop: 512, screen: "SE")
+        XCTAssertEqual(found.count, 1)
+        XCTAssertTrue(found[0].contains("10 pt into the bottom fade"), found[0])
+        XCTAssertEqual(FadeQAChecks.metaLineProblems(lines: [line], fadeTop: 491, barTop: 512, screen: "SE"), [])
+        // Wholly under the bar (a tall photo above it): nothing shows, nothing to read.
+        let under = CGRect(x: 16, y: 520, width: 200, height: 20)
+        XCTAssertEqual(FadeQAChecks.metaLineProblems(lines: [under], fadeTop: 480, barTop: 512, screen: "SE"), [])
     }
 
     func testAWholeListPasses() {
@@ -156,11 +215,21 @@ final class FadeQAChecksTests: XCTestCase {
         XCTAssertEqual(FadeQAChecks.rowHeightProblems(rows: list, screen: "Recipe"), [])
     }
 
-    /// Round 10's imported recipe: rows spread 69 points apart.
+    /// Rows spread further apart than the page ever spaces them (round 10's imported recipe
+    /// stood 69 apart; the page now spaces rows 57 to 70 apart to suit the screen).
     func testRowsSpreadApartFail() {
-        let found = FadeQAChecks.rowHeightProblems(rows: rows(10, pitch: 69), screen: "Recipe")
+        let found = FadeQAChecks.rowHeightProblems(rows: rows(10, pitch: 74), screen: "Recipe")
         XCTAssertEqual(found.count, 1)
-        XCTAssertTrue(found[0].contains("69 pt apart"), found[0])
+        XCTAssertTrue(found[0].contains("74 pt apart"), found[0])
+        XCTAssertEqual(FadeQAChecks.rowHeightProblems(rows: rows(10, pitch: 66), screen: "Recipe"), [])
+    }
+
+    /// Rows unevenly spaced on one screen fail.
+    func testUnevenRowsFail() {
+        var list = rows(10)
+        for index in 5..<10 { list[index].origin.y += 6 }
+        let found = FadeQAChecks.rowHeightProblems(rows: list, screen: "Recipe")
+        XCTAssertEqual(found, ["Recipe: the ingredient rows aren’t evenly spaced"])
     }
 
     // MARK: No blank band under the cut row

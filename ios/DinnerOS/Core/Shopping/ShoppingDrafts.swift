@@ -148,17 +148,23 @@ nonisolated struct SavedProductDraft: Equatable, Sendable {
 /// "Did you order these?": which handed-off lines were ordered, and how many packages.
 nonisolated struct OrderConfirmationDraft: Equatable, Sendable {
     let handoffID: String
-    /// Lines not confirmed yet, in aisle order.
+    /// Lines not confirmed yet and not put away on the week's checklist, in aisle order.
     let lines: [ShoppingHandoffLine]
+    /// True when lines put away on the checklist were left out: then "ordered everything"
+    /// names the lines, since the API's `all` would confirm the put-away ones too and add
+    /// them to the pantry a second time (Hark's build 123 review, round 12).
+    let leavesOutPutAway: Bool
     private(set) var selected: Set<String>
     private var packageCounts: [String: Int]
     /// Optional prices typed per line, all its packages together.
     private var priceTexts: [String: String] = [:]
 
-    /// Every unconfirmed line starts checked, at the count sent to the cart.
-    init(handoff: ShoppingHandoff) {
+    /// Every line still to review starts checked, at the count sent to the cart. `prep` is the
+    /// week's checklist as answered on this phone: lines put away there aren't asked about.
+    init(handoff: ShoppingHandoff, prep: PrepSession? = nil) {
         handoffID = handoff.id
-        lines = handoff.lines.filter { $0.confirmation?.status != .confirmed }
+        lines = handoff.linesToReview(after: prep)
+        leavesOutPutAway = lines.count != handoff.lines.count { $0.confirmation?.status != .confirmed }
         selected = Set(lines.map(\.id))
         packageCounts = Dictionary(lines.map { ($0.id, $0.packages) }, uniquingKeysWith: { first, _ in first })
     }
@@ -213,7 +219,7 @@ nonisolated struct OrderConfirmationDraft: Equatable, Sendable {
     var everythingRequest: ConfirmShoppingOrderRequest {
         let isChanged = lines.contains { packages(for: $0) != $0.packages || priceCents(for: $0) != nil }
         let hasSkipped = lines.contains { $0.confirmation?.status == .skipped }
-        guard isChanged || hasSkipped else { return .all }
+        guard isChanged || hasSkipped || leavesOutPutAway else { return .all }
         return .lines(lines.map(orderLine), skipRest: true)
     }
 

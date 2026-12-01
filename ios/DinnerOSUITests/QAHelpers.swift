@@ -345,6 +345,9 @@ struct QAShot {
     let image: QAShotImage?
     /// Visible labels and values that show test wording (QAScreenText) when it was taken.
     var testWording: [String] = []
+    /// Every label and value on the screen when it was taken (text, buttons, fields), so
+    /// `keep(_:_:showing:)` can check the shot shows what its name says.
+    var onScreen: [String] = []
 
     func isSameScreen(as other: QAShot) -> Bool {
         guard let image, let otherImage = other.image else { return data == other.data }
@@ -486,15 +489,22 @@ extension XCTestCase {
             orientation == .landscapeLeft || orientation == .landscapeRight
             ? Self.uprightPNG(screenshot.image) : screenshot.pngRepresentation
         let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let texts = screenTexts(on: app)
         return QAShot(
             data: data, image: QAShotCompare.image(png: data, scale: screenshot.image.scale, pad: pad),
-            testWording: testWording(on: app))
+            testWording: QAScreenText.offending(texts), onScreen: texts)
     }
 
-    /// The labels and values on screen that show test wording ("QA Beef Tacos"): text, buttons
-    /// and fields, from one snapshot of the app, so it stays quick.
+    /// The labels and values on screen that show test wording ("QA Beef Tacos").
     @MainActor
     func testWording(on app: XCUIApplication) -> [String] {
+        QAScreenText.offending(screenTexts(on: app))
+    }
+
+    /// The labels and values on screen: text, buttons and fields, from one snapshot of the app,
+    /// so it stays quick.
+    @MainActor
+    func screenTexts(on app: XCUIApplication) -> [String] {
         guard let root = try? app.snapshot() else { return [] }
         let screen = root.frame
         let kinds: Set<XCUIElement.ElementType> = [.staticText, .button, .textField, .searchField, .textView, .link]
@@ -508,7 +518,7 @@ extension XCTestCase {
             texts.append(element.label)
             if let value = element.value as? String { texts.append(value) }
         }
-        return QAScreenText.offending(texts)
+        return texts
     }
 
     /// Fails the test when a screenshot shows test wording, naming the shot and the text.
@@ -545,6 +555,22 @@ extension XCTestCase {
         // Kept first, so the results show what was on screen. A shot of what went wrong
         // (`unique: false`) isn't held to it.
         if unique { failOnTestWording(shot.testWording, in: name) }
+    }
+
+    /// Keeps a shot only if it shows what its name says: each of `showing` is in a label or value
+    /// on the screen when it was taken. Otherwise the test fails, naming what's missing, and the
+    /// shot is kept beside the failure under a "not showing" name, never under `name`. Hark's
+    /// build 123 review, round 12: "Pantry › scrolled to Butter" and "Pantry › Expired sour cream
+    /// says Expired" read as swapped, and "Shop › Freeze card" as showing no freeze card.
+    @MainActor
+    func keep(_ shot: QAShot, _ name: String, showing: [String]) {
+        let missing = showing.filter { want in !shot.onScreen.contains { $0.contains(want) } }
+        guard missing.isEmpty else {
+            XCTFail("QA-NOT-SHOWING: “\(name)” doesn’t show \(missing.map { "“\($0)”" }.joined(separator: ", "))")
+            keep(shot, "\(name): not showing \(missing.joined(separator: ", "))", unique: false)
+            return
+        }
+        keep(shot, name)
     }
 
     /// Keeps a "scrolled" screenshot only when the page moved: one the same as `before` (a page

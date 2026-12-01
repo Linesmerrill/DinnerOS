@@ -35,6 +35,11 @@ enum PrepPreviewData {
 
     /// A session holding `cards` (their JSON), all still to do.
     static func session(_ cards: String...) -> PrepSession? {
+        session(cards)
+    }
+
+    /// A session holding `cards` (their JSON), all still to do.
+    static func session(_ cards: [String]) -> PrepSession? {
         let json = """
             {"week":"2026-W38","state":"ready","headline":"\(cards.count) things to put away.",
              "pending":\(cards.count),"done":0,"skipped":0,"updatedAt":null,

@@ -75,6 +75,11 @@ final class ScreensQATests: XCTestCase {
             sleep(3)
             waitForPushToSettle(app)
             shot(app, "Recipe page › starter (Shared Recipes)")
+            // Its time and servings line rests clear of Add to Library's fade (Hark's build 123
+            // review, round 12, item 2).
+            problems += FadeQAChecks.checkMetaLine(in: app, screen: "Recipe page › starter (Shared Recipes) (\(mode))")
+            let note = app.descendants(matching: .any)["qa.starterSpacing"].firstMatch
+            print("QA-NOTE: starter spacing at open: \(note.exists ? note.label : "not reported")")
             // As it opens, the next ingredient's name shows above Add to Library's fade (Hark's
             // build 123 review, round 11: a large iPhone showed 2 of 15, then a blank band).
             problems += checkNextStarterIngredient(
@@ -209,6 +214,9 @@ final class ScreensQATests: XCTestCase {
         XCTAssertTrue(app.buttons["Start Cooking"].firstMatch.waitForExistence(timeout: 15), "\(kind) didn’t open")
         waitForPushToSettle(app)
         shot(app, "Recipe page › \(kind)")
+        // As it opens, the lines under the name (the stats, the cuisine) rest clear of the bottom
+        // bar's fade (Hark's build 123 review, round 12, item 2: Middle Eastern under it on an SE).
+        problems += FadeQAChecks.checkMetaLine(in: app, screen: "Recipe page › \(kind) (\(mode))")
         // Each tab, picked by its accessibility identifier and checked selected (build 121: a
         // tap by label landed on Customize, Description or a rating tag), then scrolled so its
         // content is on screen. A copy of a screen already kept fails in `keep`.
@@ -249,6 +257,7 @@ final class ScreensQATests: XCTestCase {
             shot(app, "Recipe page › \(kind) › \(tab)")
             // Which rows' thumbnails the tab's top shot shows whole, for the middle shot below.
             let topPlace = tab == "Ingredients" ? MenuQAChecks.ingredientPlace(app) : nil
+            let topShot = tab == "Ingredients" ? capture(app) : nil
             // The tab's first rows start whole under the pinned picker, with nothing resting
             // half under it or the bar above it (Hark's review, build 121 round 2).
             problems += FadeQAChecks.checkRest(app, screen: "Recipe page › \(kind) › \(tab)", edges: .top)
@@ -284,6 +293,9 @@ final class ScreensQATests: XCTestCase {
                     var places: [(place: MenuQAChecks.ListPlace, shot: QAShot)] = [
                         (MenuQAChecks.ingredientPlace(app), capture(app))
                     ]
+                    // A stop of its own, checked like the others (it can be a middle shot).
+                    problems += checkNextIngredient(
+                        app, screen: "\(screen) › first row under the picker (\(mode))", image: places[0].shot.image)
                     for _ in 0..<20 {
                         MenuQAChecks.dragList(app, by: app.frame.height * 0.25)
                         sleep(1)
@@ -307,7 +319,12 @@ final class ScreensQATests: XCTestCase {
                     let end = capture(app)
                     keep(end, "Recipe page › \(kind) › Ingredients › end (\(mode))")
                     // The places between the top and the end, none the same screen as either.
-                    var between = places.dropFirst().filter { !$0.shot.isSameScreen(as: end) }
+                    // The first row resting under the picker counts too, where it isn't the tab's
+                    // own shot: with the list spaced to suit the bar, the third row can be the cut
+                    // one in the tab's shot and gone under the picker after the first drag (an SE).
+                    var between = places.filter { place in
+                        !place.shot.isSameScreen(as: end) && !(topShot?.isSameScreen(as: place.shot) ?? false)
+                    }
                     // A list one drag from its end has no place between: back to the top and
                     // half the way down, so every config has its middle shot.
                     if between.isEmpty, let travel = MenuQAChecks.moved(from: places[0].place, to: endPlace),

@@ -568,4 +568,7 @@ enum QAMarkers {
     static let ingredientName = "ingredient.name"
     static let ingredientRow = "ingredient.row"
     static let catalogIngredientName = "catalogRecipe.ingredientName"
+    /// An ingredient's amount on either recipe page, and a line under a recipe's name there.
+    static let ingredientAmount = "ingredient.amount"
+    static let metaLine = "recipe.metaLine"
 }

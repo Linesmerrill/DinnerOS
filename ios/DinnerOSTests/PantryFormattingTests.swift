@@ -102,7 +102,7 @@ struct PantryFormattingTests {
     // MARK: - Expiry
 
     @Test(arguments: [
-        ("2026-09-14", -1, "Expired"),
+        ("2026-09-14", -1, "Past its date, Sep 14, 2026"),
         ("2026-09-15", 0, "Expires today"),
         ("2026-09-16", 1, "Expires tomorrow"),
         ("2026-09-18", 3, "Expires in 3 days"),
@@ -115,6 +115,32 @@ struct PantryFormattingTests {
         #expect(expiry.text(locale: Locale(identifier: "en_US")) == text)
         #expect(expiry.isExpired == (days < 0))
         #expect(expiry.isSoon == (0...3).contains(days))
+    }
+
+    /// Past its date, a fridge item and a frozen or dated-when-stored one read the same, with the
+    /// date (Hark's build 123 review, round 12: "Past its best-by date" on Greek Yogurt and
+    /// "Expired" on Sour Cream, beside the same Expired pill).
+    @Test func bothKindsOfDateReadTheSameOncePast() throws {
+        let today = try date(2026, 11, 30, hour: 9)
+        let past = try #require(PantryExpiry(expiresOn: "2026-11-27", today: today, timeZone: denver))
+        let en = Locale(identifier: "en_US")
+        #expect(past.text(locale: en) == "Past its date, Nov 27, 2026")
+        #expect(past.text(locale: en, frozen: true) == "Past its date, Nov 27, 2026")
+        let ahead = try #require(PantryExpiry(expiresOn: "2026-12-21", today: today, timeZone: denver))
+        #expect(ahead.text(locale: en, frozen: true) == "Best by Dec 21, 2026")
+    }
+
+    /// An expired row shows no "~100% left" ring beside its Expired pill; one still good does
+    /// (Hark's build 123 review, round 12).
+    @Test func anExpiredItemShowsNoEstimate() throws {
+        let today = try date(2026, 11, 30, hour: 9)
+        let estimate = PantryFixtures.estimate()
+        let sour = PantryFixtures.item(id: "1", name: "Sour Cream", expiresOn: "2026-11-27", estimate: estimate)
+        let butter = PantryFixtures.item(id: "2", name: "Butter", expiresOn: "2026-12-21", estimate: estimate)
+        let undated = PantryFixtures.item(id: "3", name: "Olive Oil", estimate: estimate)
+        #expect(sour.shownEstimate(today: today, timeZone: denver) == nil)
+        #expect(butter.shownEstimate(today: today, timeZone: denver) != nil)
+        #expect(undated.shownEstimate(today: today, timeZone: denver) != nil)
     }
 
     @Test func farExpiryShowsTheDate() throws {

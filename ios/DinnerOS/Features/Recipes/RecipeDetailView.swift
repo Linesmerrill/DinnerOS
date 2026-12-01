@@ -77,6 +77,13 @@ struct RecipeDetailView: View {
     @State private var scrollGlobalTop: CGFloat = 0
     /// The ingredient rows and their names, by line ID, in the page's content (`IngredientPeek`).
     @State private var peekRows: [String: IngredientPeek.Row] = [:]
+    /// Where the serving size ends over the list, in the page's content, and the spacing the
+    /// list takes from where the page rests against the bar (`IngredientPeek.rowGap`, `listGap`).
+    @State private var ingredientHeaderBottom: CGFloat?
+    @State private var ingredientSpacing = IngredientSpacing()
+    /// The bottoms of the lines under the recipe's name (its stats, its cuisine), in the page's
+    /// content: the bottom bar's fade starts under them where it can (`IngredientPeek.clearing`).
+    @State private var metaLineBottoms: [String: CGFloat] = [:]
     /// How far the page was scrolled (its offset and top inset) when it last came to rest: the
     /// bottom bar's fade is set for the rows there, and holds while the page moves.
     @State private var restScrolled: CGFloat = 0
@@ -283,6 +290,13 @@ struct RecipeDetailView: View {
                 zone: snapZone, bottomInset: bottomInset, ingredients: shownTab == .ingredients ? ingredientRest : nil)
         )
         .scrollPosition($scrollPosition)
+        // The list's spacing follows the screen and the rows (`IngredientSpacing`).
+        // Only while the page is still, so the rows never move under a finger.
+        .onChange(of: isScrollIdle ? spacingInputs : nil, initial: true) { _, inputs in
+            guard let inputs else { return }
+            let spacing = IngredientSpacing.make(inputs)
+            if spacing != ingredientSpacing { ingredientSpacing = spacing }
+        }
         // A drag let go without a flick never asks the snap where to stop, and a short tab came
         // to rest with the large title half under the bar (Hark's review, build 122 round 5):
         // once the page stops, it settles at the nearer end.
@@ -299,7 +313,7 @@ struct RecipeDetailView: View {
             if isScrollIdle != followsPage { isScrollIdle = followsPage }
             guard phase == .idle else { return }
             let geometry = context.geometry
-            // The bottom bar's fade is set for where the page now rests (`bottomFade`).
+            // The bottom bar's fade is set for where the page now rests (`bottomFit`).
             let scrolled = geometry.contentOffset.y + geometry.contentInsets.top
             if restScrolled != scrolled { withAnimation(.snappy) { restScrolled = scrolled } }
             let reachable = RecipeDetailHeader.reachable(
@@ -467,7 +481,7 @@ struct RecipeDetailView: View {
                 startCooking: recipe?.steps.isEmpty == false ? { showsCooking = true } : nil,
                 showsStartCooking: startCookingPlacement != .topBar,
                 stacksStartCooking: startCookingPlacement == .bottomRow,
-                fadeHeight: bottomFade, fadeLightFrom: bottomFadeLightFrom
+                fadeHeight: bottomFit.height, fadeSolid: bottomFit.solid
             )
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
@@ -630,18 +644,29 @@ struct RecipeDetailView: View {
             restLine: rowFadeEdge + DS.Size.edgeFade, insetTop: pinTop)
     }
 
-    /// The bottom bar's fade: on the Ingredients tab, as tall as puts its top just under the name
-    /// of the row it crosses where the page last came to rest, so that row shows it goes on
-    /// (`IngredientPeek.fadeHeight`); the usual height elsewhere.
-    private var bottomFade: CGFloat {
-        guard shownTab == .ingredients, let rest = ingredientRest else { return IngredientPeek.usualFade }
-        return rest.fadeHeight(scrolled: restScrolled) ?? IngredientPeek.usualFade
+    /// The bottom bar's fade where the page last came to rest: on the Ingredients tab, set for
+    /// the rows there (`IngredientPeek.fit`), the usual fade elsewhere; either way starting under
+    /// the lines under the recipe's name where they rest just above it (`IngredientPeek.clearing`).
+    private var bottomFit: IngredientPeek.Fit {
+        let barTop = planBarFrame.minY - scrollGlobalTop
+        var fit = IngredientPeek.Fit.usual(barTop: barTop)
+        if shownTab == .ingredients, let rest = ingredientRest {
+            fit = rest.fit(scrolled: restScrolled)
+        }
+        let lines = metaLineBottoms.values.map { $0 - restScrolled }
+        return IngredientPeek.clearing(fit, lineBottom: IngredientPeek.lineToClear(lines, in: fit))
     }
 
-    /// Where that fade's veil lightens, past the row it cuts (`IngredientPeek.lightFrom`).
-    private var bottomFadeLightFrom: CGFloat? {
+    /// What the list's spacing turns on (`IngredientPeek.rowGap`, `listGap`): the rows' shapes,
+    /// how far above the bar a row rests under the pinned picker, and how far above it the serving
+    /// size ends with the picker just pinned (the tab as it opens). Rounded, so it settles.
+    private var spacingInputs: IngredientSpacing.Inputs? {
         guard shownTab == .ingredients, let rest = ingredientRest else { return nil }
-        return IngredientPeek.lightFrom(rest.rows(scrolled: restScrolled), barTop: rest.barTop, fadeHeight: bottomFade)
+        let floorScrolled = (snapZone?.upperBound ?? -pinTop) + pinTop
+        return IngredientSpacing.Inputs(
+            shapes: rest.rows.map(IngredientPeek.Shape.init),
+            restSpan: rest.barTop - rest.restLine,
+            topSpan: ingredientHeaderBottom.map { rest.barTop - ($0 - floorScrolled) })
     }
 
     /// How far to move a page resting on the Ingredients tab, picker pinned, where no fade height
@@ -651,15 +676,18 @@ struct RecipeDetailView: View {
         guard shownTab == .ingredients, let rest = ingredientRest else { return nil }
         let offset = geometry.contentOffset.y
         let floor = snapZone?.upperBound ?? -geometry.contentInsets.top
-        guard offset >= floor - 0.5 else { return nil }
+        // Past the picker's pin only: the tab as it opens keeps its allergens and serving size
+        // in view, its list spaced to suit the bar (`IngredientPeek.listGap`).
+        guard offset > floor + 0.5 else { return nil }
         let reachable = RecipeDetailHeader.reachable(
             contentHeight: geometry.contentSize.height, containerHeight: geometry.containerSize.height,
             bottomInset: geometry.contentInsets.bottom)
         let scrolled = offset + geometry.contentInsets.top
-        guard rest.fadeHeight(scrolled: scrolled) == nil,
+        guard !rest.fit(scrolled: scrolled).isClean,
             let shift = IngredientPeek.restShift(
                 rest.rows(scrolled: scrolled), barTop: rest.barTop, restLine: rest.restLine,
-                allowed: (floor - offset)...max(floor - offset, reachable - offset), current: false),
+                allowed: (floor - offset)...max(floor - offset, reachable - offset), current: false,
+                maxShift: IngredientPeek.maxRestShift),
             abs(shift) > 0.5
         else { return nil }
         return shift
@@ -797,12 +825,14 @@ struct RecipeDetailView: View {
             }
             RecipeStatsRow(stats: stats)
                 .padding(.top, DS.Space.xxs)
+                .modifier(MetaLineReport(id: "stats", bottoms: $metaLineBottoms))
             if let cuisine = cuisineText {
                 Label(cuisine, systemImage: "globe")
                     .font(DS.Typography.subheadline)
                     .foregroundStyle(DS.Colors.secondaryText)
                     .accessibilityLabel("Cuisine: \(cuisine)")
                     .accessibilityIdentifier("RecipeCuisineShown")
+                    .modifier(MetaLineReport(id: "cuisine", bottoms: $metaLineBottoms))
             }
             if !tags.isEmpty {
                 ChipFlowLayout(spacing: DS.Space.xs) {
@@ -880,6 +910,11 @@ struct RecipeDetailView: View {
                     putBack: putBack(_:), peekSpace: RecipeDetailHeader.contentSpace,
                     reportRow: { id, row in
                         if peekRows[id] != row { peekRows[id] = row }
+                    },
+                    rowGap: ingredientSpacing.rowGap, listGap: ingredientSpacing.listGap,
+                    headerPad: ingredientSpacing.headerPad,
+                    reportHeaderBottom: { bottom in
+                        if ingredientHeaderBottom != bottom { ingredientHeaderBottom = bottom }
                     })
             case .nutrition:
                 RecipeNutritionSection(recipe: recipe, onAdd: canAddNutrition(recipe) ? { showsNutrition = true } : nil)
@@ -1629,6 +1664,58 @@ nonisolated struct RecipeHeaderSnap: ScrollTargetBehavior {
     }
 }
 
+/// The space between the recipe page's ingredient rows and above its list, for the screen it's on
+/// (`IngredientPeek.rowGap`, `listGap`): so wherever the page rests on the Ingredients tab, the
+/// bottom bar's edge falls on a row's amount, with no solid band above the bar (Hark's build 123
+/// review, round 12, item 1).
+nonisolated struct IngredientSpacing: Equatable, Sendable {
+    var rowGap = IngredientPeek.usualRowGap
+    var listGap = IngredientPeek.usualListGap
+    /// What's past `IngredientPeek.maxListGap`, above the allergens.
+    var headerPad: CGFloat = 0
+
+    /// What the spacing turns on, to the half point.
+    struct Inputs: Equatable, Sendable {
+        var shapes: [IngredientPeek.Shape]
+        var restSpan: CGFloat
+        var topSpan: CGFloat?
+
+        init(shapes: [IngredientPeek.Shape], restSpan: CGFloat, topSpan: CGFloat?) {
+            func half(_ value: CGFloat) -> CGFloat { (value * 2).rounded() / 2 }
+            self.shapes = IngredientPeek.Shape.settled(
+                shapes.map { .init(height: half($0.height), nameOffset: half($0.nameOffset)) })
+            self.restSpan = half(restSpan)
+            self.topSpan = topSpan.map(half)
+        }
+    }
+
+    static func make(_ inputs: Inputs) -> IngredientSpacing {
+        let rowGap = IngredientPeek.rowGap(inputs.shapes, restSpan: inputs.restSpan)
+        let offset =
+            inputs.topSpan.map { IngredientPeek.listGap(inputs.shapes, rowGap: rowGap, topSpan: $0) }
+            ?? IngredientPeek.usualListGap
+        let listGap = min(offset, IngredientPeek.maxListGap)
+        return IngredientSpacing(rowGap: rowGap, listGap: listGap, headerPad: offset - listGap)
+    }
+}
+
+/// Reports a line under the recipe's name (`metaLineBottoms`): its bottom in the page's content,
+/// and a marker for the UI tests.
+private struct MetaLineReport: ViewModifier {
+    let id: String
+    @Binding var bottoms: [String: CGFloat]
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(RecipeDetailHeader.contentSpace)).maxY
+            } action: { bottom in
+                if bottoms[id] != bottom { bottoms[id] = bottom }
+            }
+            .qaMarker(QAMarkers.metaLine, label: id, isShown: true)
+    }
+}
+
 /// The recipe page's ingredient list against its bottom bar, in the scroll view's own
 /// coordinates (`.scrollView`) with the page at its top: the rows (`IngredientPeek.Row`, from
 /// the page's content), where the bar starts, and where a row rests whole under the pinned
@@ -1645,9 +1732,9 @@ nonisolated struct IngredientRest: Equatable, Sendable {
         rows.map { $0.moved(by: -scrolled) }
     }
 
-    /// The fade's height for the page resting there (`IngredientPeek.fadeHeight`).
-    func fadeHeight(scrolled: CGFloat) -> CGFloat? {
-        IngredientPeek.fadeHeight(rows(scrolled: scrolled), barTop: barTop)
+    /// The fade for the page resting there (`IngredientPeek.fit`).
+    func fit(scrolled: CGFloat) -> IngredientPeek.Fit {
+        IngredientPeek.fit(rows(scrolled: scrolled), barTop: barTop)
     }
 
     /// Where a scroll heading for `offset` stops: unchanged at or above the picker's pin
@@ -1659,7 +1746,8 @@ nonisolated struct IngredientRest: Equatable, Sendable {
         guard
             let shift = IngredientPeek.restShift(
                 rows(scrolled: scrolled), barTop: barTop, restLine: restLine,
-                allowed: (floor - offset)...max(floor - offset, reachable - offset), current: false)
+                allowed: (floor - offset)...max(floor - offset, reachable - offset), current: false,
+                maxShift: IngredientPeek.maxRestShift)
         else { return offset }
         return offset + shift
     }

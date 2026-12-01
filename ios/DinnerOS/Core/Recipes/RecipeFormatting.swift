@@ -94,6 +94,12 @@ nonisolated enum RecipeFormat {
             of: #"([0-9¼½¾⅓⅔⅛⅜⅝⅞])-(?=[A-Za-z])"#, with: "$1\u{2011}", options: .regularExpression)
     }
 
+    /// A dish's name that wraps only at spaces: "Stir-Fry" and "Cart-Style" get a non-breaking
+    /// hyphen, so a title never breaks "Stir-" / "Fry" (Hark's build 123 review, round 12).
+    static func unbrokenTitle(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<=\p{L})-(?=\p{L})"#, with: "\u{2011}", options: .regularExpression)
+    }
+
     /// An amount that stays on one line: "1 ½ Tbsp" and "¼ cup" never split between the number
     /// and the unit.
     static func unbrokenAmount(_ text: String) -> String {

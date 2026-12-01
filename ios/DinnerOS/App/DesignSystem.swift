@@ -55,6 +55,10 @@ nonisolated enum DS {
         /// opaque gray, 4.5:1 or better on a card in light and dark, where the system's tertiary
         /// gray was about 1.8:1 (build 122 review 4).
         static let quietText = Color("DisabledText")
+        /// A list's section header over the grouped background, like a Shop meal's name: the same
+        /// opaque gray, 4.5:1 or better in light and dark (the system's header gray read about 2:1
+        /// on Shop, Hark's build 123 review, round 12).
+        static let sectionHeaderText = Color("DisabledText")
         /// An empty star in a rating: the same opaque gray, so an unrated star stays clear on a
         /// card in dark mode, where the system's secondary gray all but vanished (build 123).
         static let emptyStar = Color("DisabledText")
@@ -548,94 +552,55 @@ struct DSEdgeFade: View {
     /// Reported to the UI tests as covering the content (`qaCover`). Off for a fade on a bar that
     /// reports itself with its fade (the recipe page's pinned picker).
     var reportsCover = true
-    /// Cuts instead of fading evenly (`cutStops`): thick within a few points of its start, so a
-    /// row crossing that line is plainly cut under it, then only a veil, solid just above the bar.
-    /// Over a list whose next row's name rests just above the fade, its amount read as whole
-    /// through the first third of an even fade, and a tall fade that went solid early left a
-    /// blank band above the bar (Hark's build 123 review, round 11).
+    /// Eases in and out (a smoothstep) instead of fading evenly: what starts the fade is barely
+    /// veiled and what ends it is all but gone.
     var eased = false
-    /// For a cutting fade: where its veil lightens, in points down from its start
-    /// (`cutStops(height:lightFrom:)`). `nil` holds one veil to the bar.
-    var lightFrom: CGFloat? = nil
+    /// How many points of the fade, nearest the bar, are solid: the bar's own color, reported
+    /// to the UI tests as part of the bar (`qaCover(.bar)`). The recipe pages' ingredient list
+    /// hides a row that would show only its top this way, so the last row on show always has
+    /// its name clear of the fade (Hark's build 123 review, round 12).
+    var solid: CGFloat = 0
 
     var body: some View {
-        let stops =
-            eased
-            ? Self.cutStops(height: height, lightFrom: lightFrom).map {
-                Gradient.Stop(color: color.opacity($0.opacity), location: $0.location)
-            }
-            : [Gradient.Stop(color: color.opacity(0), location: 0), Gradient.Stop(color: color, location: 1)]
+        let solid = min(max(solid, 0), max(height, 0))
+        let ramp = max(height, 0) - solid
+        let stops = Self.stops(eased: eased).map {
+            Gradient.Stop(color: color.opacity($0.opacity), location: $0.location)
+        }
         // The stops run from the fade's start, at the content, to the bar.
-        LinearGradient(
+        let gradient = LinearGradient(
             stops: edge == .bottom ? stops.reversed().map { .init(color: $0.color, location: 1 - $0.location) } : stops,
             startPoint: .top, endPoint: .bottom
         )
+        Group {
+            if solid > 0.5 {
+                VStack(spacing: 0) {
+                    if edge == .bottom {
+                        color.frame(height: solid).modifier(DSEdgeFadeCover(isOn: reportsCover, kind: .solid))
+                    }
+                    gradient.frame(height: ramp).modifier(DSEdgeFadeCover(isOn: reportsCover))
+                    if edge == .top {
+                        color.frame(height: solid).modifier(DSEdgeFadeCover(isOn: reportsCover, kind: .solid))
+                    }
+                }
+            } else {
+                gradient.modifier(DSEdgeFadeCover(isOn: reportsCover))
+            }
+        }
         .frame(height: max(height, 0))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .modifier(DSEdgeFadeCover(isOn: reportsCover))
     }
 
-    /// How a cutting fade (`eased`) runs: it reaches `cutHold` within `cutBite` points of its
-    /// start, holds there, and turns solid over the last `cutSolid` points above the bar. The
-    /// row after the cut one shows through the hold as a faint veil down to those last points,
-    /// so there's never more than a row's gap of blank under the cut: with the last 20 points
-    /// solid, a row resting just above the bar was hidden whole and left 26 points of white on
-    /// an SE, and with 8 and a 75% hold, a pale plate's rim was all that showed on the Duo
-    /// (round 11).
-    nonisolated static let cutBite: CGFloat = 12
-    nonisolated static let cutSolid: CGFloat = 4
-    nonisolated static let cutHold: Double = 0.7
-    /// The lighter veil past `lightFrom`, and how many points it takes to get there: light
-    /// enough that a photo's pale rim (the separator color, 23 levels off white) and the start
-    /// of the next row still show through it, so the gap under the cut row is the only blank.
-    nonisolated static let lightHold: Double = 0.45
-    nonisolated static let lightTurn: CGFloat = 3
-    /// The shortest bite a lightened fade keeps before it turns.
-    nonisolated static let minBite: CGFloat = 4
-
-    /// A cutting fade's opacity by location, from its start (0, clear) to the bar (1, solid), for
-    /// a fade `height` tall. Up to `cutBite` + `cutSolid` tall it eases straight in,
-    /// 1 − (1 − t)⁵, a sixth of the way already more than half solid. Taller, it holds at
-    /// `cutHold` between the bite and the last `cutSolid` points, so what lies under it shows as
-    /// a faint veil rather than a solid band. With `lightFrom` (points down from its start, room
-    /// left for the turn above the solid end) the hold lightens to `lightHold` there, over
-    /// `lightTurn` points, the bite ending there if it's nearer than `cutBite`.
-    nonisolated static func cutStops(height: CGFloat, lightFrom: CGFloat? = nil)
-        -> [(location: CGFloat, opacity: Double)]
-    {
-        let steps = 10
-        guard height > cutBite + cutSolid else {
-            return (0...2 * steps).map { step in
-                let t = Double(step) / Double(2 * steps)
-                return (CGFloat(t), 1 - pow(1 - t, 5))
-            }
+    /// The fade's opacity by location, from its start (0, clear) to the bar (1, solid): even, or
+    /// eased (`3t² − 2t³`, in 16 steps so no step shows).
+    nonisolated static func stops(eased: Bool) -> [(location: CGFloat, opacity: Double)] {
+        guard eased else { return [(0, 0), (1, 1)] }
+        let steps = 16
+        return (0...steps).map { step in
+            let t = Double(step) / Double(steps)
+            return (CGFloat(t), t * t * (3 - 2 * t))
         }
-        let lightStart = lightFrom.map { max($0, minBite) }.flatMap { $0 + lightTurn <= height - cutSolid ? $0 : nil }
-        let bite = min(cutBite, lightStart ?? cutBite)
-        var stops: [(location: CGFloat, opacity: Double)] = []
-        for step in 0...steps {
-            let u = Double(step) / Double(steps)
-            stops.append((bite * CGFloat(u) / height, cutHold * (1 - pow(1 - u, 3))))
-        }
-        var hold = cutHold
-        if let lightStart {
-            for step in 1...steps {
-                let v = Double(step) / Double(steps)
-                stops.append(
-                    (
-                        (lightStart + lightTurn * CGFloat(v)) / height,
-                        cutHold + (lightHold - cutHold) * (1 - cos(.pi * v)) / 2
-                    ))
-            }
-            hold = lightHold
-        }
-        let solidFrom = (height - cutSolid) / height
-        for step in 0...steps {
-            let v = Double(step) / Double(steps)
-            stops.append((solidFrom + (1 - solidFrom) * CGFloat(v), hold + (1 - hold) * (1 - cos(.pi * v)) / 2))
-        }
-        return stops
     }
 
     /// The fade under a pinned bar for content scrolled `scrolledUnder` points past where it
@@ -650,9 +615,10 @@ struct DSEdgeFade: View {
 /// `qaCover` on a fade that reports itself.
 private struct DSEdgeFadeCover: ViewModifier {
     let isOn: Bool
+    var kind: QACovers.Kind = .fade
 
     func body(content: Content) -> some View {
-        if isOn { content.qaCover(.fade) } else { content }
+        if isOn { content.qaCover(kind) } else { content }
     }
 }
 
@@ -662,14 +628,11 @@ extension View {
     /// (`DS.Size.edgeFade`) so its last row can come fully clear of the fade.
     func dsEdgeFade(
         _ edge: VerticalEdge, color: Color = DS.Colors.barBackground, height: CGFloat = DS.Size.edgeFade,
-        reportsCover: Bool = true, eased: Bool = false, lightFrom: CGFloat? = nil
+        reportsCover: Bool = true, eased: Bool = false, solid: CGFloat = 0
     ) -> some View {
         overlay(alignment: edge == .bottom ? .bottom : .top) {
-            DSEdgeFade(
-                edge: edge, color: color, height: height, reportsCover: reportsCover, eased: eased,
-                lightFrom: lightFrom
-            )
-            .offset(y: edge == .bottom ? max(height, 0) : -max(height, 0))
+            DSEdgeFade(edge: edge, color: color, height: height, reportsCover: reportsCover, eased: eased, solid: solid)
+                .offset(y: edge == .bottom ? max(height, 0) : -max(height, 0))
         }
     }
 }

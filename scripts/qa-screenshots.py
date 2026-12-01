@@ -106,7 +106,11 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Pantry › item › Leftovers", "Made › Some is left",
             # Where each Home Screen quick action lands (QuickActionQATests, Merrill, Nov 30).
             "Quick action › Tonight’s Dinner", "Quick action › Tonight’s Dinner › nothing planned",
-            "Quick action › Add a Recipe", "Quick action › Search Meals")
+            "Quick action › Add a Recipe", "Quick action › Search Meals",
+            # Household's version line in view, in every config, so a shot can be matched to a
+            # phone (Hark's build 123 review, round 12: the SE had none). Where Household fits,
+            # its own shot shows the line (SHOWN_IN; the sweep checks it's there).
+            "Household › Version")
 
 
 def twin_mismatches(files):
@@ -139,6 +143,7 @@ SHOWN_IN = {
         "Recipe page › starter (Shared Recipes) › Ingredients",),
     # Where Join the Beta only comes up at Account's end (VersionAndBetaQATests).
     "Household › Account › Join the Beta": ("Face ID › Back from the background › end",),
+    "Household › Version": ("Household",),
 }
 
 

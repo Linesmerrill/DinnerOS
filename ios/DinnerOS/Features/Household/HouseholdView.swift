@@ -190,6 +190,10 @@ struct HouseholdView: View {
         // spacing is gap enough (build 122, Hark's review item 16: too large on the Duo).
         .listSectionSpacing(.compact)
         .contentMargins(.top, 0, for: .scrollContent)
+        // Room at the end, as on the tab's own pages, so the version line scrolls clear of the
+        // fade above the tab bar: it rested in it on a small iPhone (Hark's build 123 review,
+        // round 12: no shot showed "Version 1.0.1 (123)" whole).
+        .contentMargins(.bottom, DS.Size.tabBarScrimFade, for: .scrollContent)
         .dsReadableForm()
         // The shared tab header: a small title in the bar, with the household's name one step
         // down in the card, so the tab never shows two large titles (build 121).
@@ -255,7 +259,6 @@ struct HouseholdView: View {
     /// where `BuildChannel.showsCompWording` allows it, never in a Release build.
     private var plusLine: String? {
         guard let plus, plus.isEnabled, let status = plus.status else { return nil }
-        guard status.active else { return String(localized: "No Plus yet") }
         return PlusText.status(status, channel: BuildChannelStore.shared.channel)
     }
 

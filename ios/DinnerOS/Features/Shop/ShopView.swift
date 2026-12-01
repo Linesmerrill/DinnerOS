@@ -273,7 +273,7 @@ private struct ShopWeekList: View {
             if shopping.canConfirm, let prep = shopping.prepSession, prep.hasWork {
                 PrepSessionBanner(session: prep, open: openPrep)
             }
-            if shopping.canConfirm, let handoff = shopping.openHandoff {
+            if shopping.canConfirm, let handoff = shopping.handoffToReview {
                 OpenHandoffBanner(handoff: handoff) {
                     shopping.reviewOpenHandoff()
                 }
@@ -484,7 +484,7 @@ private struct ShopWeekList: View {
                         ExcludedLineRow(line: line)
                     }
                 } label: {
-                    Text("Not Included (\(notIncluded.count))")
+                    Text("Not Added to Your Cart (\(notIncluded.count))")
                         .foregroundStyle(Color.primary)
                 }
             } footer: {
@@ -1425,6 +1425,7 @@ private struct ShopMealHeader: View {
                     .accessibilityHidden(true)
             }
             Text(group.title)
+                .foregroundStyle(DS.Colors.sectionHeaderText)
         }
     }
 }
@@ -1893,8 +1894,9 @@ private struct OpenHandoffBanner: View {
 
     @Environment(ShoppingStore.self) private var shopping
 
+    /// Lines put away on the checklist aren't asked about again.
     private var pendingCount: Int {
-        handoff.lines.count { $0.confirmation?.status != .confirmed }
+        handoff.linesToReview(after: shopping.prepSession).count
     }
 
     var body: some View {
@@ -1983,7 +1985,7 @@ private struct ShopHandoffBar: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if let progress = shopping.weekLinkProgress, progress.isFinished, shopping.canConfirm,
-                shopping.openHandoff?.id == progress.handoff.id
+                shopping.handoffToReview?.id == progress.handoff.id
             {
                 Button {
                     shopping.reviewOpenHandoff()

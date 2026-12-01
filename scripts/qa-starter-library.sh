@@ -314,13 +314,23 @@ Yellow Onions|3||pantry|in_stock
 Garlic|8|clove|pantry|in_stock
 Eggs|10||fridge|in_stock
 Butter|1|lb|fridge|in_stock
-Whole Milk|||fridge|low
+Whole Milk|1|gal|fridge|low
 Cheddar Cheese|8|oz|fridge|in_stock
 Greek Yogurt|32|oz|fridge|in_stock
 Ground Beef|1|lb|freezer|in_stock
 Frozen Peas|16|oz|freezer|in_stock
 ITEMS
     fi
+    # Whole Milk was stocked with no amount, so once its date passed its row said Expired and
+    # nothing else, unlike every other row (Hark's build 123 review, round 12). Give a pantry
+    # stocked before then its gallon.
+    curl -sf "$BASE/api/v1/households/$hid/pantry" "${auth[@]}" | python3 -c 'import json,sys
+for i in json.load(sys.stdin).get("items") or []:
+    if i.get("displayName") == "Whole Milk" and not i.get("quantity") and i.get("status") != "out":
+        print(i["id"])' | while read -r id; do
+        curl -sf -X PATCH "$BASE/api/v1/households/$hid/pantry/$id" "${auth[@]}" \
+            -d '{"quantity":"1","unit":"gal"}' >/dev/null || true
+    done
     echo "$hid"
     exit 0
 fi

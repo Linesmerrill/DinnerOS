@@ -143,6 +143,14 @@ struct PantryView: View {
         }
     }
 
+    /// On a phone the search field always shows under the title. Left to hide on scroll, it came
+    /// up folded away on the Duo in dark mode (Hark's build 123 review, round 12): the drawer hides
+    /// whenever the list opens already moved, so it depended on how the list first laid out, not
+    /// on the colors. An iPad keeps its search button in the bar.
+    @MainActor static var searchPlacement: SearchFieldPlacement {
+        UIDevice.current.userInterfaceIdiom == .pad ? .automatic : .navigationBarDrawer(displayMode: .always)
+    }
+
     private var list: some View {
         let visibleSections = sections
         return List(selection: $selection) {
@@ -193,7 +201,7 @@ struct PantryView: View {
         .scrollContentBackground(.hidden)
         // A centered column on an iPad, like the Shop list (Hark's review item 16).
         .dsReadableForm()
-        .searchable(text: $searchText, prompt: "Search pantry")
+        .searchable(text: $searchText, placement: Self.searchPlacement, prompt: "Search pantry")
         .overlay {
             if visibleSections.isEmpty {
                 emptyState

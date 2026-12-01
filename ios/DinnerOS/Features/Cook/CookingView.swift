@@ -415,17 +415,19 @@ enum CookTab: String, CaseIterable, Identifiable {
 
 // MARK: - Header
 
-/// The dish's name at the top of the cooking screen: wraps to two lines rather than being cut.
+/// The dish's name at the top of the cooking screen: wraps to two lines rather than being cut,
+/// at spaces only ("One-Pan Beef" / "Stir-Fry Tacos", not "Stir-" / "Fry").
 private struct CookTitle: View {
     let name: String
 
     var body: some View {
-        Text(name)
+        Text(RecipeFormat.unbrokenTitle(name))
             .font(DS.Typography.title)
             .lineLimit(2)
             .minimumScaleFactor(0.85)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(Text(name))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(CookHeaderIDs.title)
     }
@@ -738,12 +740,24 @@ enum CookStepGroups {
     /// what no step names, plus the rows that are a job of their own before cooking starts (a
     /// blend to mix first, butter to cut up or soften for a later step). Everything a step uses
     /// is listed under that step, and Have Ready goes away when nothing is left in it.
+    ///
+    /// A lime or lemon a step cuts whole is listed once too, in that step, whose row already says
+    /// where it goes and what's left ("1 Lime halved, ½ for step 3, ½ left over"): Have Ready's
+    /// "1 Lime for steps 1 and 3, ½ left over" listed it a second time (Hark's build 123 review,
+    /// round 12). The step is where it's cut, so it's checked off there.
     nonisolated static func shown(_ groups: [CookStepGroup]) -> [CookStepGroup] {
         guard let readyIndex = groups.firstIndex(where: { $0.index == 0 }) else { return groups }
         let key = { (item: CookStepItem) in item.ingredientKey ?? item.name.lowercased() }
-        let stepKeys = Set(groups.filter { $0.index > 0 }.flatMap(\.items).map(key))
+        let stepItems = groups.filter { $0.index > 0 }.flatMap(\.items)
+        let stepKeys = Set(stepItems.map(key))
+        let sayLeftOver = Set(stepItems.filter { leftOver($0.prep) != nil }.map(key))
         let ready = groups[readyIndex].items.filter { item in
-            item.prep != nil || !item.parts.isEmpty || !stepKeys.contains(key(item))
+            if item.parts.isEmpty, let left = leftOver(item.prep), sayLeftOver.contains(key(item)),
+                stepItems.contains(where: { key($0) == key(item) && leftOver($0.prep) == left })
+            {
+                return false
+            }
+            return item.prep != nil || !item.parts.isEmpty || !stepKeys.contains(key(item))
         }
         var out = groups
         if ready.isEmpty {
@@ -752,6 +766,13 @@ enum CookStepGroups {
             out[readyIndex] = CookStepGroup(index: 0, items: ready)
         }
         return out
+    }
+
+    /// What a row says is left over: "½" from "halved, ½ for step 3, ½ left over".
+    private nonisolated static func leftOver(_ prep: String?) -> String? {
+        guard let prep, prep.hasSuffix(" left over") else { return nil }
+        let rest = prep.dropLast(" left over".count)
+        return String(rest.split(separator: ",").last ?? rest[...]).trimmingCharacters(in: .whitespaces)
     }
 
     /// The rows that carry a "Save ½ Lemon for Pesto" reminder: only the first row of each

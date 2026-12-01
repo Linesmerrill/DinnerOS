@@ -528,6 +528,32 @@ func (s *Service) ingredientImages(ctx context.Context, packs []weekPack) map[st
 	return out
 }
 
+// putAwayLines are the lines of h finished on its week's prep checklist: a
+// card answered done, or a remainder already sealed in the freezer, keyed by
+// line ID.
+func (s *Service) putAwayLines(ctx context.Context, householdID string, h Handoff) (map[string]bool, error) {
+	out := map[string]bool{}
+	states, err := s.prepStates(ctx, householdID, h.Week)
+	if err != nil {
+		return nil, err
+	}
+	for id, st := range states {
+		if handoffID, lineID, ok := splitFrozenFrom(id); ok && handoffID == h.ID && st.Status == PrepDone {
+			out[lineID] = true
+		}
+	}
+	frozen, err := s.frozenLines(ctx, householdID)
+	if err != nil {
+		return nil, err
+	}
+	for lineID, sealed := range frozen[h.ID] {
+		if sealed {
+			out[lineID] = true
+		}
+	}
+	return out, nil
+}
+
 // prepStates reads the week's stored answers, keyed by card ID.
 func (s *Service) prepStates(ctx context.Context, householdID, week string) (map[string]PrepCardState, error) {
 	states, err := s.store.ListPrepCardStates(ctx, householdID, week)

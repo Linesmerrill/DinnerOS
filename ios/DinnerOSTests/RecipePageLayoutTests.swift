@@ -217,6 +217,37 @@ struct RecipePageLayoutTests {
         #expect(CookStepGroups.saveReminderRows(groups, notes: []).isEmpty)
     }
 
+    /// A lime step 1 cuts whole is listed once, in step 1, whose row says what's left; Have
+    /// Ready doesn't list it again (Hark's build 123 review, round 12). Turmeric whose step row
+    /// says nothing about what's left stays under Have Ready, which is where that's said.
+    @Test func aLimeCutWholeInAStepIsListedOnceThere() {
+        let row = { (id: String, name: String, amount: String?, prep: String?) in
+            CookStepItem(
+                id: id, name: name, amountText: amount, prep: prep, parts: [], isLeftOut: false,
+                ingredientKey: name.lowercased())
+        }
+        let groups = [
+            CookStepGroup(
+                index: 0,
+                items: [
+                    row("l@0", "Lime", "1", "for steps 1 and 3, ½ left over"),
+                    row("t@0", "Turmeric", "¼ tsp", "for step 1, ¾ tsp left over"),
+                ]),
+            CookStepGroup(
+                index: 1,
+                items: [
+                    row("l@1", "Lime", "1", "halved, ½ for step 3, ½ left over"), row("t@1", "Turmeric", "¼ tsp", nil),
+                ]),
+            CookStepGroup(index: 3, items: [row("l@3", "Lime", nil, "from step 1")]),
+        ]
+        let shown = CookStepGroups.shown(groups)
+        #expect(shown.map(\.index) == [0, 1, 3])
+        #expect(shown[0].items.map(\.name) == ["Turmeric"])
+        #expect(shown[1].items.map(\.id) == ["l@1", "t@1"])
+        let names = shown.flatMap(\.items).map(\.name)
+        #expect(names.filter { $0 == "Lime" }.count == 2)
+    }
+
     /// A recipe without a Have Ready group is shown as it is.
     @Test func noHaveReadyIsUnchanged() {
         let groups = [CookStepGroup(index: 1, items: [item("Rice", key: "rice")])]
@@ -243,6 +274,17 @@ struct RecipePageLayoutTests {
         // Ranges and ordinary hyphens stay as written.
         #expect(RecipeFormat.unbroken("4-6 minutes") == "4-6 minutes")
         #expect(RecipeFormat.unbroken("Street Cart-Style") == "Street Cart-Style")
+    }
+
+    /// The cooking screen's title wraps at spaces only: "One-Pan Beef Stir- / Fry Tacos" on the
+    /// Duo (Hark's build 123 review, round 12).
+    @Test func aTitleNeverBreaksAtItsHyphens() {
+        #expect(
+            RecipeFormat.unbrokenTitle("One-Pan Beef Stir-Fry Tacos") == "One\u{2011}Pan Beef Stir\u{2011}Fry Tacos")
+        #expect(RecipeFormat.unbrokenTitle("Sesame-Soy Pork Bowls") == "Sesame\u{2011}Soy Pork Bowls")
+        // A range or a hyphen beside a space stays as written.
+        #expect(RecipeFormat.unbrokenTitle("30-Minute Chili") == "30-Minute Chili")
+        #expect(RecipeFormat.unbrokenTitle("Tacos - Spicy") == "Tacos - Spicy")
     }
 
     @Test func theServersAmountTextWins() {

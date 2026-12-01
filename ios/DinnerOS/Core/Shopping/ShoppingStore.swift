@@ -154,6 +154,15 @@ final class ShoppingStore {
     var openPrepCards: [PrepCard] {
         (prepSession?.cards ?? []).filter { !$0.isAnswered }
     }
+    /// The open handoff while it still has something to ask about: `nil` once every line not
+    /// yet confirmed was put away on the checklist. A pack put away was plainly ordered and is
+    /// already in the pantry, so "Did You Order These?" would only add it twice (Hark's build
+    /// 123 review, round 12). Reads the checklist as answered on this phone, so the question
+    /// clears the moment the last item is put away, offline or with saves still on their way.
+    var handoffToReview: ShoppingHandoff? {
+        guard let openHandoff, !openHandoff.linesToReview(after: prepSession).isEmpty else { return nil }
+        return openHandoff
+    }
     /// The handoff "Did you order these?" asks about. The app shell presents it.
     private(set) var confirmationPrompt: ShoppingHandoff?
 
@@ -1191,7 +1200,7 @@ final class ShoppingStore {
                 confirmationPrompt = nil
             }
             guard presenting, let latest, canConfirm, confirmationPrompt == nil,
-                !dismissedHandoffIDs.contains(latest.id)
+                !dismissedHandoffIDs.contains(latest.id), !latest.linesToReview(after: prepSession).isEmpty
             else { return }
             if let progress = linkProgress, progress.handoff.id == latest.id, !progress.isFinished {
                 return
@@ -1365,8 +1374,8 @@ final class ShoppingStore {
 
     /// Asks about the open handoff now, from the banner.
     func reviewOpenHandoff() {
-        guard canConfirm, let openHandoff else { return }
-        confirmationPrompt = openHandoff
+        guard canConfirm, let handoffToReview else { return }
+        confirmationPrompt = handoffToReview
     }
 
     /// "Not yet": closes the question without recording anything.
@@ -1386,6 +1395,7 @@ final class ShoppingStore {
     {
         let (api, householdID) = try requireHousehold()
         let started = scope
+        let request = Self.sparingPutAwayStillSaving(request, handoffID: handoff.id, pending: pendingPrepAnswers)
         let response: ConfirmShoppingOrderResponse
         do {
             response = try await sendConfirmation(request, handoffID: handoff.id, api: api, householdID: householdID)
@@ -1418,6 +1428,19 @@ final class ShoppingStore {
             }
         }
         return response
+    }
+
+    /// The confirm request, minus "skip the rest" while an item of this order put away on the
+    /// checklist is still saving: the API doesn't know it's put away yet, so it would mark it
+    /// not ordered, which takes it off the checklist and refuses the save. The lines left
+    /// unchecked are then asked about again later, which is the safe side.
+    nonisolated static func sparingPutAwayStillSaving(
+        _ request: ConfirmShoppingOrderRequest, handoffID: String, pending: [PendingPrepAnswer]
+    ) -> ConfirmShoppingOrderRequest {
+        guard case .lines(let lines, true) = request,
+            pending.contains(where: { $0.status == .done && $0.cardID.hasPrefix(handoffID + ":") })
+        else { return request }
+        return .lines(lines, skipRest: false)
     }
 
     private func sendConfirmation(

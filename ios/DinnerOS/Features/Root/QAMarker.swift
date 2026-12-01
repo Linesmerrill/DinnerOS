@@ -29,6 +29,12 @@ nonisolated enum QAMarkers {
     static let ingredientRow = "ingredient.row"
     /// An ingredient's name on a shared recipe's page (its row is "catalogRecipe.ingredient").
     static let catalogIngredientName = "catalogRecipe.ingredientName"
+    /// A line under a recipe's name on its page (its stats, cuisine, or time and servings), so
+    /// a test can check it rests clear of the bottom bar's fade.
+    static let metaLine = "recipe.metaLine"
+    /// An ingredient's amount line on a recipe page (both kinds), so a test can check the last
+    /// whole row's amount rests clear of the bottom bar's fade.
+    static let ingredientAmount = "ingredient.amount"
     /// The recipe's photo at the top of the cooking screen, where it sits, so a test can check its
     /// pixels: a photo drawn invisible left a blank band there on TestFlight 120.
     static let cookPhoto = "cook.photo"
@@ -94,6 +100,9 @@ extension View {
     nonisolated enum Kind: String, Sendable {
         case fade = "f"
         case bar = "b"
+        /// The solid part of a fade, the bar's own color above the bar (`DSEdgeFade.solid`):
+        /// nothing shows through, but it reads as blank page, not as the bar.
+        case solid = "s"
     }
 
     static let shared = QACovers()
