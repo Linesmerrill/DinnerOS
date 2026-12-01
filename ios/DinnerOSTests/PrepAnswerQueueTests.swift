@@ -24,6 +24,8 @@ struct PrepAnswerQueueTests {
         let recorder: Recorder
         let defaults: UserDefaults
         let session: AuthSession
+        /// The waits between tries: each lasts until the test wakes it.
+        let sleeper: ManualSleeper
     }
 
     /// "Now" is Wednesday, September 16, 2026 at noon UTC: 2026-W38 in Denver.
@@ -38,29 +40,20 @@ struct PrepAnswerQueueTests {
         await session.restore()
         let instant = try #require(JSONCoding.parseDate("2026-09-16T12:00:00Z"))
         let recorder = Recorder()
+        let sleeper = ManualSleeper()
         let store = ShoppingStore(
             session: session, api: ShoppingAPI(client: client), checks: InMemoryGroceryChecks(), now: { instant },
-            openURL: { _ in false }, defaults: defaults)
-        store.prepRetryDelays = [.milliseconds(20)]
+            openURL: { _ in false }, defaults: defaults, sleep: { try await sleeper.sleep($0) })
         store.onPantryChanged = { recorder.pantryRefreshes += 1 }
         store.activate(householdID: "household-1", timeZone: Self.denver, weekStartsOn: .mon)
         store.setPermissions(canEdit: true, canConfirm: true)
         if loaded { await store.loadPrepSession() }
-        return Harness(store: store, server: server, recorder: recorder, defaults: defaults, session: session)
+        return Harness(
+            store: store, server: server, recorder: recorder, defaults: defaults, session: session, sleeper: sleeper)
     }
 
     private func card(_ store: ShoppingStore, _ index: Int) throws -> PrepCard {
         try #require(store.prepSession?.cards.first { $0.id == Self.cardIDs[index] })
-    }
-
-    /// Waits for `condition`, up to `seconds`.
-    private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 
     // MARK: - Optimistic
@@ -210,24 +203,38 @@ struct PrepAnswerQueueTests {
         server.failNext(4, status: nil)
         let harness = try await makeHarness(server: server)
         let store = harness.store
-        store.prepProblemAfter = 2
-        store.prepRetryDelays = [.milliseconds(30), .milliseconds(60), .seconds(30)]
+        let sleeper = harness.sleeper
 
         store.completePrepCard(try card(store, 0), portions: nil)
 
-        #expect(await eventually { store.prepSaveProblem != nil })
+        // Two failures wait 1 and 2 seconds and say nothing yet.
+        #expect(await eventually { sleeper.sleeping == 1 && server.attempts == 1 })
+        #expect(sleeper.requested == [.seconds(1)])
+        #expect(store.prepSaveProblem == nil)
+        sleeper.wakeAll()
+        #expect(await eventually { sleeper.sleeping == 1 && server.attempts == 2 })
+        #expect(sleeper.requested == [.seconds(1), .seconds(2)])
+        #expect(store.prepSaveProblem == nil)
+        sleeper.wakeAll()
+
+        // The third says so.
+        #expect(await eventually { sleeper.sleeping == 1 && server.attempts == 3 })
+        #expect(sleeper.requested == [.seconds(1), .seconds(2), .seconds(4)])
         #expect(store.prepSaveProblem?.message == "Couldn’t save Ground Pork. Trying again.")
         // The answer is kept, and the checklist still reads it.
         #expect(try card(store, 0).status == .done)
         #expect(store.pendingPrepAnswers.count == 1)
 
-        // Waiting 30 seconds now; Try Again goes at once.
-        #expect(await eventually { server.attempts == 3 })
+        // Try Again goes at once, without waiting out the 4 seconds.
         store.retryPrepSavesNow()
-        #expect(await eventually { server.attempts == 4 })
+        #expect(await eventually { sleeper.sleeping == 1 && server.attempts == 4 })
+        #expect(sleeper.requested == [.seconds(1), .seconds(2), .seconds(4), .seconds(8)])
+        #expect(store.prepSaveProblem != nil)
         store.retryPrepSavesNow()
         #expect(await eventually { store.pendingPrepAnswers.isEmpty })
         #expect(store.prepSaveProblem == nil)
+        #expect(server.attempts == 5)
+        #expect(sleeper.requested.count == 4)
         #expect(server.status(of: Self.cardIDs[0]) == "done")
     }
 
@@ -236,12 +243,37 @@ struct PrepAnswerQueueTests {
         server.failNext(2, status: 503)
         let harness = try await makeHarness(server: server)
         let store = harness.store
+        let sleeper = harness.sleeper
 
         store.skipPrepCard(try card(store, 3))
 
+        #expect(await eventually { sleeper.sleeping == 1 && server.attempts == 1 })
+        sleeper.wakeAll()
+        #expect(await eventually { sleeper.sleeping == 1 && server.attempts == 2 })
+        sleeper.wakeAll()
         #expect(await eventually { store.pendingPrepAnswers.isEmpty })
         #expect(server.attempts == 3)
+        #expect(sleeper.requested == [.seconds(1), .seconds(2)])
         #expect(server.status(of: Self.cardIDs[3]) == "skipped")
+    }
+
+    /// The waits grow from 1 second and then hold at 30 seconds while the save keeps failing.
+    @Test func theWaitsGrowThenHoldAtThirtySeconds() async throws {
+        let server = FakePrepServer()
+        server.failNext(7, status: nil)
+        let harness = try await makeHarness(server: server)
+        let store = harness.store
+        let sleeper = harness.sleeper
+
+        store.completePrepCard(try card(store, 1), portions: nil)
+
+        for attempt in 1...7 {
+            #expect(await eventually { sleeper.sleeping == 1 && server.attempts == attempt })
+            sleeper.wakeAll()
+        }
+        #expect(await eventually { store.pendingPrepAnswers.isEmpty })
+        #expect(server.attempts == 8)
+        #expect(sleeper.requested == [1, 2, 4, 8, 15, 30, 30].map { Duration.seconds($0) })
     }
 
     /// A card the API no longer has (its order was removed) can't ever save: it's dropped and
@@ -266,7 +298,6 @@ struct PrepAnswerQueueTests {
         let server = FakePrepServer()
         server.failNext(1000, status: nil)
         let first = try await makeHarness(server: server)
-        first.store.prepRetryDelays = [.seconds(60)]
         first.store.completePrepCard(try card(first.store, 0), portions: 3)
         first.store.skipPrepCard(try card(first.store, 1))
         #expect(await eventually { server.attempts >= 1 })
@@ -285,7 +316,6 @@ struct PrepAnswerQueueTests {
         let server = FakePrepServer()
         server.failNext(1000, status: nil)
         let harness = try await makeHarness(server: server)
-        harness.store.prepRetryDelays = [.seconds(60)]
         harness.store.completePrepCard(try card(harness.store, 0), portions: nil)
 
         harness.store.reset()

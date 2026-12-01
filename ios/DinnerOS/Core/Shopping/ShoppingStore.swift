@@ -310,17 +310,19 @@ final class ShoppingStore {
     /// The wait before the next try; cancelled to try again at once.
     @ObservationIgnored private var prepRetryWait: Task<Void, Never>?
     /// Waits between tries of a save that failed: short at first, then every 30 seconds.
-    @ObservationIgnored var prepRetryDelays: [Duration] = [
+    @ObservationIgnored let prepRetryDelays: [Duration] = [
         .seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(30),
     ]
     /// Failed tries in a row before the checklist says a save is having trouble.
-    @ObservationIgnored var prepProblemAfter = 3
+    @ObservationIgnored let prepProblemAfter = 3
     static let pendingPrepAnswersKey = "shopping.pendingPrepAnswers"
     @ObservationIgnored private let session: AuthSession
     @ObservationIgnored private let api: ShoppingAPI?
     @ObservationIgnored private let checks: any GroceryCheckStorage
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let openURL: @MainActor (URL) async -> Bool
+    /// How the waits between save tries pass; the tests wake it themselves.
+    @ObservationIgnored private let sleep: (Duration) async throws -> Void
     /// Checks saved products on Walmart from this phone. Without one (previews), every product
     /// is unknown and still goes in: only a product Walmart says is gone holds the cart.
     @ObservationIgnored private let productCheck: (any WalmartProductChecking)?
@@ -347,9 +349,11 @@ final class ShoppingStore {
     init(
         session: AuthSession, api: ShoppingAPI?, checks: any GroceryCheckStorage,
         now: @escaping () -> Date = Date.init, openURL: @escaping @MainActor (URL) async -> Bool,
-        productCheck: (any WalmartProductChecking)? = nil, defaults: UserDefaults = .standard
+        productCheck: (any WalmartProductChecking)? = nil, defaults: UserDefaults = .standard,
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.defaults = defaults
+        self.sleep = sleep
         if let data = defaults.data(forKey: Self.pendingTripsKey),
             let saved = try? JSONDecoder().decode([PendingTripStore].self, from: data)
         {
@@ -1322,7 +1326,8 @@ final class ShoppingStore {
                 }
                 let delay: Duration =
                     prepRetryDelays.isEmpty ? .seconds(30) : prepRetryDelays[min(failures, prepRetryDelays.count) - 1]
-                let wait = Task<Void, Never> { try? await Task.sleep(for: delay) }
+                let sleep = sleep
+                let wait = Task<Void, Never> { try? await sleep(delay) }
                 prepRetryWait = wait
                 await wait.value
                 prepRetryWait = nil
