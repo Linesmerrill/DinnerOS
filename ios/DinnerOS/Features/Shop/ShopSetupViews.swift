@@ -41,6 +41,11 @@ struct ShopSetupView: View {
 
     var body: some View {
         Form {
+            // Send List first: a household that shops from its own list app never sets up a
+            // store, and this is what Shop does for it (Merrill, Nov 30).
+            SendListSection(
+                week: shopping.week,
+                footer: "Send this week’s list to Reminders, AnyList, or anywhere. Or set up a store below.")
             Section {
                 // No icon above the title: the store's fields come first on a small iPhone, with
                 // their help text in full (Hark's review item 8).

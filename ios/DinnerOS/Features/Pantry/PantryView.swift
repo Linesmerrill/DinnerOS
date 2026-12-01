@@ -13,6 +13,8 @@ struct PantryView: View {
     /// Optional so previews needn't supply one. The prep checklist belongs to the Shop tab's
     /// store, but putting the groceries away is a pantry errand too.
     @Environment(ShoppingStore.self) private var shopping: ShoppingStore?
+    /// "Keep what's left?" for what was just bought (build 124).
+    @Environment(LeftoversStore.self) private var leftovers: LeftoversStore?
 
     @State private var searchText = ""
     @State private var statusFilter: PantryStatusFilter = .all
@@ -77,6 +79,7 @@ struct PantryView: View {
                 guard let householdID else { return }
                 await pantry.activate(householdID: householdID)
                 await thaw.activate(householdID: householdID)
+                await leftovers?.load(householdID: householdID)
             }
             .onChange(of: canEdit) { _, canEdit in
                 if !canEdit {
@@ -150,6 +153,10 @@ struct PantryView: View {
                 PrepSessionBanner(session: prep) { sheet = .prep }
                     .selectionDisabled()
             }
+            // What was just bought that might not be worth keeping: a can that can't be sealed
+            // again, something for one recipe (build 124).
+            KeepWhatsLeftSection(inList: true)
+                .selectionDisabled()
             // A list row, not a top safe-area inset: an inset hides the large navigation title.
             if !pantry.items.isEmpty {
                 statusPicker
@@ -186,6 +193,7 @@ struct PantryView: View {
         .refreshable {
             await pantry.refresh()
             await thaw.load()
+            if let householdID { await leftovers?.load(householdID: householdID) }
         }
         .disabled(isWorking)
         .overlay {

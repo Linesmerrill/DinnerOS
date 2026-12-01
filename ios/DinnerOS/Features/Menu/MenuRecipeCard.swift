@@ -46,6 +46,16 @@ struct MenuRecipeCard: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
+                // Add to List: the ingredients on the shown week's list without planning the meal
+                // (decision 769). A meal already in the week is on its list already.
+                if canAdd, !card.inPlan, planner.usuals != nil, households.access?.can(.planEdit) == true {
+                    Button("Add to List", systemImage: "cart.badge.plus") {
+                        Task {
+                            await planner.addToList(
+                                recipeID: card.recipe.id, name: card.recipe.name, servings: nil, week: plans.week)
+                        }
+                    }
+                }
                 if households.access?.can(.recipesEdit) == true {
                     Button("Delete Recipe", systemImage: "trash", role: .destructive) { deleting = card.recipe }
                 }

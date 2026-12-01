@@ -24,3 +24,6 @@ logs one line: `migration <id> done: ...`.
 | id | what |
 |---|---|
 | `starter-descriptions-768` | Starter descriptions in DinnerOS's own words (decision 768), after copying `recipes` and `recipe_catalog` into dated backup collections. |
+| `street-cart-turmeric` | The Street Cart chicken bowls' turmeric set to what their steps use. |
+| `shared-photo-checks-124` | Queues the explicit-image check for every Shared Recipes photo shared before it existed; the API's worker checks them at its rate limit. |
+| `report-hides-124` | Gives each earlier report the hide it now makes, so reported recipes stay hidden from their reporters and can be shown again from Household > Hidden Recipes. |

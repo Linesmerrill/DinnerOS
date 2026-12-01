@@ -184,6 +184,37 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end",
                                             "Household › Account › Join the Beta"})
 
+    def test_the_no_store_screens_are_required_everywhere(self):
+        # NoStoreListQATests (Merrill, Nov 30): published, and none of its screens may be left out.
+        self.assertIn("NoStoreListQATests", qa.TESTS)
+        for screen in ("Shop › Send List with no store", "Send List", "Send List › Reminders is off",
+                       "Menu › card › Add to List", "Recipe page › Added to the list",
+                       "Add a Recipe › Copied link", "Write Your Own › Type Several"):
+            self.assertIn(screen, qa.REQUIRED)
+            self.assertNotIn(screen, qa.SHOWN_IN)
+            self.assertEqual(qa.missing_screens("duo-dark", set(qa.REQUIRED) - {screen}), [screen])
+
+    def test_the_leftover_screens_are_required_everywhere(self):
+        # LeftoversQATests (Merrill, Nov 30): published, and none of its screens may be left out.
+        self.assertIn("LeftoversQATests", qa.TESTS)
+        for screen in ("Household › Leftovers",
+                       "Household › Leftovers › one removed", "Shop › Leftovers",
+                       "Put the Groceries Away › Keep what’s left?", "Pantry › Keep what’s left?",
+                       "Pantry › item › Leftovers", "Made › Some is left"):
+            self.assertIn(screen, qa.REQUIRED)
+            self.assertNotIn(screen, qa.SHOWN_IN)
+            self.assertEqual(qa.missing_screens("small-light", set(qa.REQUIRED) - {screen}), [screen])
+
+    def test_the_hide_screens_are_required_everywhere(self):
+        # SharedRecipeHideQATests (Merrill, Nov 30): published, and none of its screens may be left out.
+        self.assertIn("SharedRecipeHideQATests", qa.TESTS)
+        for screen in ("Shared Recipes › photo held back", "Shared Recipes › More › Hide", "Shared Recipes › Hidden",
+                       "Shared Recipes › Report and Hide reasons", "Shared Recipes › Reported",
+                       "Household › Hidden Recipes", "Household › Hidden Recipes › empty"):
+            self.assertIn(screen, qa.REQUIRED)
+            self.assertNotIn(screen, qa.SHOWN_IN)
+            self.assertEqual(qa.missing_screens("ipadL-light", set(qa.REQUIRED) - {screen}), [screen])
+
     def test_join_the_beta_is_left_out_only_where_an_account_shot_shows_it(self):
         # VersionAndBetaQATests (Merrill, Nov 30): kept where it rests whole as Account opens or
         # scrolled up; left out where it only comes up at Account's end.

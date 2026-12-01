@@ -145,7 +145,7 @@ func newFixture(t *testing.T) *fixture {
 	clock := testNow
 	svc := NewService(ServiceOptions{
 		Store: store, Providers: providers.NewRegistry(providers.NewWalmart(providers.WalmartOptions{})),
-		Grocery: plans, Catalog: recipeSvc, Pantry: pantrySvc, Plans: plans, Events: rec,
+		Grocery: plans, Catalog: recipeSvc, Recipes: recipeSvc, Pantry: pantrySvc, Plans: plans, Events: rec,
 	})
 	svc.now = func() time.Time { return clock }
 	return &fixture{ctx: ctx, svc: svc, store: store, pantry: pantrySvc, events: rec, clock: &clock, keys: keys, actor: actor, recipes: recipeSvc, plans: plans}

@@ -1695,10 +1695,13 @@ paths:
     post:
       summary: Report a recipe in Shared Recipes
       description: |
-        Any member can report a shared recipe (decision 686). The household
-        never sees it again in discover, search, get, or add, and once 3
-        households report one it is hidden for everyone until an operator
-        reviews it. Reporting twice keeps the first report.
+        Report and Hide: any member can report a shared recipe (decision
+        686). It also hides the recipe from the household, like
+        POST .../hide, so it lists in Household > Hidden Recipes and can be
+        shown again; the report stays for the operators. Once 3 households
+        report one it is hidden for everyone until an operator reviews it.
+        Reporting twice keeps the first report. The app offers the reasons
+        in the recipe's `reportReasons`; the others are for older apps.
       operationId: reportCatalogRecipe
       tags: [catalog]
       security:
@@ -1713,7 +1716,7 @@ paths:
               properties:
                 reason:
                   type: string
-                  enum: [inappropriate, copyright, spam, wrong, other]
+                  enum: [inappropriate_photo, inappropriate_text, spam, other, inappropriate, copyright, wrong]
                 note:
                   type: string
                   maxLength: 500
@@ -1733,6 +1736,113 @@ paths:
                     example: Thanks for telling us. We'll take a look, and you won't see this recipe again.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/hide:
+    parameters:
+      - $ref: "#/components/parameters/HouseholdID"
+      - $ref: "#/components/parameters/CatalogRecipeID"
+    post:
+      summary: Hide a recipe in Shared Recipes
+      description: |
+        Hides one shared recipe, and every copy of it, from the household's
+        Shared Recipes on every device (build 124). Other households still
+        see it. Hiding twice is one hide. Requires `household.view`.
+      operationId: hideCatalogRecipe
+      tags: [catalog]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Hidden from the household.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hidden, message]
+                properties:
+                  hidden:
+                    type: boolean
+                  message:
+                    type: string
+                    example: You won't see this recipe in Shared Recipes. To show it again, go to Household, then Hidden Recipes.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Show a hidden recipe again
+      description: |
+        Unhide, from Household > Hidden Recipes. A recipe that wasn't
+        hidden is not an error.
+      operationId: unhideCatalogRecipe
+      tags: [catalog]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Shown again.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/households/{householdId}/catalog/hidden:
+    parameters:
+      - $ref: "#/components/parameters/HouseholdID"
+    get:
+      summary: List the household's hidden recipes
+      description: |
+        Household > Hidden Recipes: the recipes the household hid or
+        reported, newest first, with the screen's words. A photo shows only
+        once it has passed the explicit-image check.
+      operationId: listHiddenCatalogRecipes
+      tags: [catalog]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The hidden recipes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recipes, title, footer, emptyTitle, emptyText]
+                properties:
+                  recipes:
+                    type: array
+                    items:
+                      type: object
+                      required: [catalogRecipeId, name, hiddenAt]
+                      properties:
+                        catalogRecipeId:
+                          type: string
+                        name:
+                          type: string
+                        imageUrl:
+                          type: string
+                          format: uri
+                        hiddenAt:
+                          type: string
+                          format: date-time
+                  title:
+                    type: string
+                    example: Hidden Recipes
+                  footer:
+                    type: string
+                  emptyTitle:
+                    type: string
+                    example: No Hidden Recipes
+                  emptyText:
+                    type: string
+                    example: Recipes you hide in Shared Recipes show up here.
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -7444,6 +7554,10 @@ components:
         imageUrl:
           type: string
           format: uri
+          description: |
+            Omitted until the photo has passed the explicit-image check (build
+            124), so the app shows placeholder art: a new photo, one the check
+            flagged, and every photo while GOOGLE_VISION_API_KEY is unset.
         isAddon:
           type: boolean
         totalMinutes:
@@ -7808,8 +7922,21 @@ components:
       allOf:
         - $ref: "#/components/schemas/CatalogSummary"
         - type: object
-          required: [servings, utensils, allergens, nutritionPerServing, ingredients, steps]
+          required: [servings, utensils, allergens, nutritionPerServing, ingredients, steps, reportReasons]
           properties:
+            reportReasons:
+              type: array
+              description: The choices for Report and Hide, in order (build 124).
+              items:
+                type: object
+                required: [value, label]
+                properties:
+                  value:
+                    type: string
+                    example: inappropriate_photo
+                  label:
+                    type: string
+                    example: Inappropriate photo
             description:
               type: string
             sourceUrl:

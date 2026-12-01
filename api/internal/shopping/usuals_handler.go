@@ -27,6 +27,10 @@ type AddItemRequest struct {
 	Name string `json:"name"`
 	// Count defaults to 1.
 	Count int `json:"count"`
+	// RecipeID puts that recipe's ingredients on the list instead (Add to
+	// List), at Servings; name and count are then ignored.
+	RecipeID string `json:"recipeId,omitempty"`
+	Servings int    `json:"servings,omitempty"`
 }
 
 // AddItemsRequest is the body of POST .../shopping/weeks/{week}/items.
@@ -39,14 +43,17 @@ type AddItemsRequest struct {
 
 // AddedItemResponse is an item a member added to a week's list.
 type AddedItemResponse struct {
-	ID            string    `json:"id"`
-	Week          string    `json:"week"`
-	IngredientKey string    `json:"ingredientKey"`
-	Name          string    `json:"name"`
-	Count         int       `json:"count"`
-	FromUsuals    bool      `json:"fromUsuals"`
-	AddedBy       string    `json:"addedBy"`
-	AddedAt       time.Time `json:"addedAt"`
+	ID            string `json:"id"`
+	Week          string `json:"week"`
+	IngredientKey string `json:"ingredientKey"`
+	Name          string `json:"name"`
+	Count         int    `json:"count"`
+	FromUsuals    bool   `json:"fromUsuals"`
+	// RecipeID and Servings are set on a recipe put on the list.
+	RecipeID string    `json:"recipeId,omitempty"`
+	Servings int       `json:"servings,omitempty"`
+	AddedBy  string    `json:"addedBy"`
+	AddedAt  time.Time `json:"addedAt"`
 }
 
 // AddedItemsResponse lists added items.
@@ -105,7 +112,7 @@ type UsualPrefEnvelope struct {
 func addedItemResponse(a AddedItem) AddedItemResponse {
 	return AddedItemResponse{
 		ID: a.ID, Week: a.Week, IngredientKey: a.IngredientKey, Name: a.Name, Count: a.Count,
-		FromUsuals: a.FromUsuals, AddedBy: a.AddedBy, AddedAt: a.AddedAt,
+		FromUsuals: a.FromUsuals, RecipeID: a.RecipeID, Servings: a.Servings, AddedBy: a.AddedBy, AddedAt: a.AddedAt,
 	}
 }
 

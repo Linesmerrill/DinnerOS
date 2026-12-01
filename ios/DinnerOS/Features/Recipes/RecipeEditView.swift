@@ -136,7 +136,14 @@ struct RecipeEditView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
+            .dsCoverScreenConfirm(
+                "Save", isBusy: isSaving, isEnabled: draft.hasChanges && draft.problem == nil,
+                identifier: CoverScreenConfirmID.save
+            ) { save() }
             .interactiveDismissDisabled(draft.hasChanges)
+            // A quick action leaves unsaved changes open too.
+            .holdsDestinations(draft.hasChanges)
         }
     }
 

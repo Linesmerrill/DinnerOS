@@ -133,6 +133,14 @@ struct HouseholdView: View {
                         DSIconRow(systemImage: "calendar") { Text("Planning") }
                             .nextStepDot(.planning)
                     }
+                    // Keep what's left in the pantry, ask, or toss it, for every item and each
+                    // one the household chose (build 124).
+                    NavigationLink {
+                        LeftoverSettingsView()
+                    } label: {
+                        DSIconRow(systemImage: "takeoutbag.and.cup.and.straw") { Text("Leftovers") }
+                    }
+                    .accessibilityIdentifier("household.leftovers")
                     NavigationLink {
                         page("Households") {
                             if households.households.count > 1 {
@@ -144,6 +152,13 @@ struct HouseholdView: View {
                     } label: {
                         DSIconRow(systemImage: "house") { Text("Households") }
                     }
+                    // Recipes hidden or reported in Shared Recipes, to show again (build 124).
+                    NavigationLink {
+                        HiddenRecipesView()
+                    } label: {
+                        DSIconRow(systemImage: "eye.slash") { Text("Hidden Recipes") }
+                    }
+                    .accessibilityIdentifier("household.hiddenRecipes")
                 }
             }
             Section {

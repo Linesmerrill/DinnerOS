@@ -186,7 +186,18 @@ type RecipeCooked struct {
 	// ended with no answer (decision 662). Only the server sets it; nobody
 	// said they made it, so it never counts as feedback about the meal.
 	Implicit bool `json:"implicit,omitempty" bson:"implicit,omitempty"`
+	// Leftovers are the answers given when the meal was marked made, by
+	// pantry item key: "keep" (Save the rest) or "toss" (Toss it). The pantry
+	// applies them to this meal only. A pointer keeps the payload
+	// comparable.
+	Leftovers *CookedLeftovers `json:"leftovers,omitempty" bson:"leftovers,omitempty"`
 }
+
+// CookedLeftovers maps a pantry item key to "keep" or "toss".
+type CookedLeftovers map[string]string
+
+// MaxCookedLeftovers bounds the answers one cooked event carries.
+const MaxCookedLeftovers = 50
 
 // RecipeSkipped is the payload of recipe.skipped (planned but not cooked).
 type RecipeSkipped struct {
@@ -549,7 +560,26 @@ func (p RecipeUnplanned) validate() error {
 }
 
 func (p RecipeCooked) validate() error {
-	return errors.Join(validEntryID(p.EntryID), validDate(p.Date), validServings(p.Servings))
+	return errors.Join(validEntryID(p.EntryID), validDate(p.Date), validServings(p.Servings), validCookedLeftovers(p.Leftovers))
+}
+
+func validCookedLeftovers(p *CookedLeftovers) error {
+	if p == nil {
+		return nil
+	}
+	answers := *p
+	if len(answers) > MaxCookedLeftovers {
+		return invalid(fmt.Sprintf("leftovers must have at most %d entries", MaxCookedLeftovers))
+	}
+	for key, a := range answers {
+		switch {
+		case strings.TrimSpace(key) == "" || utf8.RuneCountInString(key) > maxShortText:
+			return invalid("leftovers keys must be item names")
+		case a != "keep" && a != "toss":
+			return invalid("leftovers values must be keep or toss")
+		}
+	}
+	return nil
 }
 
 func (p RecipeSkipped) validate() error {

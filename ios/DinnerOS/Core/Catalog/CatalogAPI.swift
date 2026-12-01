@@ -58,11 +58,12 @@ nonisolated struct CatalogAPI: Sendable {
         return try await client.send(request.authorized(with: accessToken))
     }
 
-    /// Reports a shared recipe. The household won't see it again.
+    /// Report and Hide: reports a shared recipe and hides it from the household, which can show it
+    /// again from Household > Hidden Recipes.
     func report(
-        householdID: String, id: String, reason: CatalogReportReason, accessToken: String
+        householdID: String, id: String, reason: String, accessToken: String
     ) async throws -> CatalogReportResult {
-        let body = try JSONEncoder().encode(["reason": reason.rawValue])
+        let body = try JSONEncoder().encode(["reason": reason])
         let request = APIRequest(
             method: .post, path: "/api/v1/households/\(householdID)/catalog/recipes/\(id)/report", body: body,
             bearerToken: nil)
@@ -76,6 +77,27 @@ nonisolated struct CatalogAPI: Sendable {
             method: .post, path: "/api/v1/households/\(householdID)/catalog/recipes/\(id)/hide-cook", body: nil,
             bearerToken: nil)
         return try await client.send(request.authorized(with: accessToken))
+    }
+
+    /// Hides one shared recipe from the household's Shared Recipes on every device (build 124).
+    func hide(householdID: String, id: String, accessToken: String) async throws -> CatalogReportResult {
+        let request = APIRequest(
+            method: .post, path: "/api/v1/households/\(householdID)/catalog/recipes/\(id)/hide", body: nil,
+            bearerToken: nil)
+        return try await client.send(request.authorized(with: accessToken))
+    }
+
+    /// Shows a hidden recipe again. One that wasn't hidden is fine.
+    func unhide(householdID: String, id: String, accessToken: String) async throws {
+        try await client.sendIgnoringBody(
+            APIRequest.delete("/api/v1/households/\(householdID)/catalog/recipes/\(id)/hide")
+                .authorized(with: accessToken))
+    }
+
+    /// Household > Hidden Recipes. Saved like every `GET`, so it still shows offline.
+    func hidden(householdID: String, accessToken: String) async throws -> CatalogHiddenList {
+        try await client.send(
+            APIRequest.get("/api/v1/households/\(householdID)/catalog/hidden").authorized(with: accessToken))
     }
 
     /// Empty values are omitted rather than sent blank.

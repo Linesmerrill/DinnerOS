@@ -222,6 +222,8 @@ struct PantryEditSheet: View {
                 }
                 PantryItemFields(draft: $draft, name: item.displayName, category: item.category)
                 PantryAlsoCountsAsSection(names: $draft.alsoCountsAs)
+                // Keep what's left after cooking, ask, or toss it (build 124).
+                PantryLeftoversSection(name: item.displayName)
                 PantryThresholdFields(draft: $draft, householdPercent: pantry.settings?.lowThresholdPercent)
                 PantryUsageSections(item: current, canRecordUse: true)
                 Section {

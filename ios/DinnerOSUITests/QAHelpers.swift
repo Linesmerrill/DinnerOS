@@ -432,6 +432,14 @@ extension XCTestCase {
     /// cover screen (iOS 27), the system back button, which sits in the column beside the page
     /// instead of in the bar.
     @MainActor
+    /// The recipe form's Save that can be tapped where the form rests: the bar's, or on the iPhone
+    /// Duo's cover screen the one pinned under the form (its bar is a column that only shows its
+    /// buttons at the top of the page, build 124).
+    func recipeSaveButton(_ app: XCUIApplication) -> XCUIElement {
+        let pinned = app.buttons["DraftSaveBottom"].firstMatch
+        return pinned.exists ? pinned : app.buttons["Save"].firstMatch
+    }
+
     func backButton(_ app: XCUIApplication) -> XCUIElement {
         // The system back button first, wherever it sits: on the Duo the bar's first button is
         // the page's own (Join, Start Cooking).
@@ -460,7 +468,8 @@ extension XCTestCase {
     var publishesScreenshots: Bool {
         let published = [
             "AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests", "ShopPrepQATests",
-            "GoogleImagesPickerQATests", "VersionAndBetaQATests",
+            "GoogleImagesPickerQATests", "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests",
+            "LeftoversQATests", "QuickActionQATests",
         ]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
     }

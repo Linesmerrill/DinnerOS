@@ -111,6 +111,47 @@ gap this rule closes. The same week's Shop tab leaves it out as `ordered`
 meals are cooked, add up when bought again, and go back on the list when the
 estimate marks them `low`.
 
+### Keeping leftovers or not
+
+Not everything left over belongs in the pantry: a can of crushed tomatoes that
+can't be sealed again, or something bought for one recipe (Merrill, build 124).
+Each ingredient has a choice, decided on the server (`pantry/leftovers.go`):
+`keep` (Keep in Pantry), `ask` (Ask me), or `dont_keep` (Don't keep). In order:
+
+1. the household's own choice for the ingredient (by `ingredients.NormalizeName`);
+2. an always-have staple in the pantry (`isStaple`) keeps;
+3. the household default (`GET/PUT .../pantry/leftovers`, starting at `keep`)
+   when it is `ask` or `dont_keep`: it applies to every item;
+4. the suggestion table `leftoverRules`, first match wins: `ask` for cans that
+   can't be sealed again (crushed/diced tomatoes, tomato paste, coconut milk,
+   canned beans and chiles, anything measured in cans); `keep` for dried spices
+   and herbs, frozen food, meat and fish (the freezer), pantry staples and
+   condiments, dairy, onions, garlic and potatoes;
+5. `ask` for a one-time item: nothing above matched and one recipe uses it;
+6. `keep`.
+
+The suggestions never say `dont_keep`, so only the household's own choices
+change the pantry. `dont_keep` means: a confirmed order line stays out of the
+pantry (`not_tracked`, "Ordered this week"); a cooked meal removes the item;
+planning counts it as none at home (beside the expired rule in
+`GroceryPantry`); and there's no freeze card or bulk-pack offer for it. Save
+Some for Later still notes it when a later planned meal this week needs it.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET .../pantry/leftovers` (`?name=` repeated for some names) | `default`, the household's `choices`, `items` (every pantry item and recipe ingredient, or the names asked for, with `choice`, `source` yours/household/suggested, and `once`), and `keepWhatsLeft` (Ask items stocked in the last two weeks nobody answered) |
+| `PUT .../pantry/leftovers` `{default}` | the household default |
+| `PUT .../pantry/leftovers/items` `{name, choice}` | the household's choice for one item |
+| `DELETE .../pantry/leftovers/items` `{name}` | forgets it (safe to repeat) |
+| `POST .../pantry/leftovers/answers` `{name, keep, remember}` | "Keep what's left?" from putting the groceries away: `once` keep, or toss (use it this week, then the next meal that uses it tosses it); `remember` also sets the choice |
+| `GET .../pantry/leftovers/meal?recipeId&entryId&servings` | the items a planned meal will leave some of whose choice is `ask` or `dont_keep` |
+
+Marking a meal made sends the answers ("Save the rest" / "Toss it") in the
+`recipe.cooked` payload as `leftovers: {key: keep|toss}`; they beat the
+choices for that meal only. With no answer, `ask` keeps it. Choices are stored
+in `pantry_leftovers` (one document per household and key; the empty key is
+the default).
+
 ## Unit conversion
 
 Amounts convert exactly or not at all. There is no density or "1 onion ≈

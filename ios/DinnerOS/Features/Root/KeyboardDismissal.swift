@@ -97,13 +97,25 @@ private struct TapOutsideToDismiss: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            !Self.isInTextField(touch.view)
+            !Self.isInTextField(touch.view) && !Self.isInBar(touch.view)
         }
 
         func gestureRecognizer(
             _ recognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool { true }
+
+        /// A tap on a bar's button (Done, Save, Add Another) is that button's: putting the keyboard
+        /// away first moved an iPad sheet as the keyboard left, and the button never got the tap,
+        /// so New Ingredient's Done took two taps (build 124). The button's own action decides.
+        static func isInBar(_ view: UIView?) -> Bool {
+            var view = view
+            while let current = view {
+                if current is UINavigationBar || current is UIToolbar { return true }
+                view = current.superview
+            }
+            return false
+        }
 
         /// A tap in a field moves the cursor or starts typing there, so it keeps the keyboard.
         static func isInTextField(_ view: UIView?) -> Bool {

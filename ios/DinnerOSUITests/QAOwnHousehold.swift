@@ -364,7 +364,7 @@ struct QAOwnHousehold {
 }
 
 /// Carries a result out of a detached task.
-private final class QABox<T>: @unchecked Sendable {
+final class QABox<T>: @unchecked Sendable {
     var value: Result<T, Error>?
 }
 

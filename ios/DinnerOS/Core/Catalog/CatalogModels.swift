@@ -134,10 +134,17 @@ nonisolated struct CatalogRecipe: Decodable, Equatable, Sendable, Identifiable {
     var imageCredit: PhotoCredit? = nil
     /// True when a household shared it, so its cook can be hidden (decision 744).
     var canHideCook: Bool? = nil
+    /// The server's choices for Report and Hide (build 124).
+    var reportReasons: [CatalogReportChoice]? = nil
 
     var imageURL: URL? { imageURLString.flatMap { URL(string: $0) } }
     var sourceURL: URL? { sourceURLString.flatMap { URL(string: $0) } }
     var hidesCook: Bool { canHideCook == true }
+    /// What Report and Hide offers: the server's choices, or the built-in ones from an older API.
+    var reportChoices: [CatalogReportChoice] {
+        if let reportReasons, !reportReasons.isEmpty { return reportReasons }
+        return CatalogReportChoice.fallback
+    }
 
     var displayMinutes: Int? {
         RecipeFormat.displayMinutes(cook: cookMinutes, prep: prepMinutes, total: totalMinutes)
@@ -150,7 +157,7 @@ nonisolated struct CatalogRecipe: Decodable, Equatable, Sendable, Identifiable {
         case isAddon, servings, prepMinutes, totalMinutes, cookMinutes, cuisines, tags, allergens
         case ingredients, steps, inLibrary
         case libraryRecipeID = "libraryRecipeId"
-        case canHideCook
+        case canHideCook, reportReasons
     }
 }
 
@@ -341,7 +348,7 @@ nonisolated struct DiscoverSection: Decodable, Hashable, Sendable, Identifiable 
 
 /// A row in full, a page at a time (`GET .../discover/sections/{id}`), for See All.
 nonisolated struct DiscoverSectionPage: Decodable, Equatable, Sendable {
-    let section: DiscoverSection
+    var section: DiscoverSection
     let nextCursor: String?
 
     fileprivate enum CodingKeys: String, CodingKey { case nextCursor }
@@ -367,20 +374,45 @@ nonisolated struct CatalogFilterOption: Decodable, Hashable, Sendable, Identifia
     var id: String { value }
 }
 
-/// Why someone reports a shared recipe (decision 686).
-nonisolated enum CatalogReportReason: String, CaseIterable, Identifiable, Sendable {
-    case inappropriate, copyright, spam, wrong, other
+/// One reason in the Report and Hide picker: the API's code and the words for it (build 124).
+nonisolated struct CatalogReportChoice: Codable, Hashable, Sendable, Identifiable {
+    let value: String
+    let label: String
 
-    var id: String { rawValue }
+    var id: String { value }
 
-    var title: String {
-        switch self {
-        case .inappropriate: String(localized: "It’s offensive or inappropriate")
-        case .copyright: String(localized: "It’s copied from somewhere else")
-        case .spam: String(localized: "It’s spam or an ad")
-        case .wrong: String(localized: "It’s not a real recipe")
-        case .other: String(localized: "Something else")
-        }
+    /// The choices when the server sent none: an older API, or a page saved before build 124.
+    static let fallback: [CatalogReportChoice] = [
+        CatalogReportChoice(value: "inappropriate_photo", label: String(localized: "Inappropriate photo")),
+        CatalogReportChoice(value: "inappropriate_text", label: String(localized: "Inappropriate text")),
+        CatalogReportChoice(value: "spam", label: String(localized: "Spam")),
+        CatalogReportChoice(value: "other", label: String(localized: "Other")),
+    ]
+}
+
+/// Household > Hidden Recipes, from `GET .../catalog/hidden`: what this household hid or reported
+/// in Shared Recipes, with the screen's words.
+nonisolated struct CatalogHiddenList: Codable, Equatable, Sendable {
+    var recipes: [HiddenCatalogRecipe]
+    var title: String?
+    var footer: String?
+    var emptyTitle: String?
+    var emptyText: String?
+}
+
+/// One hidden recipe.
+nonisolated struct HiddenCatalogRecipe: Codable, Equatable, Sendable, Identifiable {
+    let catalogRecipeID: String
+    let name: String
+    var imageURLString: String?
+
+    var id: String { catalogRecipeID }
+    var imageURL: URL? { imageURLString.flatMap { URL(string: $0) } }
+
+    fileprivate enum CodingKeys: String, CodingKey {
+        case catalogRecipeID = "catalogRecipeId"
+        case name
+        case imageURLString = "imageUrl"
     }
 }
 

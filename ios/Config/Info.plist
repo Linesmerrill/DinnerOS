@@ -48,6 +48,33 @@
 	<string>Your location helps suggest dinners that suit the weather and fills in your ZIP code when you look for a store. DinnerOS only gets your ZIP code and a rough forecast, like cold or rainy, never your exact location.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Adds your week's grocery list to a Reminders list so you can use it while you shop.</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>dinneros.tonight</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Tonight’s Dinner</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>fork.knife</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>dinneros.add-recipe</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Add a Recipe</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>dinneros.search-meals</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Search Meals</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>magnifyingglass</string>
+		</dict>
+	</array>
 	<key>RevenueCatAPIKey</key>
 	<string>$(REVENUECAT_API_KEY)</string>
 </dict>

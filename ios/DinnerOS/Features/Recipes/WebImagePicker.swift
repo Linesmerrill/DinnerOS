@@ -184,7 +184,56 @@ nonisolated enum WebImageSearch {
         components.queryItems = items
         // "+" means a space in a query, so a literal one has to be encoded.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return components.url
+        guard let url = components.url else { return nil }
+        // Google is always searched with SafeSearch on, whatever the address said.
+        if case .load(let safe) = safeSearch(for: url) { return safe }
+        return url
+    }
+
+    // MARK: SafeSearch (build 124)
+
+    /// What the picker does with an address it's about to open.
+    enum SafeSearchDecision: Equatable {
+        /// Not a Google search, or one with SafeSearch on already.
+        case allow
+        /// A Google search with SafeSearch off or missing: open this instead, with `safe=active`.
+        case load(URL)
+        /// A page that changes SafeSearch: never opened.
+        case block
+    }
+
+    /// Google's pages that turn SafeSearch off or change it.
+    private static let settingsPaths = ["/safesearch", "/preferences", "/setprefs", "/settings"]
+
+    /// Strict SafeSearch on every Google Images search (Merrill, build 124): a Google search
+    /// without `safe=active`, or with any other value, gets `safe=active`, and SafeSearch's own
+    /// settings pages are blocked, so nobody can turn it off from inside the picker.
+    static func safeSearch(for url: URL) -> SafeSearchDecision {
+        guard let host = url.host?.lowercased(), isGoogle(host),
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return .allow }
+        let path = components.path.lowercased()
+        if settingsPaths.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) { return .block }
+        let items = components.queryItems ?? []
+        let safe = items.filter { $0.name.lowercased() == "safe" }
+        let isSearch = path == "/search" || items.contains { $0.name == "q" || $0.name == "tbm" }
+        guard !safe.isEmpty || isSearch else { return .allow }
+        if safe.count == 1, safe[0].name == "safe", safe[0].value == "active" { return .allow }
+        components.queryItems =
+            items.filter { $0.name.lowercased() != "safe" } + [URLQueryItem(name: "safe", value: "active")]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let rewritten = components.url else { return .block }
+        return .load(rewritten)
+    }
+
+    /// google.com, www.google.com, images.google.co.uk and the like.
+    static func isGoogle(_ host: String) -> Bool {
+        let labels = host.split(separator: ".").map(String.init)
+        guard let index = labels.lastIndex(of: "google") else { return false }
+        let suffix = labels[(index + 1)...]
+        // A country ending ("co.uk", "com.au") or a plain one ("com", "de"): google.evil.com isn't Google.
+        return (1...2).contains(suffix.count) && suffix.allSatisfy { (2...3).contains($0.count) }
+            && (suffix.count == 1 || ["co", "com"].contains(suffix.first ?? ""))
     }
 
     /// What to download for a tapped result: the full-size photo the result links to (its
@@ -319,6 +368,18 @@ private struct ImageSearchWebView: UIViewRepresentable {
             WeakScriptMessageHandler(context.coordinator), name: Self.messageName)
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        // A page that changes its address without loading (Google's own search box) is held to
+        // SafeSearch too.
+        context.coordinator.addressWatch = webView.observe(\.url, options: [.new]) { webView, _ in
+            MainActor.assumeIsolated {
+                guard let url = webView.url else { return }
+                switch WebImageSearch.safeSearch(for: url) {
+                case .allow: break
+                case .load(let safe): webView.load(URLRequest(url: safe))
+                case .block: webView.goBack()
+                }
+            }
+        }
         webView.accessibilityIdentifier = "ImageSearchResults"
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
@@ -335,6 +396,7 @@ private struct ImageSearchWebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.addressWatch?.invalidate()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: messageName)
     }
 
@@ -343,6 +405,7 @@ private struct ImageSearchWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: ImageSearchWebView
         var loaded: String?
+        var addressWatch: NSKeyValueObservation?
 
         init(parent: ImageSearchWebView) {
             self.parent = parent
@@ -363,6 +426,20 @@ private struct ImageSearchWebView: UIViewRepresentable {
             _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
             decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
         ) {
+            // SafeSearch stays strict: a search without it opens with it, and its settings never open.
+            if let target = action.request.url {
+                switch WebImageSearch.safeSearch(for: target) {
+                case .allow:
+                    break
+                case .block:
+                    decisionHandler(.cancel)
+                    return
+                case .load(let safe):
+                    decisionHandler(.cancel)
+                    if action.targetFrame?.isMainFrame != false { webView.load(URLRequest(url: safe)) }
+                    return
+                }
+            }
             // A result that opens its photo page instead of reaching the script still picks the
             // photo it links to.
             if action.targetFrame?.isMainFrame != false, let target = action.request.url,

@@ -28,7 +28,8 @@ TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "Sta
          "testComingBackFromTheBackgroundNeverAsksForFaceID", "ShopComponentQATests", "ShopPrepQATests",
          "MenuCardsQATests", "ShopSameAsQATests",
          "ChangeProductQATests", "MealCardSuggestionQATests", "GoogleImagesPickerQATests",
-         "VersionAndBetaQATests")
+         "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests", "LeftoversQATests",
+         "QuickActionQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",
@@ -80,7 +81,30 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             "Recipe page › starter (Shared Recipes) › Ingredients › end",
             # The version line copied, and Join the Beta, in every config (Merrill, Nov 30). The
             # version's number changes each build; nothing compares it.
-            "Household › Version copied", "Household › Account › Join the Beta")
+            "Household › Version copied", "Household › Account › Join the Beta",
+            # A household with no store (Merrill, Nov 30): Send List at the top of Shop and its
+            # ways to send, Add to List from a Menu card and a recipe page, and the faster ways to
+            # add a recipe, in every config (NoStoreListQATests).
+            "Shop › Send List with no store", "Send List", "Send List › Share sheet",
+            "Send List › Reminders is off", "Send List › Reminders › Pick a list",
+            "Menu › card › Add to List", "Menu › Added to the list",
+            "Add a Recipe › Copied link", "Add a Recipe › Pasted link read", "Write Your Own › Type Several",
+            "Write Your Own › Typed ingredients", "Recipe page › More › Add to List",
+            "Recipe page › Added to the list",
+            # Hide and Report and Hide in Shared Recipes, Household > Hidden Recipes with Unhide
+            # and empty, and a photo the explicit-image check held back, in every config
+            # (SharedRecipeHideQATests, Merrill, Nov 30).
+            "Shared Recipes › photo held back", "Shared Recipes › More › Hide", "Shared Recipes › Hidden",
+            "Shared Recipes › Report and Hide reasons", "Shared Recipes › Reported", "Household › Hidden Recipes",
+            "Household › Hidden Recipes › empty",
+            # Keep leftovers or not, from each place it's set (LeftoversQATests, Merrill, Nov 30).
+            "Household › Leftovers",
+            "Household › Leftovers › one removed", "Shop › Leftovers",
+            "Put the Groceries Away › Keep what’s left?", "Pantry › Keep what’s left?",
+            "Pantry › item › Leftovers", "Made › Some is left",
+            # Where each Home Screen quick action lands (QuickActionQATests, Merrill, Nov 30).
+            "Quick action › Tonight’s Dinner", "Quick action › Tonight’s Dinner › nothing planned",
+            "Quick action › Add a Recipe", "Quick action › Search Meals")
 
 
 def twin_mismatches(files):

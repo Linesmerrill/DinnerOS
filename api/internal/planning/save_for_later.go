@@ -107,6 +107,9 @@ func (s *Service) saveForLaterIn(ctx context.Context, householdID string, p Plan
 	}
 	var out []recipes.SaveForLater
 	for _, item := range items {
+		// A note is only for a later planned meal that needs it, so it stays
+		// for an item the household doesn't keep (Don't keep is about what's
+		// left after the week's meals; lead's call, build 124).
 		if item.Status == grocery.StatusPantryHint {
 			// Salt and oil come from a box that lasts; nobody runs out of
 			// them between Monday and Thursday.

@@ -68,6 +68,7 @@ var accountDeletionKinds = map[string]collectionKind{
 	catalog.RecipesCollection:         global,
 	catalog.ReportsCollection:         householdData,
 	catalog.BlocksCollection:          householdData,
+	catalog.HidesCollection:           householdData,
 	// Operators' keep or remove on a catalog entry; no household in it.
 	catalog.ReviewsCollection:         global,
 	catalog.SavesCollection:           householdData,
@@ -76,6 +77,7 @@ var accountDeletionKinds = map[string]collectionKind{
 	pantry.ItemsCollection:            householdData,
 	pantry.PurchasesCollection:        householdData,
 	pantry.SettingsCollection:         householdData,
+	pantry.LeftoversCollection:        householdData,
 	pantry.CookUsageCollection:        userHistory,
 	notifications.Collection:          householdData,
 	substitutes.SpecialtiesCollection: global,

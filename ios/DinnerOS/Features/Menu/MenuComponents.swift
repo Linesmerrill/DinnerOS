@@ -530,6 +530,19 @@ struct PlannerToastView: View {
     /// Long enough to reach for Undo, short enough to stay out of the way.
     private static let duration = Duration.seconds(5)
 
+    /// Dismisses the toast once it has had its time, and never on a cancelled wait: the Menu keeps
+    /// a copy of the toast under a recipe page it opened, SwiftUI cancels that copy's task, and a
+    /// `try?` there dismissed the toast at once, before the recipe page drew it (build 124: Add to
+    /// Week and Add to List said nothing on the recipe page).
+    static func expire(after duration: Duration, dismiss: () -> Void) async {
+        do {
+            try await Task.sleep(for: duration)
+        } catch {
+            return
+        }
+        dismiss()
+    }
+
     var body: some View {
         HStack(spacing: DS.Space.m) {
             Text(toast.message)
@@ -551,8 +564,7 @@ struct PlannerToastView: View {
         .accessibilityAddTraits(.isSummaryElement)
         .task(id: toast.id) {
             AccessibilityNotification.Announcement(toast.message).post()
-            try? await Task.sleep(for: Self.duration)
-            dismiss()
+            await Self.expire(after: Self.duration, dismiss: dismiss)
         }
     }
 }

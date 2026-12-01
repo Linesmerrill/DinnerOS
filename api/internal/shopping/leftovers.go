@@ -112,3 +112,30 @@ func (s *Service) orderedKeys(ctx context.Context, householdID, week string, pro
 	}
 	return out, nil
 }
+
+// leftoverChoices is what the pantry says about keeping leftovers.
+// *pantry.Service implements it; another Pantry keeps everything.
+type leftoverChoices interface {
+	DontKeepNames(ctx context.Context, householdID string) (func(name string) bool, error)
+}
+
+// dontKeep reports whether the household tosses what's left of name
+// (pantry/leftovers.go). A failure to read it keeps the leftovers, as before.
+func (s *Service) dontKeep(ctx context.Context, householdID, name string) bool {
+	return s.dontKeepNames(ctx, householdID)(name)
+}
+
+// dontKeepNames is dontKeep for many names with one read.
+func (s *Service) dontKeepNames(ctx context.Context, householdID string) func(name string) bool {
+	keepAll := func(string) bool { return false }
+	choices, ok := s.pantry.(leftoverChoices)
+	if !ok {
+		return keepAll
+	}
+	tossed, err := choices.DontKeepNames(ctx, householdID)
+	if err != nil {
+		s.logger.WarnContext(ctx, "read leftover choices failed", "householdId", householdID, "error", err)
+		return keepAll
+	}
+	return tossed
+}

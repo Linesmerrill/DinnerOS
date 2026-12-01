@@ -32,6 +32,8 @@ final class AppDependencies {
     let plans: PlanStore
     let widgets: WidgetSync
     let pantry: PantryStore
+    /// Whether the household keeps what's left of each ingredient (build 124).
+    let leftovers: LeftoversStore
     let thaw: ThawStore
     let specialties: SpecialtyStore
     /// Ingredients the household leaves off its grocery list on purpose.
@@ -129,6 +131,7 @@ final class AppDependencies {
             api: client.map { PantryAPI(client: $0) },
             ingredientsAPI: client.map { IngredientsAPI(client: $0) })
         self.pantry = pantry
+        leftovers = LeftoversStore(session: session, api: client.map { PantryAPI(client: $0) })
         let thaw = ThawStore(session: session, api: client.map { PantryAPI(client: $0) })
         self.thaw = thaw
         prefetch = OfflinePrefetch(plans: plans, library: recipes, pantry: pantry, thaw: thaw, offline: offline)
@@ -226,6 +229,8 @@ final class AppDependencies {
             productCheck: WalmartProductCheck())
         self.shopping = shopping
         usuals = UsualsStore(session: session, api: client.map { ShoppingAPI(client: $0) })
+        // Add to List on the recipe page and Menu cards writes the week's added items.
+        planner.usuals = usuals
         // Every plan the server returns patches the Menu screen's cards and week counts, and
         // re-matches the Shop tab when it changes what the week's grocery list asks for.
         let widgets = WidgetSync(plans: plans, library: recipes)

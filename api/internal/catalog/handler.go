@@ -82,6 +82,10 @@ func (h *Handler) Mount(r chi.Router) {
 		r.With(edit).Post(base+"/catalog/recipes/{catalogRecipeId}/add", h.add)
 		r.With(view).Post(base+"/catalog/recipes/{catalogRecipeId}/report", h.report)
 		r.With(view).Post(base+"/catalog/recipes/{catalogRecipeId}/hide-cook", h.hideCook)
+		// Hiding one recipe, and Household > Hidden Recipes (build 124).
+		r.With(view).Post(base+"/catalog/recipes/{catalogRecipeId}/hide", h.hide)
+		r.With(view).Delete(base+"/catalog/recipes/{catalogRecipeId}/hide", h.unhide)
+		r.With(view).Get(base+"/catalog/hidden", h.hidden)
 
 		// Operators review reported recipes (decision 744).
 		r.Get("/admin/catalog/reports", h.listReports)
@@ -237,6 +241,9 @@ type CatalogRecipeResponse struct {
 	Nutrition   []recipes.NutrientResponse  `json:"nutritionPerServing"`
 	Ingredients []CatalogIngredientResponse `json:"ingredients"`
 	Steps       []recipes.StepResponse      `json:"steps"`
+
+	// ReportReasons are the choices for Report and Hide, in order (build 124).
+	ReportReasons []ReportReasonResponse `json:"reportReasons"`
 }
 
 // CatalogIngredientResponse is an ingredient line on a catalog recipe. Unlike
@@ -503,7 +510,7 @@ func summaryResponse(it Result) CatalogSummaryResponse {
 	facts := recipes.FactsOf(c.Nutrition)
 	return CatalogSummaryResponse{
 		ID: it.ID, CatalogKey: it.CatalogKey, Source: c.Source, Name: copytext.Title(c.Name), Headline: c.Headline,
-		ImageURL: c.ImageURL, IsAddon: c.IsAddon, TotalMinutes: c.TotalMinutes, CookMinutes: cook,
+		ImageURL: ShownImage(it.Recipe), IsAddon: c.IsAddon, TotalMinutes: c.TotalMinutes, CookMinutes: cook,
 		TimeBand: recipes.TimeBandOf(cook, autopilot.TimeBands{}), Calories: facts.Calories, ProteinGrams: facts.ProteinGrams,
 		Cuisines: shownCuisineLabels(c), Tags: orEmpty(c.Tags),
 		InLibrary: it.LibraryRecipeID != "", LibraryRecipeID: it.LibraryRecipeID, Reasons: orEmpty(it.Reasons),
@@ -513,7 +520,7 @@ func summaryResponse(it Result) CatalogSummaryResponse {
 func recipeResponse(it Result) CatalogRecipeResponse {
 	c := it.Content
 	out := CatalogRecipeResponse{
-		CatalogSummaryResponse: summaryResponse(it), CanHideCook: HidesCook(it.Recipe),
+		CatalogSummaryResponse: summaryResponse(it), CanHideCook: HidesCook(it.Recipe), ReportReasons: reportReasons(),
 		Description: copytext.Description(c.Description), SourceURL: c.SourceURL, Servings: orEmpty(c.Servings),
 		PrepMinutes: c.PrepMinutes, Difficulty: c.Difficulty,
 		Utensils: orEmpty(c.Utensils), Allergens: orEmpty(c.Allergens),

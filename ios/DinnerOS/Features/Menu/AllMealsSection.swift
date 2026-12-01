@@ -14,12 +14,20 @@ struct AllMealsSection: View {
     var isKeyboardUp = false
     /// Told when the search field opens or closes.
     var onSearchChange: (Bool) -> Void = { _ in }
+    /// The Menu's own All Meals opens its search for the Search Meals quick action
+    /// (`TabRouter.mealSearchRequested`). A Show More screen's doesn't.
+    var opensSearchOnRequest = false
 
     @Environment(MenuStore.self) private var menu
+    /// Optional so previews needn't supply one.
+    @Environment(TabRouter.self) private var tabs: TabRouter?
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var isSearching = false
     @State private var searchText = ""
+    /// The search field should take the keyboard: a quick action opened it. Set for 5 seconds at
+    /// most, or until the keyboard is put away.
+    @State private var focusesSearch = false
     /// The width the cards share, as measured here, for the iPad's rows of cards
     /// (`AllMealsLayout`). Only used without a `containerWidth`.
     @State private var measuredWidth: CGFloat = 0
@@ -53,7 +61,8 @@ struct AllMealsSection: View {
                             .padding(.horizontal, DS.Space.l)
                     }
                     MenuChipBar(
-                        list: list, options: options, isSearching: $isSearching, searchText: $searchText)
+                        list: list, options: options, isSearching: $isSearching, searchText: $searchText,
+                        focusesSearch: $focusesSearch)
                 }
                 .padding(.vertical, DS.Space.s)
                 .background(.bar)
@@ -77,6 +86,19 @@ struct AllMealsSection: View {
         }
         .onChange(of: isSearching) { _, searching in
             onSearchChange(searching)
+        }
+        // Search Meals from the Home Screen: the field opens with the keyboard up.
+        .onChange(of: tabs?.mealSearchRequested ?? false, initial: true) { _, requested in
+            guard requested, opensSearchOnRequest else { return }
+            tabs?.mealSearchRequested = false
+            isSearching = true
+            focusesSearch = true
+            // Long enough for a cold launch's menu to settle, short enough that a later rebuild of
+            // the chips never brings the keyboard back on its own.
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                focusesSearch = false
+            }
         }
     }
 
@@ -297,6 +319,8 @@ struct MenuChipBar: View {
     let options: MenuFilterOptions
     @Binding var isSearching: Bool
     @Binding var searchText: String
+    /// Set when the search was opened for the keyboard (a quick action); cleared once focused.
+    @Binding var focusesSearch: Bool
     @State private var isShowingFilters = false
     @FocusState private var isSearchFocused: Bool
 
@@ -325,6 +349,25 @@ struct MenuChipBar: View {
                 .background(DS.Colors.surface, in: .capsule)
                 .padding(.horizontal, DS.Space.l)
             }
+        }
+        // While a quick action's request is open (`focusesSearch`, at most 5 seconds), never
+        // whenever the header appears: that brought the keyboard back each time the lazy stack
+        // rebuilt it (see the search chip). A rebuild during a cold launch's loading can lose the
+        // focus, so the new header tries again until the field has it.
+        .onChange(of: focusesSearch, initial: true) { _, focuses in
+            guard focuses else { return }
+            Task { @MainActor in
+                for _ in 0..<17 {
+                    // The field appears with `isSearching`; give it a moment to be on screen.
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard focusesSearch, isSearching else { return }
+                    if !isSearchFocused { isSearchFocused = true }
+                }
+            }
+        }
+        // Put away by the person (Done, a drag): stop asking for it.
+        .onChange(of: isSearchFocused) { wasFocused, focused in
+            if wasFocused, !focused { focusesSearch = false }
         }
         .dsSheet(isPresented: $isShowingFilters) {
             MenuFilterSheet(query: list.query, options: options) { query in

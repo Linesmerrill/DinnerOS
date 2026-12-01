@@ -24,6 +24,10 @@ type CookedMeal struct {
 	ClientEventID string
 	Servings      int
 	OccurredAt    time.Time
+	// Leftovers are the household's answers when it marked the meal made,
+	// by pantry item key: keep (Save the rest) or toss (Toss it). They beat
+	// its leftover choices for this meal only (leftovers.go).
+	Leftovers map[string]LeftoverOnce
 }
 
 // CookSkipReason says why a pantry item wasn't deducted for a cooked recipe.
@@ -206,6 +210,10 @@ func (s *Service) ApplyCooked(ctx context.Context, m CookedMeal) (usage CookUsag
 		if err := s.deductItem(ctx, m, itemID, byItem[itemID]); err != nil {
 			errs = append(errs, fmt.Errorf("item %s: %w", itemID, err))
 		}
+	}
+	// What's left of an item the household doesn't keep is tossed.
+	if err := s.applyCookLeftovers(ctx, m, lines); err != nil {
+		errs = append(errs, fmt.Errorf("leftovers: %w", err))
 	}
 	return usage, true, errors.Join(errs...)
 }
@@ -544,6 +552,7 @@ func (l cookedListener) EventsStored(ctx context.Context, list []events.Event) {
 		usage, applied, err := l.s.ApplyCooked(ctx, CookedMeal{
 			HouseholdID: e.HouseholdID, UserID: e.UserID, RecipeID: e.RecipeID, EntryID: p.EntryID,
 			ClientEventID: e.ClientEventID, Servings: p.Servings, OccurredAt: e.OccurredAt,
+			Leftovers: cookedLeftovers(p.Leftovers),
 		})
 		attrs := []any{"householdId", e.HouseholdID, "recipeId", e.RecipeID, "entryId", p.EntryID}
 		switch {
@@ -555,4 +564,18 @@ func (l cookedListener) EventsStored(ctx context.Context, list []events.Event) {
 			l.s.logger.DebugContext(ctx, "cooked recipe not deducted from pantry", attrs...)
 		}
 	}
+}
+
+// cookedLeftovers maps a cooked event's answers to pantry item keys.
+func cookedLeftovers(answers *events.CookedLeftovers) map[string]LeftoverOnce {
+	if answers == nil || len(*answers) == 0 {
+		return nil
+	}
+	out := make(map[string]LeftoverOnce, len(*answers))
+	for key, a := range *answers {
+		if once := LeftoverOnce(a); once == OnceKeep || once == OnceToss {
+			out[ingredients.NormalizeName(key)] = once
+		}
+	}
+	return out
 }

@@ -219,6 +219,11 @@ struct AutopilotSectionEditor: View {
                 }
             }
         }
+        // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
+        .dsCoverScreenConfirm(
+            "Save", isBusy: isSaving, isEnabled: changedSections.contains(section), isShown: canEdit,
+            identifier: CoverScreenConfirmID.save
+        ) { save() }
         .onAppear {
             if settings == nil {
                 settings = autopilot.profile?.settings

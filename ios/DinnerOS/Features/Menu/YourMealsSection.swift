@@ -335,6 +335,8 @@ struct MealCard: View {
     @Environment(NotificationStore.self) private var notifications
     @Environment(MealSwapStore.self) private var swaps
     @Environment(PairingsStore.self) private var pairings
+    /// This meal while what it leaves some of is asked about, after I Made It.
+    @State private var makingEntry: PlanEntry?
 
     private var outcome: EventReporter.EntryOutcome? { events.outcome(for: entry) }
 
@@ -401,7 +403,9 @@ struct MealCard: View {
         .accessibilityIdentifier(
             Self.cardID(
                 entryID: entry.id, isAddOn: isAddOn,
-                asks: asks))
+                asks: asks)
+        )
+        .markMadeWithLeftovers($makingEntry, week: plans.week, recorded: sendNow)
     }
 
     /// The suggestion this card shows, if any (`MealCardPairing`).
@@ -622,10 +626,10 @@ struct MealCard: View {
     }
 
     /// Records the cooked event and sends it right away: the API deducts the recipe from the
-    /// pantry when the event is stored.
+    /// pantry when the event is stored. "Save the rest" or "Toss it" is asked first when the
+    /// meal leaves some of something to decide about.
     private func markCooked() {
-        events.recipeCooked(entry, week: plans.week)
-        sendNow()
+        makingEntry = entry
     }
 
     /// Records that the meal wasn't made and sends it right away: the API gives back what it

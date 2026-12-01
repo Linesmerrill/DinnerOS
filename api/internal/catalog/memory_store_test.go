@@ -47,6 +47,12 @@ func (m *memoryStore) Upsert(_ context.Context, entries []Recipe, now time.Time)
 		if legacy := recipes.LegacyCatalogKey(e.Content); i < 0 && e.Origin != "" && legacy != "" {
 			i = slices.IndexFunc(m.entries, func(o Recipe) bool { return o.Origin == "" && o.CatalogKey == legacy })
 		}
+		// Like MongoStore, the photo check is the store's: kept while the
+		// photo is the same, pending for a new one.
+		e.PhotoCheck = photoCheckFor(e.Content.ImageURL, PhotoCheck{})
+		if i >= 0 {
+			e.PhotoCheck = photoCheckFor(e.Content.ImageURL, m.entries[i].PhotoCheck)
+		}
 		if i < 0 {
 			e.ID = m.id()
 			e.Content.ID = e.ID
@@ -188,7 +194,9 @@ type fakeLibrary struct {
 	have map[string]map[string]string
 	// added records every AddFromCatalog call as "householdID/name".
 	added []string
-	err   error
+	// photos records the photo each AddFromCatalog call copied.
+	photos []string
+	err    error
 }
 
 func newFakeLibrary() *fakeLibrary { return &fakeLibrary{have: map[string]map[string]string{}} }
@@ -215,6 +223,7 @@ func (f *fakeLibrary) AddFromCatalog(_ context.Context, householdID string, cont
 		f.have[householdID] = map[string]string{}
 	}
 	f.added = append(f.added, householdID+"/"+content.Name)
+	f.photos = append(f.photos, content.ImageURL)
 	if id, ok := f.have[householdID][key]; ok {
 		content.ID = id
 		return content, false, nil
@@ -223,4 +232,75 @@ func (f *fakeLibrary) AddFromCatalog(_ context.Context, householdID string, cont
 	f.have[householdID][key] = id
 	content.ID, content.HouseholdID = id, householdID
 	return content, true, nil
+}
+
+// photoCheckFor is the check MongoStore's Upsert keeps for imageURL.
+func photoCheckFor(imageURL string, prev PhotoCheck) PhotoCheck {
+	switch {
+	case imageURL == "":
+		return PhotoCheck{}
+	case prev.ImageURL == imageURL:
+		return prev
+	default:
+		return PhotoCheck{ImageURL: imageURL, Status: PhotoPending}
+	}
+}
+
+func (m *memoryStore) QueuedPhotoChecks(_ context.Context, now time.Time, limit int) ([]Recipe, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Recipe
+	for _, e := range m.entries {
+		c := e.PhotoCheck
+		if c.Status != PhotoPending || e.Content.ImageURL == "" || c.Attempts >= MaxPhotoCheckAttempts || c.RetryAt.After(now) {
+			continue
+		}
+		out = append(out, e)
+	}
+	slices.SortStableFunc(out, func(a, b Recipe) int { return cmp.Compare(a.PhotoCheck.Attempts, b.PhotoCheck.Attempts) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *memoryStore) SavePhotoCheck(_ context.Context, id string, check PhotoCheck) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, e := range m.entries {
+		if e.ID == id {
+			if e.Content.ImageURL != check.ImageURL {
+				return false, nil
+			}
+			m.entries[i].PhotoCheck = check
+			return true, nil
+		}
+	}
+	return false, ErrNotFound
+}
+
+// memoryHides is an in-memory HideStore for tests and tools.
+type memoryHides struct{ list []Hide }
+
+func (m *memoryHides) Add(_ context.Context, h Hide) error {
+	if !slices.ContainsFunc(m.list, func(o Hide) bool { return o.HouseholdID == h.HouseholdID && o.CatalogID == h.CatalogID }) {
+		m.list = append(m.list, h)
+	}
+	return nil
+}
+
+func (m *memoryHides) Remove(_ context.Context, householdID, catalogID string) (bool, error) {
+	n := len(m.list)
+	m.list = slices.DeleteFunc(m.list, func(o Hide) bool { return o.HouseholdID == householdID && o.CatalogID == catalogID })
+	return len(m.list) < n, nil
+}
+
+func (m *memoryHides) List(_ context.Context, householdID string) ([]Hide, error) {
+	var out []Hide
+	for i := len(m.list) - 1; i >= 0; i-- {
+		if m.list[i].HouseholdID == householdID {
+			out = append(out, m.list[i])
+		}
+	}
+	return out, nil
 }

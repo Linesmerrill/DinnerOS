@@ -59,6 +59,11 @@ type Recipe struct {
 	// its own first. The store fills it on reads; a household that has any
 	// of them already has this recipe.
 	GroupKeys []string
+	// PhotoCheck is the explicit-image check of Content.ImageURL (build
+	// 124). Until it has passed for that photo, Shared Recipes shows
+	// placeholder art instead (ShownImage). The store resets it to pending
+	// whenever the photo changes and never takes it from a publisher.
+	PhotoCheck PhotoCheck
 }
 
 // entryKey is what makes an entry unique: its origin when it has one, else

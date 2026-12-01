@@ -157,3 +157,90 @@ struct WebImageSearchTests {
         #expect(WebImageLoader.decodeDataURL("data:image/png;base64") == nil)
     }
 }
+
+/// Strict SafeSearch in Search the Web (Merrill, build 124): every Google search carries
+/// `safe=active`, whatever the page asks for, and SafeSearch's settings pages never open.
+struct WebImageSafeSearchTests {
+    private func decision(_ raw: String) -> WebImageSearch.SafeSearchDecision {
+        WebImageSearch.safeSearch(for: URL(string: raw)!)
+    }
+
+    private func items(_ url: URL) -> [String: [String]] {
+        var out: [String: [String]] = [:]
+        for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            out[item.name, default: []].append(item.value ?? "")
+        }
+        return out
+    }
+
+    @Test func aSearchWithSafeSearchOnIsLeftAlone() {
+        #expect(decision("https://www.google.com/search?tbm=isch&q=soup&safe=active") == .allow)
+    }
+
+    @Test func aSearchWithoutSafeSearchGetsIt() throws {
+        guard case .load(let url) = decision("https://www.google.com/search?tbm=isch&q=soup") else {
+            Issue.record("not rewritten")
+            return
+        }
+        #expect(items(url) == ["tbm": ["isch"], "q": ["soup"], "safe": ["active"]])
+        #expect(url.host == "www.google.com" && url.path == "/search")
+    }
+
+    @Test func anyOtherSafeSearchValueIsReplaced() {
+        for value in ["off", "images", "moderate", "", "ACTIVE"] {
+            guard case .load(let url) = decision("https://www.google.com/search?q=soup&safe=\(value)&tbm=isch") else {
+                Issue.record("safe=\(value) not rewritten")
+                continue
+            }
+            #expect(items(url)["safe"] == ["active"], "safe=\(value)")
+            #expect(items(url)["q"] == ["soup"] && items(url)["tbm"] == ["isch"])
+        }
+        // Two values, one of them active, is still one too many.
+        guard case .load(let url) = decision("https://www.google.com/search?q=soup&safe=active&safe=off") else {
+            Issue.record("two values not rewritten")
+            return
+        }
+        #expect(items(url)["safe"] == ["active"])
+    }
+
+    @Test func everyGoogleCountryIsHeldToIt() {
+        for host in ["google.com", "images.google.com", "www.google.co.uk", "www.google.com.au", "www.google.de"] {
+            #expect(decision("https://\(host)/search?q=soup") != .allow, "\(host)")
+        }
+    }
+
+    @Test func otherSitesAreLeftAlone() {
+        for raw in [
+            "https://google.evil.com/search?q=soup&safe=off",
+            "https://notgoogle.com/search?q=soup",
+            "https://cdn.example.com/soup.jpg?safe=off",
+            "http://localhost:8082/api/v1/dev/image-search?q=Soup",
+        ] {
+            #expect(decision(raw) == .allow, "\(raw)")
+        }
+    }
+
+    @Test func googlePagesThatArentSearchesAreAllowed() {
+        #expect(decision("https://www.google.com/imgres?imgurl=https%3A%2F%2Fcdn.example.com%2Fa.jpg") == .allow)
+        #expect(decision("https://consent.google.com/ml?continue=x") == .allow)
+    }
+
+    @Test func safeSearchSettingsAreBlocked() {
+        for raw in [
+            "https://www.google.com/safesearch",
+            "https://www.google.com/safesearch?prev=https://www.google.com/search",
+            "https://www.google.com/preferences?hl=en",
+            "https://www.google.com/setprefs?safeui=off&sig=x",
+            "https://www.google.co.uk/settings/search",
+        ] {
+            #expect(decision(raw) == .block, "\(raw)")
+        }
+    }
+
+    @Test func thePickerAlwaysStartsWithSafeSearchOn() {
+        // Even an override that points at Google and says otherwise.
+        let url = WebImageSearch.pageURL(for: "Soup", base: "https://www.google.com/search?tbm=isch&safe=off")
+        #expect(url.map(items)?["safe"] == ["active"])
+        #expect(WebImageSearch.pageURL(for: "Soup", base: nil).map(items)?["safe"] == ["active"])
+    }
+}

@@ -531,6 +531,12 @@ nonisolated struct GroceryItem: Decodable, Equatable, Sendable, Identifiable {
         extras.filter { $0.origin == .added }
     }
 
+    /// The recipes put on the list with Add to List that ask for this item. Removing one takes
+    /// all of that recipe's items off.
+    var listedRecipeExtras: [GroceryExtra] {
+        extras.filter { $0.origin == .listedRecipe }
+    }
+
     /// A specialty ingredient the household hasn't chosen an option for.
     var needsSpecialtyChoice: Bool {
         specialty && specialtyDetail != nil && specialtyDetail?.choiceType == nil
@@ -586,6 +592,9 @@ nonisolated struct GroceryExtra: Decodable, Equatable, Sendable, Identifiable {
         static let pairing = Origin(rawValue: "pairing")
         /// A member added it by hand, or from their usuals (decision 651).
         static let added = Origin(rawValue: "added")
+        /// A recipe's ingredient, put on the list with Add to List without planning the meal
+        /// (decision 769). Removing it takes the whole recipe off the list.
+        static let listedRecipe = Origin(rawValue: "listedRecipe")
     }
 
     /// Identifies the extra where it is stored, so it can be removed.

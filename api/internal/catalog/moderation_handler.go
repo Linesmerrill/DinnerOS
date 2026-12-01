@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/auth"
+	"github.com/Linesmerrill/DinnerOS/api/internal/platform/copytext"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/httpx"
 )
 
@@ -38,6 +39,90 @@ func (h *Handler) hideCook(w http.ResponseWriter, r *http.Request) {
 		msg = HideCookThanks
 	}
 	httpx.WriteJSON(w, http.StatusOK, HideCookResponse{Hidden: true, Message: msg})
+}
+
+// HideResponse confirms POST .../catalog/recipes/{id}/hide.
+type HideResponse struct {
+	Hidden  bool   `json:"hidden"`
+	Message string `json:"message"`
+}
+
+// What the app shows after hiding one recipe.
+const HideThanks = "You won’t see this recipe in Shared Recipes. To show it again, go to Household, then Hidden Recipes."
+
+func (h *Handler) hide(w http.ResponseWriter, r *http.Request) {
+	userID, _ := auth.UserIDFromContext(r.Context())
+	if _, err := h.opts.Service.Hide(r.Context(), householdID(r), userID, chi.URLParam(r, "catalogRecipeId")); err != nil {
+		h.fail(w, r, "hide recipe failed", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, HideResponse{Hidden: true, Message: HideThanks})
+}
+
+func (h *Handler) unhide(w http.ResponseWriter, r *http.Request) {
+	if err := h.opts.Service.Unhide(r.Context(), householdID(r), chi.URLParam(r, "catalogRecipeId")); err != nil {
+		h.fail(w, r, "unhide recipe failed", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// HiddenRecipesResponse is GET .../catalog/hidden: Household > Hidden Recipes.
+type HiddenRecipesResponse struct {
+	Recipes []HiddenRecipeResponse `json:"recipes"`
+	// The words on the screen.
+	Title      string `json:"title"`
+	Footer     string `json:"footer"`
+	EmptyTitle string `json:"emptyTitle"`
+	EmptyText  string `json:"emptyText"`
+}
+
+// HiddenRecipeResponse is one hidden recipe.
+type HiddenRecipeResponse struct {
+	CatalogRecipeID string    `json:"catalogRecipeId"`
+	Name            string    `json:"name"`
+	ImageURL        string    `json:"imageUrl,omitempty"`
+	HiddenAt        time.Time `json:"hiddenAt"`
+}
+
+// The words on Household > Hidden Recipes.
+const (
+	HiddenTitle      = "Hidden Recipes"
+	HiddenFooter     = "Recipes you hid or reported in Shared Recipes. Everyone in your household stops seeing them."
+	HiddenEmptyTitle = "No Hidden Recipes"
+	HiddenEmptyText  = "Recipes you hide in Shared Recipes show up here."
+)
+
+func (h *Handler) hidden(w http.ResponseWriter, r *http.Request) {
+	list, err := h.opts.Service.Hidden(r.Context(), householdID(r))
+	if err != nil {
+		h.fail(w, r, "list hidden recipes failed", err)
+		return
+	}
+	out := HiddenRecipesResponse{
+		Recipes: make([]HiddenRecipeResponse, 0, len(list)),
+		Title:   HiddenTitle, Footer: HiddenFooter, EmptyTitle: HiddenEmptyTitle, EmptyText: HiddenEmptyText,
+	}
+	for _, it := range list {
+		out.Recipes = append(out.Recipes, HiddenRecipeResponse{
+			CatalogRecipeID: it.CatalogID, Name: copytext.Title(it.Name), ImageURL: it.ImageURL, HiddenAt: it.At,
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// ReportReasonResponse is one choice in the Report and Hide picker.
+type ReportReasonResponse struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+func reportReasons() []ReportReasonResponse {
+	out := make([]ReportReasonResponse, 0, len(ReasonChoices))
+	for _, c := range ReasonChoices {
+		out = append(out, ReportReasonResponse(c))
+	}
+	return out
 }
 
 // ReportListResponse is GET /admin/catalog/reports.

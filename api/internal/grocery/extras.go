@@ -10,7 +10,8 @@ import "sort"
 type Extra struct {
 	// ID identifies the extra where it is stored, so it can be removed.
 	ID string
-	// Origin says where it came from: OriginPairing or OriginAdded.
+	// Origin says where it came from: OriginPairing, OriginAdded, or
+	// OriginListedRecipe.
 	Origin string
 	// Text explains it, for display.
 	Text string
@@ -23,6 +24,11 @@ const (
 	// OriginAdded extras were added by a member, one at a time or from the
 	// household's usuals. They are for no meal.
 	OriginAdded = "added"
+	// OriginListedRecipe extras are a recipe's ingredients a member put on
+	// the list without planning the meal (Add to List). Their lines name the
+	// recipe as their source, like a pairing's; the extra's ID is the one
+	// added item that holds the whole recipe.
+	OriginListedRecipe = "listedRecipe"
 )
 
 // forNoMeal reports whether a line is an added item, which keeps no

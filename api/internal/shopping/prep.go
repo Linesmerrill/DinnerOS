@@ -384,6 +384,8 @@ type weekPack struct {
 // counted, and two cards for one loin would be two chances to freeze it.
 func (s *Service) weekPacks(ctx context.Context, householdID string, list []Handoff) ([]weekPack, error) {
 	seen := map[string]bool{}
+	// No freeze card for what the household doesn't keep.
+	dontKeep := s.dontKeepNames(ctx, householdID)
 	var out []weekPack
 	for _, h := range list {
 		frozen, err := s.frozenLines(ctx, householdID, h.ID)
@@ -392,7 +394,7 @@ func (s *Service) weekPacks(ctx context.Context, householdID string, list []Hand
 		}
 		for _, l := range h.Lines {
 			pack, ok := bulkPackOf(l)
-			if !ok || seen[l.IngredientKey] {
+			if !ok || seen[l.IngredientKey] || dontKeep(l.Name) {
 				continue
 			}
 			seen[l.IngredientKey] = true

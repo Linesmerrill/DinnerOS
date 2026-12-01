@@ -52,12 +52,40 @@ struct AddRecipeChooser: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var path: [AddRecipeChoice] = []
+    /// A link pasted from the top row, which opens Import already reading it.
+    @State private var pastedLink: PastedRecipeLink?
+    /// Whether something that looks like a link is on the clipboard. Checked without reading
+    /// it, so iOS doesn't ask to allow pasting; the Paste button reads it when tapped.
+    @State private var clipboardHasLink = false
     /// The companion editor has its own navigation bar, so it opens as a sheet, not a push.
     @State private var addingCompanion = false
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                // The fastest way in: a recipe link already copied, read with one tap.
+                if clipboardHasLink {
+                    Section {
+                        HStack(spacing: DS.Space.ml) {
+                            VStack(alignment: .leading, spacing: DS.Space.hairline) {
+                                Text("Copied a Recipe Link?")
+                                    .font(.body.weight(.semibold))
+                                Text("Paste it to add the recipe.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            PasteButton(payloadType: String.self) { strings in
+                                let link = strings.first.map(RecipePageLoader.link(in:)) ?? ""
+                                guard !link.isEmpty else { return }
+                                pastedLink = PastedRecipeLink(link: link)
+                            }
+                            .labelStyle(.titleOnly)
+                            .accessibilityIdentifier("AddChoice-paste")
+                        }
+                        .padding(.vertical, DS.Space.xs)
+                    }
+                }
                 Section {
                     ForEach(AddRecipeChoice.allCases) { choice in
                         Button {
@@ -80,6 +108,16 @@ struct AddRecipeChooser: View {
             .navigationDestination(for: AddRecipeChoice.self) { choice in
                 destination(choice)
             }
+            .navigationDestination(item: $pastedLink) { pasted in
+                AddRecipeForm(
+                    start: .importIt, initialLink: pasted.link, title: "Import From a Website", onSaved: onSaved,
+                    fromChooser: true
+                ) { dismiss() }
+            }
+        }
+        .task { clipboardHasLink = await RecipeClipboard.hasLink() }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            Task { clipboardHasLink = await RecipeClipboard.hasLink() }
         }
         .dsSheet(isPresented: $addingCompanion) {
             if let householdID = households.current?.household.id {
@@ -141,6 +179,31 @@ struct AddRecipeChooser: View {
         case .companion, .shared:
             EmptyView()
         }
+    }
+}
+
+/// A link pasted on the Add a Recipe choices.
+struct PastedRecipeLink: Identifiable, Hashable {
+    let link: String
+    var id: String { link }
+}
+
+/// Whether the clipboard looks like it holds a link, asked without reading it: detecting a
+/// pattern doesn't show iOS's "pasted from" notice or ask to allow pasting.
+enum RecipeClipboard {
+    @MainActor
+    static func hasLink() async -> Bool {
+        let board = UIPasteboard.general
+        if board.hasURLs { return true }
+        guard board.hasStrings else { return false }
+        let found: Set<UIPasteboard.DetectionPattern> = await withCheckedContinuation { continuation in
+            // `@Sendable`: UIKit answers on a background queue, and a closure that took on the
+            // main actor from this function crashed there (QA, build 124).
+            board.detectPatterns(for: [.probableWebURL]) { @Sendable result in
+                continuation.resume(returning: (try? result.get()) ?? [])
+            }
+        }
+        return found.contains(.probableWebURL)
     }
 }
 

@@ -667,6 +667,23 @@ struct RecipeDetailView: View {
 
     private var moreItems: [DSMenuItem] {
         var items: [DSMenuItem] = []
+        // Add to List: the ingredients on this week's list without planning the meal, for
+        // households that shop from their own list (decision 769).
+        if canAddToList {
+            // The size on screen, else the household's usual one from the loaded recipe, so
+            // nothing has to be fetched before the list changes.
+            let size =
+                servings
+                ?? recipe?.preferredServings(householdDefault: households.current?.household.defaultServings)
+            items.append(
+                DSMenuItem(title: String(localized: "Add to List"), systemImage: "cart.badge.plus") {
+                    [summary, size, plans, planner] in
+                    Task {
+                        await planner.addToList(
+                            recipeID: summary.id, name: summary.name, servings: size, week: plans.week)
+                    }
+                })
+        }
         if let shareURL {
             items.append(
                 DSMenuItem(title: "Share", systemImage: "square.and.arrow.up") { [name, moreAnchor] in
@@ -683,7 +700,12 @@ struct RecipeDetailView: View {
 
     /// The ⋯ menu shows only when it has something in it, so there's never an empty button.
     private var hasMoreMenu: Bool {
-        shareURL != nil || (recipe != nil && canEditRecipe)
+        canAddToList || shareURL != nil || (recipe != nil && canEditRecipe)
+    }
+
+    /// Add to List changes the week's list, so it needs `plan.edit` (the API enforces it).
+    private var canAddToList: Bool {
+        households.access?.can(.planEdit) == true && planner.usuals != nil
     }
 
     // MARK: Title and stats

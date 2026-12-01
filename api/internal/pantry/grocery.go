@@ -34,6 +34,10 @@ const UnresolvedKeyPrefix = "name:"
 // An in-stock item in the freezer goes to InFreezer instead, so its line is
 // fromFreezer: still on the list, so somebody remembers to take it out, but
 // not bought again (freezer.go).
+//
+// An item the household doesn't keep (leftovers.go: Don't keep, and not held
+// for this week's meals by a one-time answer) counts as none at home, like a
+// low or out item.
 func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocery.PantryStock, error) {
 	if householdID == "" {
 		return grocery.PantryStock{}, errHouseholdRequired
@@ -68,6 +72,12 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 	if err != nil {
 		return grocery.PantryStock{}, err
 	}
+	// An item the household doesn't keep counts as none at home
+	// (leftovers.go).
+	leftovers, err := s.LeftoverRulesFor(ctx, householdID, false)
+	if err != nil {
+		return grocery.PantryStock{}, err
+	}
 	// How much of each in-stock ingredient is at home, summed across its
 	// items; a key with any item of unknown amount has none, so the list
 	// never calls it short on a guess.
@@ -79,14 +89,17 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 	byKey := map[string]Item{}
 	for _, item := range items {
 		var set map[string]bool
-		switch item.Status {
-		case StatusInStock:
+		noneAtHome := leftovers.countsAsNone(item)
+		switch {
+		case noneAtHome:
+			set = stock.OutOfStock
+		case item.Status == StatusInStock:
 			if item.Storage == StorageFreezer {
 				set = stock.InFreezer
 			} else {
 				set = stock.InStock
 			}
-		case StatusLow, StatusOut:
+		case item.Status == StatusLow, item.Status == StatusOut:
 			set = stock.OutOfStock
 		default:
 			continue
@@ -109,7 +122,7 @@ func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocer
 		trusted := known && (item.Tracking == nil || item.Tracking.SegmentSkippedUses == 0)
 		for _, key := range keys {
 			set[key] = true
-			if item.Status != StatusInStock {
+			if noneAtHome || item.Status != StatusInStock {
 				continue
 			}
 			addOnHand(onHand, unknown, key, amount, known)

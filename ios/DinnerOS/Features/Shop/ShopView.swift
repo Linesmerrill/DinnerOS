@@ -259,10 +259,6 @@ private struct ShopWeekList: View {
     private var canLeaveOut: Bool {
         households.access?.can(.planEdit) == true && !grocerySkips.isForbidden
     }
-    /// The shown week's grocery list, only so the export section has the same text the
-    /// Grocery List screen shares.
-    @State private var groceryModel: GroceryListModel?
-    @State private var exportController = GroceryExportController(remindersStore: EventKitRemindersStore())
 
     var body: some View {
         List {
@@ -303,9 +299,10 @@ private struct ShopWeekList: View {
                     sections(proposal)
                 }
             }
-            if let groceryModel {
-                GroceryExportSection(controller: exportController, model: groceryModel)
-            }
+            // Send List for everyone; a household that doesn't order from a store here sees it
+            // at the top of Shop instead (`ShopSetupView`).
+            SendListSection(
+                week: shopping.week, footer: "Shop from your own list? Send it to Reminders, AnyList, or anywhere.")
             Section {
                 RequestStoreRow { isRequestingStore = true }
             }
@@ -364,21 +361,6 @@ private struct ShopWeekList: View {
             guard revision != handledSkipRevision else { return }
             handledSkipRevision = revision
             Task { await shopping.groceryDidChange() }
-        }
-        .groceryExportPrompts(exportController)
-        // The week, and the plan behind it: a serving size changed on the Menu changes every
-        // quantity the export writes, and the week alone can't see that.
-        .task(id: ShopListKey(week: shopping.week, planRevision: shopping.planRevision)) {
-            guard
-                let model = plans.makeGroceryList(
-                    week: shopping.week, purchases: pantry, specialties: specialties,
-                    canAddToPantry: households.access?.can(.pantryEdit) == true)
-            else {
-                groceryModel = nil
-                return
-            }
-            groceryModel = model
-            await model.load()
         }
         // The tab bar's scrim on the list itself, inside the Walmart bar below, so the bar draws
         // over it: on the whole Shop screen its fade lay across the bar's note ("What you picked
@@ -769,10 +751,6 @@ private struct ShopWeekList: View {
     }
 
     /// The week the export section's list is built for, and the plan it was built from.
-    private struct ShopListKey: Equatable {
-        let week: ISOWeek
-        let planRevision: Int
-    }
 
     private func packagesBinding(for line: ShoppingHandoffLine) -> Binding<Int> {
         Binding(
@@ -1067,6 +1045,9 @@ private struct ReadyLineRow: View {
 
     /// Where the menu button is, in the window, for the card to open from.
     @State private var menuAnchor: CGRect = .zero
+    /// What happens to what's left of it (build 124): the menu's Leftovers row.
+    @Environment(LeftoversStore.self) private var leftovers: LeftoversStore?
+    @Environment(HouseholdStore.self) private var households
 
     /// The warning's fix, when this member can make it.
     private var fix: ShoppingPackageSizeFix? {
@@ -1121,6 +1102,9 @@ private struct ReadyLineRow: View {
                 more[0].group = ""
             }
             items += more
+        }
+        if let leftovers, households.access?.can(.pantryEdit) == true {
+            items.append(LeftoverMenu.item(for: line.name, store: leftovers))
         }
         return items
     }
@@ -1207,6 +1191,9 @@ private struct ReadyLineRow: View {
             }
         }
         .padding(.vertical, DS.Space.hairline)
+        .task(id: households.current?.household.id) {
+            if let id = households.current?.household.id { await leftovers?.loadIfNeeded(householdID: id) }
+        }
     }
 
     /// The name, product and count. With a fixable warning, tapping them fixes it too.

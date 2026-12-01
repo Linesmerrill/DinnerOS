@@ -43,4 +43,11 @@ type Store interface {
 	// show, as stored. Browse turns them into its cuisine choices and matches
 	// a choice against every spelling that means it.
 	Cuisines(ctx context.Context) ([]string, error)
+	// QueuedPhotoChecks returns up to limit entries whose photo waits for
+	// the explicit-image check and is due by now, fewest failed attempts
+	// first. Entries carry their ID, photo, name and PhotoCheck.
+	QueuedPhotoChecks(ctx context.Context, now time.Time, limit int) ([]Recipe, error)
+	// SavePhotoCheck stores check on the entry while its photo is still
+	// check.ImageURL, and reports whether it did.
+	SavePhotoCheck(ctx context.Context, id string, check PhotoCheck) (bool, error)
 }

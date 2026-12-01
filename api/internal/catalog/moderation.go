@@ -134,11 +134,20 @@ func (s *Service) Review(ctx context.Context, r Review) error {
 	if r.Decision != DecisionKeep && r.Decision != DecisionRemove {
 		return fmt.Errorf("%w: decision must be keep or remove", ErrInvalidReview)
 	}
-	if _, err := s.store.Get(ctx, r.CatalogID); err != nil {
+	e, err := s.store.Get(ctx, r.CatalogID)
+	if err != nil {
 		return err
 	}
 	r.At = s.now().UTC()
-	return s.reviews.Decide(ctx, r)
+	if err := s.reviews.Decide(ctx, r); err != nil {
+		return err
+	}
+	// Keeping a recipe whose photo the check flagged shows the photo: the
+	// operator has looked at it (build 124).
+	if r.Decision == DecisionKeep {
+		return s.keepPhoto(ctx, e)
+	}
+	return nil
 }
 
 // ReportedRecipe is one reported catalog recipe on the operator's list.
@@ -194,7 +203,9 @@ func (s *Service) Reported(ctx context.Context) ([]ReportedRecipe, error) {
 		it := byID[id]
 		households := map[string]bool{}
 		for _, r := range it.Reports {
-			households[r.HouseholdID] = true
+			if r.HouseholdID != SystemHouseholdID {
+				households[r.HouseholdID] = true
+			}
 		}
 		it.Households = len(households)
 		out = append(out, *it)

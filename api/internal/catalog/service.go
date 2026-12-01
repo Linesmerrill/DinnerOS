@@ -52,6 +52,8 @@ type Service struct {
 	saves       SaveStore
 	ratings     RatingSignals
 	collections CollectionStore
+	hides       HideStore
+	photos      *photoChecks
 	now         func() time.Time
 }
 
@@ -98,6 +100,11 @@ func (s *Service) PublishRecipes(ctx context.Context, rs []recipes.Recipe) (int,
 	n, err := s.store.Upsert(ctx, entries, s.now().UTC())
 	if err != nil {
 		return 0, err
+	}
+	// A new or changed photo waits for the explicit-image check; this asks
+	// for it now rather than at the next tick.
+	if n > 0 {
+		s.nudgePhotoChecks()
 	}
 	return n, nil
 }
@@ -209,7 +216,11 @@ func (s *Service) Add(ctx context.Context, householdID, id string) (recipes.Reci
 	if s.library == nil {
 		return recipes.Recipe{}, false, errors.New("catalog: no library is wired")
 	}
-	stored, created, err := s.library.AddFromCatalog(ctx, householdID, Content(e.Content))
+	// A photo that hasn't passed the explicit-image check isn't copied:
+	// the household gets the recipe with no photo, as Shared Recipes shows it.
+	content := Content(e.Content)
+	content.ImageURL = ShownImage(e)
+	stored, created, err := s.library.AddFromCatalog(ctx, householdID, content)
 	if err != nil || !created {
 		return stored, created, err
 	}
@@ -436,7 +447,7 @@ func hasCuisine(c recipes.Recipe, cuisine string) bool {
 // limit. An unknown time is not "quick": it is left out.
 // showsWell reports a recipe whose card has a photo and a time to show.
 func showsWell(r Result) bool {
-	return strings.TrimSpace(r.Content.ImageURL) != "" && recipes.CookMinutes(r.Content.PrepMinutes, r.Content.TotalMinutes) > 0
+	return ShownImage(r.Recipe) != "" && recipes.CookMinutes(r.Content.PrepMinutes, r.Content.TotalMinutes) > 0
 }
 
 func withinMinutes(c recipes.Recipe, limit int) bool {

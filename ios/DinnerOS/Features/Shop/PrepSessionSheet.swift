@@ -11,6 +11,8 @@ struct PrepSessionSheet: View {
     @Environment(ShoppingStore.self) private var shopping
     @Environment(MealPlanner.self) private var planner
     @Environment(\.dismiss) private var dismiss
+    @Environment(LeftoversStore.self) private var leftovers: LeftoversStore?
+    @Environment(HouseholdStore.self) private var households
 
     @State private var index = 0
     @State private var bags: Int?
@@ -33,6 +35,10 @@ struct PrepSessionSheet: View {
                 }
         }
         .onAppear { startAtFirstUnanswered() }
+        // "Keep what's left?" for what was just bought (build 124).
+        .task {
+            if let id = households.current?.household.id { await leftovers?.load(householdID: id) }
+        }
     }
 
     @ViewBuilder
@@ -44,6 +50,8 @@ struct PrepSessionSheet: View {
                     if let errorMessage {
                         FormErrorLabel(message: errorMessage)
                     }
+                    // What was just bought that might not be worth keeping (build 124).
+                    KeepWhatsLeftSection()
                     PrepCardContent(
                         presentation: presentation, canEdit: canEdit, isBusy: isBusy,
                         setBags: { bags = $0 },
@@ -85,19 +93,24 @@ struct PrepSessionSheet: View {
     @ViewBuilder
     private var summary: some View {
         let session = shopping.prepSession
-        ContentUnavailableView {
-            Label(
-                session?.state == .nothingToPrep ? "Nothing to Prep" : "All Put Away",
-                systemImage: session?.state == .nothingToPrep ? "checkmark.seal" : "snowflake")
-        } description: {
-            Text(session?.headline ?? String(localized: "Nothing to prep this week."))
-        } actions: {
-            if let session, session.skipped > 0 {
-                Button("Go Back to the Skipped Ones") { index = firstSkipped(in: session) ?? 0 }
-                    .buttonStyle(.dsSecondary(.small))
+        VStack(spacing: 0) {
+            // What was just bought that might not be worth keeping (build 124), above the end.
+            KeepWhatsLeftSection()
+                .padding([.horizontal, .top], DS.Space.l)
+            ContentUnavailableView {
+                Label(
+                    session?.state == .nothingToPrep ? "Nothing to Prep" : "All Put Away",
+                    systemImage: session?.state == .nothingToPrep ? "checkmark.seal" : "snowflake")
+            } description: {
+                Text(session?.headline ?? String(localized: "Nothing to prep this week."))
+            } actions: {
+                if let session, session.skipped > 0 {
+                    Button("Go Back to the Skipped Ones") { index = firstSkipped(in: session) ?? 0 }
+                        .buttonStyle(.dsSecondary(.small))
+                }
+                Button("Close") { dismiss() }
+                    .buttonStyle(.dsPrimary(.small))
             }
-            Button("Close") { dismiss() }
-                .buttonStyle(.dsPrimary(.small))
         }
     }
 

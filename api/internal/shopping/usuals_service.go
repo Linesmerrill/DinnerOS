@@ -38,6 +38,11 @@ func (s *Service) AddItems(ctx context.Context, actor households.Membership, wee
 	}
 	names := make([]string, 0, len(in))
 	for i, item := range in {
+		if strings.TrimSpace(item.RecipeID) != "" {
+			// Named from the recipe below.
+			names = append(names, "")
+			continue
+		}
 		name := strings.Join(strings.Fields(item.Name), " ")
 		switch {
 		case ingredients.NormalizeName(name) == "":
@@ -53,6 +58,15 @@ func (s *Service) AddItems(ctx context.Context, actor households.Membership, wee
 	resolved, err := s.resolveItems(ctx, names)
 	if err != nil {
 		return nil, err
+	}
+	servings := make([]int, len(in))
+	for i, item := range in {
+		if strings.TrimSpace(item.RecipeID) == "" {
+			continue
+		}
+		if resolved[i], servings[i], err = s.resolveRecipe(ctx, actor.HouseholdID, item); err != nil {
+			return nil, err
+		}
 	}
 	existing, err := s.store.ListAddedItems(ctx, actor.HouseholdID, w.String())
 	if err != nil {
@@ -71,10 +85,14 @@ func (s *Service) AddItems(ctx context.Context, actor households.Membership, wee
 		if _, seen := byKey[r.key]; !seen {
 			order = append(order, r.key)
 		}
-		byKey[r.key] = AddedItem{
+		added := AddedItem{
 			HouseholdID: actor.HouseholdID, Week: w.String(), IngredientKey: r.key, Name: r.name, Count: item.Count,
 			FromUsuals: fromUsuals, AddedBy: actor.UserID, AddedAt: now,
 		}
+		if servings[i] > 0 {
+			added.RecipeID, added.Servings, added.Count, added.FromUsuals = strings.TrimSpace(item.RecipeID), servings[i], 1, false
+		}
+		byKey[r.key] = added
 	}
 	fresh := 0
 	for _, k := range order {
@@ -135,6 +153,14 @@ func (s *Service) GroceryExtras(ctx context.Context, plan planning.Plan) ([]groc
 	}
 	lines := make([]grocery.Line, 0, len(added))
 	for _, a := range added {
+		if a.IsRecipe() {
+			got, err := s.recipeLines(ctx, a)
+			if err != nil {
+				return nil, err
+			}
+			lines = append(lines, got...)
+			continue
+		}
 		q := ingredients.NewQuantity(int64(max(a.Count, 1)), 1)
 		text := addedText
 		if a.FromUsuals {
@@ -161,6 +187,7 @@ func (s *Service) Usuals(ctx context.Context, householdID, week string) (UsualsV
 	if err != nil {
 		return UsualsView{}, fmt.Errorf("shopping: load added items: %w", err)
 	}
+	added = withoutRecipes(added)
 	sent, err := s.store.SentWeeks(ctx, householdID, w.String())
 	if err != nil {
 		return UsualsView{}, fmt.Errorf("shopping: load sent weeks: %w", err)

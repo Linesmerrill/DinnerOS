@@ -29,6 +29,7 @@ struct DinnerOSApp: App {
                 .environment(dependencies.appSettings)
                 .environment(dependencies.plans)
                 .environment(dependencies.pantry)
+                .environment(dependencies.leftovers)
                 .environment(dependencies.thaw)
                 .environment(dependencies.specialties)
                 .environment(dependencies.grocerySkips)
@@ -63,6 +64,10 @@ struct DinnerOSApp: App {
                             await dependencies.shopping.reload()
                             // Items added offline go now.
                             await dependencies.usuals.flush()
+                            // So do leftover choices.
+                            await dependencies.leftovers.flush()
+                            // So do recipes hidden or reported in Shared Recipes.
+                            await dependencies.discover.flushHides()
                             await dependencies.recipes.refresh()
                             await dependencies.prefetch.run()
                         }
@@ -119,9 +124,13 @@ struct DinnerOSApp: App {
                 }
                 // Never log these URLs: invitation links carry a secret token.
                 .onOpenURL { url in
-                    // A widget: open the meal, Autopilot, or Shop.
-                    if let link = DinnerWidgetLink(url: url) {
-                        dependencies.intentRouter.widgetLink = link
+                    #if DEBUG
+                        // QA: a quick action from the background (`QuickActions.handleQALink`).
+                        if QuickActions.handleQALink(url) { return }
+                    #endif
+                    // A widget or a place in the app: the meal, tonight, Autopilot, or Shop.
+                    if let destination = AppDestination(url: url) {
+                        dependencies.intentRouter.open(destination)
                         return
                     }
                     // Custom-scheme links: an invite code (dinneros://referral/CODE) or a

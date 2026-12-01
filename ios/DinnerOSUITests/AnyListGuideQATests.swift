@@ -46,14 +46,18 @@ final class AnyListGuideQATests: XCTestCase {
             assertCopiedHUD(app, "Grocery List › Copy › Copied (\(mode))")
         }
 
-        // 3. The Shop tab's Export the List section.
+        // 3. The Shop tab's Send List, under the list for a household that shops at a store.
         app.buttons["Shop"].firstMatch.tap()
         snap(app, "Shop tab before Send (\(mode))")
+        let sendList = app.buttons["SendList"].firstMatch
+        reveal(sendList, in: app, maxSwipes: 15)
+        snap(app, "Shop › Send List (\(mode))")
+        sendList.tap()
+        XCTAssertTrue(app.navigationBars["Send List"].waitForExistence(timeout: 5), "Send List didn’t open")
         let shopSend = app.buttons["Send to AnyList"].firstMatch
-        reveal(shopSend, in: app, maxSwipes: 15)
-        snap(app, "Shop › Export the List (\(mode))")
+        XCTAssertTrue(shopSend.waitForExistence(timeout: 10), "No Send to AnyList in Send List")
         shopSend.tap()
-        checkGuide(app, from: "Shop › Export the List")
+        checkGuide(app, from: "Shop › Send List")
 
         // Copy List and Open AnyList, on this week's list: copied, said so, one item per line.
         let copy = app.buttons["Copy List and Open AnyList"]
@@ -82,13 +86,16 @@ final class AnyListGuideQATests: XCTestCase {
         }
     }
 
-    /// The Shop tab's Copy says Copied.
+    /// Send List's Copy, on the Shop tab, says Copied.
     @MainActor
     func testCopyShowsTheCopiedHUD() throws {
         let app = launchSignedIn(as: try plannedHousehold("anylistcopy"))
         app.buttons["Shop"].firstMatch.tap()
+        let sendList = app.buttons["SendList"].firstMatch
+        reveal(sendList, in: app, maxSwipes: 15)
+        sendList.tap()
         let copy = app.buttons["Copy"].firstMatch
-        reveal(copy, in: app, maxSwipes: 15)
+        XCTAssertTrue(copy.waitForExistence(timeout: 10), "No Copy in Send List")
         sleep(1)
         copy.tap()
         assertCopiedHUD(app, "Shop › Copy › Copied (\(mode))")

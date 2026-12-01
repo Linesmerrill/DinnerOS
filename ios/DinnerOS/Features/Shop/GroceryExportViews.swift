@@ -6,29 +6,22 @@ import SwiftUI
 
 /// Drives "Add to Reminders", "Send to AnyList", Share, and Copy for one week's grocery list.
 ///
-/// A last resort, so it stays quiet: every action reports one short line and nothing blocks
-/// the list. Share and Copy use `GroceryListText`, the same formatter the Grocery List screen's
-/// Share button uses, so all three produce identical text. Reminders and the list apps use
-/// `GroceryReminderPlan.drafts`, so they leave out the same lines in the same order.
+/// Every action reports one short line and nothing blocks the list. Share and Copy use
+/// `GroceryListText`, the same formatter the Grocery List screen's Share button uses, so all
+/// three produce identical text, grouped by aisle with amounts in kitchen units. Reminders and
+/// the list apps use `GroceryReminderPlan.drafts`, so they leave out the same lines in the same
+/// order.
 @MainActor
 @Observable
 final class GroceryExportController {
-    /// A list with the week's name is already in Reminders, so the member chooses what to do.
-    struct ExistingList: Identifiable, Equatable {
-        let name: String
+    /// Which Reminders list the week's items go to, asked each time once access is on.
+    struct ListPicker: Identifiable, Equatable {
         let drafts: [GroceryReminderDraft]
+        /// Groceries first, then the member's own lists.
+        let lists: [String]
+        var selected: String
 
-        var id: String { name }
-    }
-
-    /// What "Add to Reminders" is about to do, shown once per device before anything is written
-    /// or Reminders access is asked for.
-    struct Explainer: Identifiable, Equatable {
-        /// The exact list name that will be created.
-        let name: String
-        let drafts: [GroceryReminderDraft]
-
-        var id: String { name }
+        var id: String { "reminders-list" }
 
         /// The first few reminders, as they'll appear.
         var preview: [GroceryReminderDraft] { Array(drafts.prefix(Self.previewCount)) }
@@ -57,18 +50,17 @@ final class GroceryExportController {
         static let previewCount = 4
     }
 
-    /// The `UserDefaults` key set once Reminders export has worked on this device.
-    static let explainedKey = "groceryExport.remindersExplained"
+    /// The `UserDefaults` key holding the Reminders list picked last on this device.
+    static let lastListKey = "groceryExport.remindersList"
 
-    /// For example "Added 14 items to Reminders".
+    /// For example "Added 14 items to Groceries".
     private(set) var message: String?
     private(set) var errorMessage: String?
     private(set) var isWorking = false
     /// The member denied access, so only Settings can undo it.
     var showsAccessDenied = false
-    var existingList: ExistingList?
-    /// The first-time explainer, while it's showing.
-    var explainer: Explainer?
+    /// The Reminders list picker, while it's showing.
+    var listPicker: ListPicker?
     /// The guide to pasting into a list app, while it's showing.
     var listAppGuide: ListAppHandoff?
 
@@ -87,66 +79,47 @@ final class GroceryExportController {
         self.defaultsSuite = defaultsSuite
     }
 
-    /// Whether Reminders export has already worked on this device, so the explainer is skipped.
-    var hasExplained: Bool {
-        defaults.bool(forKey: Self.explainedKey)
+    /// The Reminders list picked last on this device, if any.
+    var lastList: String? {
+        defaults.string(forKey: Self.lastListKey)
     }
 
-    /// Sends the unchecked lines to a Reminders list named for the week. The first time on a
-    /// device it explains what will happen first, before Reminders access is asked for. Offers
-    /// Replace or Add when a list with that name is already there.
-    func addToReminders(
-        list: GroceryList, week: ISOWeek, weekStartsOn: PlanDay, checked: Set<String>, appName: String
-    ) async {
-        let name = GroceryReminderPlan.listName(appName: appName, week: week, weekStartsOn: weekStartsOn)
+    /// Add to Reminders: asks for Reminders access the first time, then which list the week's
+    /// unchecked lines go to (Groceries, or one of the member's own). A denied access says how
+    /// to turn it on in Settings.
+    func addToReminders(list: GroceryList, checked: Set<String>) async {
         let drafts = GroceryReminderPlan.drafts(for: list, checked: checked)
         guard !drafts.isEmpty else {
             report(error: String(localized: "Nothing to add: every item is checked off."))
             return
         }
-        guard hasExplained else {
-            explainer = Explainer(name: name, drafts: drafts)
-            return
-        }
-        await send(drafts, to: name)
-    }
-
-    /// The member tapped Add to Reminders in the explainer.
-    func confirmExplainer(_ pending: Explainer) async {
-        explainer = nil
-        await send(pending.drafts, to: pending.name)
-    }
-
-    private func send(_ drafts: [GroceryReminderDraft], to name: String) async {
         isWorking = true
         defer { isWorking = false }
         message = nil
         errorMessage = nil
         do {
-            // Access has to come first: the list can't be looked for without it.
             guard try await export.requestAccess() == .granted else {
-                showsAccessDenied = true
+                reportAccessDenied()
                 return
             }
-            if try export.hasExistingList(named: name) {
-                existingList = ExistingList(name: name, drafts: drafts)
-                return
-            }
-            let count = try await export.export(drafts, to: name, merge: .add)
-            report(added: count)
+            let lists = try export.listChoices()
+            listPicker = ListPicker(
+                drafts: drafts, lists: lists, selected: GroceryReminderPlan.initialChoice(in: lists, last: lastList))
         } catch {
             handle(error)
         }
     }
 
-    /// Replace or Add, once the member chooses.
-    func finishExistingList(_ pending: ExistingList, merge: GroceryRemindersMerge) async {
-        existingList = nil
+    /// The picker's Add button: the items go to the picked list, made when it isn't there yet.
+    /// Items already waiting in that list aren't added again.
+    func finish(_ picker: ListPicker) async {
+        listPicker = nil
         isWorking = true
         defer { isWorking = false }
         do {
-            let count = try await export.export(pending.drafts, to: pending.name, merge: merge)
-            report(added: count)
+            let count = try await export.export(picker.drafts, to: picker.selected)
+            defaults.set(picker.selected, forKey: Self.lastListKey)
+            report(added: count, to: picker.selected)
         } catch {
             handle(error)
         }
@@ -187,7 +160,7 @@ final class GroceryExportController {
     private func handle(_ error: any Error) {
         switch error {
         case GroceryRemindersError.accessDenied:
-            showsAccessDenied = true
+            reportAccessDenied()
         case GroceryRemindersError.nothingToAdd:
             report(error: String(localized: "Nothing to add: every item is checked off."))
         case is CancellationError:
@@ -197,12 +170,21 @@ final class GroceryExportController {
         }
     }
 
-    private func report(added count: Int) {
-        defaults.set(true, forKey: Self.explainedKey)
-        report(
-            message: count == 1
-                ? String(localized: "Added 1 item to Reminders")
-                : String(localized: "Added \(count) items to Reminders"))
+    private func report(added count: Int, to list: String) {
+        let text =
+            switch count {
+            case 0: String(localized: "\(list) already has everything")
+            case 1: String(localized: "Added 1 item to \(list)")
+            default: String(localized: "Added \(count) items to \(list)")
+            }
+        report(message: text)
+    }
+
+    /// Access is off: the alert with Open Settings, and the same words under the actions, so
+    /// they're still there if the alert can't show over another sheet.
+    private func reportAccessDenied() {
+        showsAccessDenied = true
+        report(error: String(localized: "Reminders is off for this app. Turn it on in Settings."))
     }
 
     private func report(message text: String) {
@@ -218,14 +200,12 @@ final class GroceryExportController {
     }
 }
 
-/// The export actions, shared by the Shop tab's section and the Grocery List screen's menu.
+/// The export actions, shared by Send List and the Grocery List screen's menu.
 struct GroceryExportActions: View {
     let controller: GroceryExportController
     let model: GroceryListModel
     /// `false` where a Share button already sits next to the menu, so it isn't offered twice.
     var includesShare = true
-
-    @Environment(\.appConfiguration) private var configuration
 
     private var text: String? {
         model.plainText()
@@ -234,11 +214,7 @@ struct GroceryExportActions: View {
     var body: some View {
         Button {
             guard let list = model.list else { return }
-            Task {
-                await controller.addToReminders(
-                    list: list, week: model.week, weekStartsOn: model.weekStartsOn, checked: model.checked,
-                    appName: configuration.displayName)
-            }
+            Task { await controller.addToReminders(list: list, checked: model.checked) }
         } label: {
             Label("Add to Reminders", systemImage: "list.bullet.clipboard")
         }
@@ -274,35 +250,149 @@ struct GroceryExportActions: View {
     }
 }
 
-/// The Shop tab's quiet fallback: a plain section under the main flow, never a primary button.
-struct GroceryExportSection: View {
-    let controller: GroceryExportController
-    let model: GroceryListModel
+/// "Send List" on the Shop tab: the week's grocery list out to Reminders, AnyList, the share
+/// sheet, or the clipboard. At the top of Shop for a household that doesn't order from a store
+/// here, and under the list for one that does.
+struct SendListSection: View {
+    /// The week Send List opens on.
+    let week: ISOWeek
+    /// Said under the button: why it's there.
+    var footer: LocalizedStringKey?
+
+    @State private var isOpen = false
 
     var body: some View {
         Section {
-            GroceryExportActions(controller: controller, model: model)
-            if let message = controller.message {
-                Label(message, systemImage: "checkmark.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+            Button {
+                isOpen = true
+            } label: {
+                Label("Send List", systemImage: "square.and.arrow.up")
             }
-            if let errorMessage = controller.errorMessage {
-                FormErrorLabel(message: errorMessage)
-                    .font(.footnote)
+            .buttonStyle(.dsSecondary(fullWidth: true))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .accessibilityIdentifier("SendList")
+            // On the row, not the section: a sheet on a list section never opened.
+            .dsSheet(isPresented: $isOpen) {
+                SendListSheet(initialWeek: week)
             }
-        } header: {
-            Text("Export the List")
         } footer: {
-            Text(
-                "Not ordering online? Send the list to Reminders, AnyList, Messages, or Notes."
-            )
+            if let footer {
+                Text(footer)
+            }
         }
     }
 }
 
-/// The alerts and the Replace-or-Add question, attached wherever the actions are shown.
+/// The Send List sheet: which week, how many items, and the four ways to send it.
+struct SendListSheet: View {
+    let initialWeek: ISOWeek
+
+    @Environment(PlanStore.self) private var plans
+    @Environment(ShoppingStore.self) private var shopping
+    @Environment(PantryStore.self) private var pantry
+    @Environment(SpecialtyStore.self) private var specialties
+    @Environment(HouseholdStore.self) private var households
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var week: ISOWeek?
+    @State private var model: GroceryListModel?
+    @State private var controller = GroceryExportController(remindersStore: EventKitRemindersStore())
+
+    private var shownWeek: ISOWeek { week ?? initialWeek }
+
+    /// This week and next, and the week Send List was opened on when it's neither.
+    private var weeks: [ISOWeek] {
+        let current = shopping.currentWeek
+        var weeks = [current, current.next]
+        if !weeks.contains(initialWeek) { weeks.append(initialWeek) }
+        return weeks
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Week", selection: Binding(get: { shownWeek }, set: { week = $0 })) {
+                        ForEach(weeks, id: \.self) { week in
+                            Text(weekName(week)).tag(week)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("SendListWeek")
+                } footer: {
+                    Text(summary)
+                        .accessibilityIdentifier("SendListSummary")
+                }
+                if let model {
+                    Section {
+                        GroceryExportActions(controller: controller, model: model)
+                    } footer: {
+                        if let message = controller.message {
+                            Label(message, systemImage: "checkmark.circle.fill")
+                        } else if let errorMessage = controller.errorMessage {
+                            FormErrorLabel(message: errorMessage)
+                        }
+                    }
+                }
+            }
+            .dsReadableForm()
+            .navigationTitle("Send List")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .groceryExportPrompts(controller)
+            .task(id: shownWeek) {
+                #if DEBUG
+                    QARemindersReset.clearIfAsked()
+                #endif
+                guard
+                    let made = plans.makeGroceryList(
+                        week: shownWeek, purchases: pantry, specialties: specialties,
+                        canAddToPantry: households.access?.can(.pantryEdit) == true)
+                else {
+                    model = nil
+                    return
+                }
+                controller.dismissMessage()
+                model = made
+                await made.load()
+            }
+        }
+    }
+
+    private func weekName(_ week: ISOWeek) -> String {
+        switch week {
+        case shopping.currentWeek: String(localized: "This Week")
+        case shopping.currentWeek.next: String(localized: "Next Week")
+        default: week.rangeLabel(weekStartsOn: shopping.weekStartsOn)
+        }
+    }
+
+    /// "Dec 1 – 7: 14 items to buy", or why there's nothing to send yet.
+    private var summary: String {
+        let range = shownWeek.rangeLabel(weekStartsOn: shopping.weekStartsOn)
+        guard let model else { return range }
+        switch model.phase {
+        case .idle, .loading:
+            return String(localized: "\(range): loading the list…")
+        case .failed(let message):
+            return message
+        case .loaded:
+            let count = model.list.map { GroceryReminderPlan.drafts(for: $0, checked: model.checked).count } ?? 0
+            switch count {
+            case 0: return String(localized: "\(range): nothing to buy right now")
+            case 1: return String(localized: "\(range): 1 item to buy")
+            default: return String(localized: "\(range): \(count) items to buy")
+            }
+        }
+    }
+}
+
+/// The Reminders list picker and the access alert, attached wherever the actions are shown.
 struct GroceryExportPrompts: ViewModifier {
     let controller: GroceryExportController
 
@@ -312,11 +402,11 @@ struct GroceryExportPrompts: ViewModifier {
         content
             .dsSheet(
                 item: Binding(
-                    get: { controller.explainer },
-                    set: { controller.explainer = $0 })
+                    get: { controller.listPicker },
+                    set: { controller.listPicker = $0 })
             ) { pending in
-                RemindersExplainerSheet(explainer: pending) {
-                    Task { await controller.confirmExplainer(pending) }
+                RemindersListPickerSheet(picker: pending) { chosen in
+                    Task { await controller.finish(chosen) }
                 }
             }
             .dsSheet(
@@ -346,52 +436,54 @@ struct GroceryExportPrompts: ViewModifier {
                 Button("Not Now", role: .cancel) {}
             } message: {
                 Text(
-                    "To put your grocery list in Reminders, turn on Reminders for this app in Settings. Share or Copy work without it."
+                    "To add your list to Reminders, turn on Reminders for this app in Settings. Share and Copy work without it."
                 )
-            }
-            .confirmationDialog(
-                controller.existingList.map { Text("“\($0.name)” already exists") } ?? Text(""),
-                isPresented: Binding(
-                    presenting: Binding(
-                        get: { controller.existingList },
-                        set: { controller.existingList = $0 })),
-                titleVisibility: .visible,
-                presenting: controller.existingList
-            ) { pending in
-                Button("Replace Its Items", role: .destructive) {
-                    Task { await controller.finishExistingList(pending, merge: .replace) }
-                }
-                Button("Add to It") {
-                    Task { await controller.finishExistingList(pending, merge: .add) }
-                }
-                Button("Cancel", role: .cancel) {
-                    controller.existingList = nil
-                }
-            } message: { pending in
-                Text("Replacing removes the \(pending.drafts.count) reminders already in that list.")
             }
     }
 }
 
-/// Shown the first time "Add to Reminders" is tapped on a device: the list it creates, what
-/// each reminder is, and the first few as they'll look.
-private struct RemindersExplainerSheet: View {
-    let explainer: GroceryExportController.Explainer
-    let confirm: () -> Void
+/// Which Reminders list the week's items go to: Groceries first, then the member's own lists,
+/// with the first few items as they'll look.
+private struct RemindersListPickerSheet: View {
+    @State var picker: GroceryExportController.ListPicker
+    let add: (GroceryExportController.ListPicker) -> Void
 
     @Environment(\.dismiss) private var dismiss
+
+    private var buttonTitle: String {
+        picker.drafts.count == 1
+            ? String(localized: "Add 1 Item") : String(localized: "Add \(picker.drafts.count) Items")
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Text(
-                        "Creates a new list in Reminders called “\(explainer.name)”. Each grocery item becomes a reminder you can tick off while you shop."
-                    )
-                    .padding(.vertical, DS.Space.hairline)
+                    ForEach(picker.lists, id: \.self) { list in
+                        Button {
+                            picker.selected = list
+                        } label: {
+                            HStack {
+                                Text(list)
+                                    .foregroundStyle(Color.primary)
+                                Spacer()
+                                if list == picker.selected {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(.tint)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .contentShape(.rect)
+                        }
+                        .accessibilityAddTraits(list == picker.selected ? .isSelected : [])
+                    }
+                } header: {
+                    Text("Add to This List")
+                } footer: {
+                    Text("Items already in the list aren’t added twice.")
                 }
                 Section {
-                    ForEach(Array(explainer.preview.enumerated()), id: \.offset) { _, draft in
+                    ForEach(Array(picker.preview.enumerated()), id: \.offset) { _, draft in
                         Label {
                             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                                 Text(draft.title)
@@ -407,8 +499,8 @@ private struct RemindersExplainerSheet: View {
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    if explainer.moreCount > 0 {
-                        Text("and \(explainer.moreCount) more")
+                    if picker.moreCount > 0 {
+                        Text("and \(picker.moreCount) more")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -426,12 +518,14 @@ private struct RemindersExplainerSheet: View {
             .safeAreaInset(edge: .bottom) {
                 Button {
                     dismiss()
-                    confirm()
+                    add(picker)
                 } label: {
-                    Text("Add to Reminders")
+                    Text(buttonTitle)
                 }
                 .buttonStyle(.dsPrimary(fullWidth: true))
                 .padding(DS.Space.l)
+                .dsReadableWidth()
+                .background(DS.Colors.barBackground)
             }
         }
         .presentationDetents([.medium, .large])
@@ -564,23 +658,24 @@ extension View {
     }
 }
 
-#Preview("Export section") {
-    let session = HouseholdPreviewData.session()
-    Form {
-        GroceryExportSection(
-            controller: GroceryExportController(remindersStore: PreviewRemindersStore()),
-            model: .preview(session: session, list: PlanPreviewData.groceryList, checked: ["garlic"]))
-    }
-    .dsReadableForm()
-}
-
 /// A Reminders store that does nothing, so previews never touch the real database.
 @MainActor
 private final class PreviewRemindersStore: GroceryRemindersStore {
     var access: GroceryRemindersAccess { .notDetermined }
     func requestAccess() async throws -> GroceryRemindersAccess { .denied }
+    func listTitles() throws -> [String] { [] }
     func listID(titled title: String) throws -> String? { nil }
     func makeList(titled title: String) throws -> String { "preview" }
-    func clearList(withID id: String) async throws {}
+    func openTitles(inListWithID id: String) async throws -> Set<String> { [] }
     func addReminders(_ drafts: [GroceryReminderDraft], toListWithID id: String) throws {}
+}
+
+#Preview("Export actions") {
+    let session = HouseholdPreviewData.session()
+    Form {
+        GroceryExportActions(
+            controller: GroceryExportController(remindersStore: PreviewRemindersStore()),
+            model: .preview(session: session, list: PlanPreviewData.groceryList, checked: ["garlic"]))
+    }
+    .dsReadableForm()
 }

@@ -137,10 +137,14 @@ final class UsualsStore {
     /// Adds items to `week`'s list. Offline, they're kept and sent later.
     @discardableResult
     func add(
-        _ items: [NewGroceryItem], week: ISOWeek, householdID: String, fromUsuals: Bool = false
+        _ items: [NewGroceryItem], week: ISOWeek, householdID: String, fromUsuals: Bool = false,
+        waitsForRefresh: Bool = true
     ) async throws -> AddOutcome {
-        let cleaned = items.map {
-            NewGroceryItem(name: $0.cleanName, count: min(max($0.count, 1), NewGroceryItem.maxCount))
+        let cleaned = items.map { item in
+            var clean = item
+            clean.name = item.cleanName
+            clean.count = min(max(item.count, 1), NewGroceryItem.maxCount)
+            return clean
         }
         .filter { !$0.name.isEmpty }
         guard !cleaned.isEmpty else { return .added([]) }
@@ -154,7 +158,11 @@ final class UsualsStore {
             }
             Self.logger.info("Added \(added.count, privacy: .public) items")
             revision += 1
-            await refreshIfShown(week: week, householdID: householdID)
+            if waitsForRefresh {
+                await refreshIfShown(week: week, householdID: householdID)
+            } else {
+                Task { await refreshIfShown(week: week, householdID: householdID) }
+            }
             return .added(added)
         } catch let error as APIError where Self.isUnreachable(error) {
             enqueue(PendingGroceryAdd(id: UUID(), householdID: householdID, week: week.description, request: request))
@@ -162,6 +170,19 @@ final class UsualsStore {
             revision += 1
             return .queued
         }
+    }
+
+    /// Add to List: puts a recipe's ingredients on `week`'s list without planning the meal, at
+    /// `servings` (the recipe's nearest size). Offline, it's kept and sent later like any add, and
+    /// sending it twice only sets the same recipe again.
+    @discardableResult
+    func addRecipe(
+        id recipeID: String, name: String, servings: Int?, week: ISOWeek, householdID: String
+    ) async throws -> AddOutcome {
+        let item = NewGroceryItem(recipeID: recipeID, name: name, servings: servings)
+        // The usuals reload after it works out the whole week's list on the server, seconds on a
+        // big week: Add to List says it's done as soon as the add is saved (build 124, run 14).
+        return try await add([item], week: week, householdID: householdID, waitsForRefresh: false)
     }
 
     /// Takes an item added offline back out before it was sent.

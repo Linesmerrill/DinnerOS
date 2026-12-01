@@ -55,8 +55,13 @@ type AddedItem struct {
 	Count int
 	// FromUsuals is true when it came from "Add your usuals".
 	FromUsuals bool
-	AddedBy    string
-	AddedAt    time.Time
+	// RecipeID is set on a recipe put on the list (Add to List,
+	// listed_recipes.go): IngredientKey is then "recipe:" and the ID, Name
+	// is the recipe's, and Servings the size its amounts are for.
+	RecipeID string
+	Servings int
+	AddedBy  string
+	AddedAt  time.Time
 }
 
 // AddItemInput is one item to add.
@@ -64,6 +69,12 @@ type AddItemInput struct {
 	Name string
 	// Count defaults to 1.
 	Count int
+	// RecipeID puts that recipe's ingredients on the list instead (Add to
+	// List); Name and Count are then ignored.
+	RecipeID string
+	// Servings is the size to list the recipe at; the recipe's nearest size
+	// is used when it doesn't offer it, its smallest when 0.
+	Servings int
 }
 
 // UsualPref is a member's choice about one item: pinned, so it is always

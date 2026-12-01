@@ -128,6 +128,9 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | PUT, DELETE | `/api/v1/admin/discover/collections/{collectionId}` → the row / `204` | operators (`OPERATOR_USER_IDS`) | 114 | ✅ |
 | GET | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}` → catalog recipe | `household.view` | 4a | ✅ |
 | POST | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/add` → `201 {recipeId, created}` (`200` when it was already there) | `recipes.edit` | 4a | ✅ |
+| POST | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/report` `{reason, note?}` → `{hidden, message}`: Report and Hide; reasons `inappropriate_photo`, `inappropriate_text`, `spam`, `other` (the recipe's `reportReasons`), and it hides the recipe like `.../hide` | `household.view` | 9 | ✅ |
+| POST / DELETE | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/hide` → `{hidden, message}` / `204`: hides one recipe from the household's Shared Recipes on every device, or shows it again | `household.view` | 9 | ✅ |
+| GET | `/api/v1/households/{householdId}/catalog/hidden` → `{recipes: [{catalogRecipeId, name, imageUrl?, hiddenAt}], title, footer, emptyTitle, emptyText}`: Household > Hidden Recipes, newest first | `household.view` | 9 | ✅ |
 | GET | `/api/v1/households/{householdId}/plans` `?from&to` → `{items: [{week, startDate, status, entryCount, updatedAt}]}` | `household.view` | 6 | ✅ |
 | GET | `/api/v1/households/{householdId}/plans/{week}` → plan (an empty draft if unplanned) | `household.view` | 6 | ✅ |
 | POST | `/api/v1/households/{householdId}/plans/{week}/entries` `{recipeId, day?, servings, note?}` → `201 {entry, plan}` | `plan.edit` | 6 | ✅ |
@@ -1214,7 +1217,10 @@ the pantry. The change is recorded as a `meal.customized`
   `toBuy` or `pantryHint`.
 - `extras` on an item lists what put it on the list besides a recipe: an
   accepted Autopilot [pairing](#add-on-pairings) shows
-  `{"id": "…", "origin": "pairing", "text": "Club crackers for Chicken Noodle Soup"}`.
+  `{"id": "…", "origin": "pairing", "text": "Club crackers for Chicken Noodle Soup"}`,
+  an item a member added shows origin `added`, and a recipe put on the list
+  with Add to List shows `{"id": "…", "origin": "listedRecipe", "text": "For Shepherd's Pie"}`
+  on each of its lines (its `id` is the one added item that holds the recipe).
   It is empty for ordinary items, and the item is aggregated, checked off, and
   handed to a store like any other line.
 - `skipped` lists entries that couldn't contribute: `recipeUnavailable` (the
@@ -2909,6 +2915,24 @@ prompt.
 ```json
 {"items": [{"id": "…", "week": "2026-W45", "ingredientKey": "name:eggs", "name": "Eggs", "count": 2,
             "fromUsuals": true, "addedBy": "…", "addedAt": "2026-11-01T12:00:00Z"}]}
+```
+
+Add to List puts a recipe's ingredients on the week's list without planning
+the meal (decision 769): an item with `recipeId` (and optionally `servings`;
+the recipe's nearest size is used, its smallest when left out) instead of a
+name. It's stored as one added item with `ingredientKey` `recipe:<recipeId>`,
+the recipe's name, and `recipeId` and `servings` in the response; adding it
+again only sets its size, so a retried offline add is safe. On the list its
+lines are the recipe's own, measured and keyed as a planned meal's, so an
+ingredient already on the list merges into one line; each names the recipe in
+`recipes` and carries an extra of origin `listedRecipe`. Pantry and skips
+apply as for a meal. Removing the item by `id` takes all of its lines off. A
+recipe on the list never counts toward usuals, and one deleted since simply
+leaves the list. An unknown or deleted recipe, or one with no ingredients, is
+`400 validation_failed`.
+
+```json
+{"items": [{"recipeId": "…", "servings": 4}]}
 ```
 
 At most 50 items a request and 100 a week; `count` is 1–20 (default 1);

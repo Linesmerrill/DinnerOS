@@ -33,6 +33,13 @@ struct CatalogRecipeDetailView: View {
         households.access?.can(.recipesEdit) == true
     }
 
+    /// This recipe as Household > Hidden Recipes lists it.
+    private var hideTarget: HiddenCatalogRecipe {
+        HiddenCatalogRecipe(
+            catalogRecipeID: route.id, name: recipe?.name ?? route.name,
+            imageURLString: recipe?.imageURL?.absoluteString)
+    }
+
     private var isInLibrary: Bool {
         addedRecipeID != nil || recipe?.inLibrary == true
     }
@@ -83,7 +90,14 @@ struct CatalogRecipeDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Report Recipe", systemImage: "flag") { isChoosingReason = true }
+                    // Hide is undone from Household > Hidden Recipes, so it doesn't ask first.
+                    Button("Hide", systemImage: "eye.slash") {
+                        Task {
+                            // The list shows what happened; this page goes away.
+                            if await discover.hide(hideTarget) { dismiss() }
+                        }
+                    }
+                    Button("Report and Hide", systemImage: "flag") { isChoosingReason = true }
                     // Only for a recipe a household shared: a meal kit's has no cook to hide.
                     if recipe?.hidesCook == true {
                         Button("Hide Recipes From This Cook", systemImage: "hand.raised") {
@@ -112,17 +126,17 @@ struct CatalogRecipeDetailView: View {
         .confirmationDialog(
             "Why are you reporting this recipe?", isPresented: $isChoosingReason, titleVisibility: .visible
         ) {
-            ForEach(CatalogReportReason.allCases) { reason in
-                Button(reason.title) {
+            ForEach(recipe?.reportChoices ?? CatalogReportChoice.fallback) { reason in
+                Button(reason.label) {
                     Task {
                         // The list shows the thank-you; this page goes away.
-                        if await discover.report(id: route.id, reason: reason) { dismiss() }
+                        if await discover.reportAndHide(hideTarget, reason: reason) { dismiss() }
                     }
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("You won’t see it again. We’ll take a look.")
+            Text("We’ll hide it and take a look.")
         }
         .task { await load() }
     }

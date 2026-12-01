@@ -84,6 +84,10 @@ type Config struct {
 	// (REPORT_ALERT_EMAIL, decision 744). Empty sends none; reports are
 	// still logged and listed at GET /api/v1/admin/catalog/reports.
 	ReportAlertEmail string
+	// GoogleVisionAPIKey keys the explicit-image check of photos in Shared
+	// Recipes (GOOGLE_VISION_API_KEY, build 124). Empty checks nothing, so
+	// every shared photo shows as placeholder art until it is set.
+	GoogleVisionAPIKey string
 	// InviteURLBase is the invitation link in emails, before the token. The
 	// token is appended as a "#token=" fragment, or directly when the base ends
 	// in "=" (the legacy "dinneros://invite?token=" form).
@@ -288,6 +292,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("emailProvider", c.EmailProvider),
 		slog.String("emailFrom", c.EmailFrom),
 		slog.Bool("reportAlerts", c.ReportAlertEmail != ""),
+		slog.Bool("photoCheck", c.GoogleVisionAPIKey != ""),
 		slog.String("inviteURLBase", c.InviteURLBase),
 		slog.String("appName", c.AppName),
 		slog.String("env", string(c.Env)),
@@ -404,6 +409,7 @@ func Load(getenv func(string) string) (Config, error) {
 	errs = append(errs, loadSIWA(&cfg, get)...)
 	errs = append(errs, loadReferrals(&cfg, get)...)
 	errs = append(errs, loadBeta(&cfg, get)...)
+	cfg.GoogleVisionAPIKey = strings.TrimSpace(get("GOOGLE_VISION_API_KEY", ""))
 	loadReviewAccount(&cfg, get)
 
 	if err := errors.Join(errs...); err != nil {

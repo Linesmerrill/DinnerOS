@@ -41,7 +41,7 @@ if [ -z "${PLAN_ONLY:-}" ]; then
 fi
 ALL="large-light large-dark small-light small-dark ipadL-light ipadL-dark ipadP-light ipadP-dark duo-light duo-dark"
 CONFIGS=${CONFIGS:-$ALL}
-TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds GoogleImagesPickerQATests/testPickAPhotoFromTheWeb GoogleImagesPickerQATests/testTheThumbnailWhenTheFullPhotoWontLoad AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests StartCookingQATests MenusFitQATests VersionAndBetaQATests"}
+TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds GoogleImagesPickerQATests/testPickAPhotoFromTheWeb GoogleImagesPickerQATests/testTheThumbnailWhenTheFullPhotoWontLoad AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests StartCookingQATests MenusFitQATests VersionAndBetaQATests NoStoreListQATests/testANoStoreHouseholdSendsAndAddsToItsList NoStoreListQATests/testRemindersSaidNo SharedRecipeHideQATests LeftoversQATests QuickActionQATests CoverScreenConfirmQATests"}
 STALL=${STALL:-600}
 # QA_API_PORT: the API the tests (other than the 8083 ones) use, 8082 unless set. Another port
 # (an API built from a branch, on its own database) skips the shared household's setup (seeded
@@ -136,6 +136,18 @@ run_test() {
     # The build is signed (so the Keychain works, which Face ID sign-in needs), and a simulator's
     # Keychain outlives an uninstall: clear it so every test starts signed out.
     xcrun simctl keychain "$id" reset 2>/dev/null
+    # An empty clipboard too: a link an earlier test copied put Add a Recipe's "Copied a Recipe
+    # Link?" card into later tests' shots, on some configs only (build 124). NoStoreListQATests
+    # copies its own link when it needs one.
+    printf '' | xcrun simctl pbcopy "$id" 2>/dev/null
+    # Send List's Reminders (NoStoreListQATests, build 124): iOS's own question is unreliable to
+    # answer from a test (the iPads never showed the app's message after Don't Allow), so access
+    # is set before the test: off for the test of the message, on for the rest.
+    case $test in
+    NoStoreListQATests/testRemindersSaidNo) xcrun simctl privacy "$id" revoke reminders com.linesmerrill.dinneros 2>/dev/null ;;
+    NoStoreListQATests*) xcrun simctl privacy "$id" grant reminders com.linesmerrill.dinneros 2>/dev/null ;;
+    *) xcrun simctl privacy "$id" reset reminders com.linesmerrill.dinneros 2>/dev/null ;;
+    esac
     rm -rf "$OUT/$name.xcresult"
     TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
         TEST_RUNNER_QA_APP_QA_HUD_SECONDS=3 TEST_RUNNER_QA_APP_QA_BUILD_CHANNEL=appStore TEST_RUNNER_QA_APP_QA_MOMENT_SECONDS=12 TEST_RUNNER_QA_MANUAL_NAME="Pesto Bow Tie Pasta" \
@@ -194,7 +206,8 @@ run_test() {
     case "$verdict $test" in
     "ok AppSweepQATests/"* | "ok ScreensQATests/"* | "ok StartCookingQATests"* | "ok BiometricSignInQATests/testSignInScreenWithFaceID" | \
         "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"* | \
-        "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb") ;;
+        "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb" | "ok NoStoreListQATests"* | \
+        "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
     esac
 }
@@ -234,6 +247,26 @@ runs_on() {
     # Search the Web's Google Images sheet and the photo picked from it (Merrill, Nov 30), in
     # every config.
     GoogleImagesPickerQATests/testPickAPhotoFromTheWeb) return 0 ;;
+    # A household with no store (Merrill, Nov 30): Send List, Add to List and the faster recipe
+    # adding, in every config.
+    NoStoreListQATests*) return 0 ;;
+    # Writing a recipe in and saving it, end to end, in every config: on the iPhone Duo's cover
+    # screen Save was missing from the side rail and no test saw it (build 124).
+    AddRecipeQATests) return 0 ;;
+    # Hide, Report and Hide, Household > Hidden Recipes, and a flagged photo's placeholder in
+    # Shared Recipes (Merrill, Nov 30), in every config.
+    SharedRecipeHideQATests) return 0 ;;
+    # Keep leftovers or not (Merrill, Nov 30): Shop's line menu, Put the Groceries Away, I Made It,
+    # the pantry item and Household > Leftovers, each choice, in every config.
+    LeftoversQATests) return 0 ;;
+    # Home Screen quick actions (Merrill, Nov 30): Tonight's Dinner, Add a Recipe and Search Meals
+    # from a cold launch, from the background and signed out, in every config.
+    QuickActionQATests | QuickActionQATests/*) return 0 ;;
+    # Long sheets scrolled to their end keep Save in reach (build 124): on the iPhone Duo's cover
+    # screen the bar's buttons only show at the top of the page. Both Duo configs, and the large
+    # iPhone as the control.
+    CoverScreenConfirmQATests | CoverScreenConfirmQATests/*)
+        case $config in duo-* | large-light) return 0 ;; *) return 1 ;; esac ;;
     esac
     local placed
     case $test in
@@ -243,8 +276,8 @@ runs_on() {
     AnyListGuideQATests/testCopyShowsTheCopiedHUD) placed=small-dark ;;
     InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist) placed=small-light ;;
     InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds) placed=ipadP-light ;;
-    # Adding by hand end to end, on the large iPhone.
-    AddRecipeQATests | SaveThenOpenQATests) placed=large-dark ;;
+    # Saving a recipe and opening it again, on the large iPhone.
+    SaveThenOpenQATests) placed=large-dark ;;
     CompanionQATests) placed=ipadL-light ;;
     # Build 123 rebalance (the matrix ran 1840 s): off the slowest configs, large-light and the Duo.
     # Search the Web's photo falling back to its thumbnail (build 124): once, where photo search
