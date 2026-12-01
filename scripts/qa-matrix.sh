@@ -41,7 +41,7 @@ if [ -z "${PLAN_ONLY:-}" ]; then
 fi
 ALL="large-light large-dark small-light small-dark ipadL-light ipadL-dark ipadP-light ipadP-dark duo-light duo-dark"
 CONFIGS=${CONFIGS:-$ALL}
-TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds GoogleImagesPickerQATests/testPickAPhotoFromTheWeb GoogleImagesPickerQATests/testTheThumbnailWhenTheFullPhotoWontLoad AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests StartCookingQATests MenusFitQATests VersionAndBetaQATests NoStoreListQATests/testANoStoreHouseholdSendsAndAddsToItsList NoStoreListQATests/testRemindersSaidNo SharedRecipeHideQATests LeftoversQATests QuickActionQATests CoverScreenConfirmQATests"}
+TESTS=${TESTS:-"AppSweepQATests/SWEEP ScreensQATests/testDeeperScreens ScreensQATests/testTypedRecipePageAndCooking ScreensQATests/testImportedRecipePageAndCooking ScreensQATests/testNewPersonFirstRun AnyListGuideQATests/testTheGuideShowsFromEveryEntryAndCopiesTheList AnyListGuideQATests/testCopyShowsTheCopiedHUD ReferralQATests/testAnInviteCountsOnceTheNewHouseholdSetsUp ReferralQATests/testANewOrCustomCodeReplacesTheOldOne InviteLinkQATests/testANewPersonAcceptsAnInviteLinkAndGetsTheChecklist InviteLinkQATests/testAHouseholdThatsSetUpIsToldCodesAreForNewHouseholds GoogleImagesPickerQATests/testPickAPhotoFromTheWeb GoogleImagesPickerQATests/testTheThumbnailWhenTheFullPhotoWontLoad AddRecipeChooserQATests ImportFailureQATests DiscoverQATests AddRecipeQATests SaveThenOpenQATests CompanionQATests CuisineQATests NextStepDotQATests ReportRecipeQATests ReviewPathQATests AccountDeletionQATests PermissionsDeniedQATests ReviewAccountQATests BiometricSignInQATests/testFakeFaceID BiometricSignInQATests/testSimulatorFaceID BiometricSignInQATests/testFaceIDSignInLoop BiometricSignInQATests/testSignInScreenWithFaceID BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID ShopComponentQATests ShopPrepQATests MenuCardsQATests MealCardSuggestionQATests ShopSameAsQATests ChangeProductQATests ExpiredPantryQATests PrepPutAwayQATests StartCookingQATests MenusFitQATests VersionAndBetaQATests NoStoreListQATests/testANoStoreHouseholdSendsAndAddsToItsList NoStoreListQATests/testRemindersSaidNo SharedRecipeHideQATests LeftoversQATests QuickActionQATests CoverScreenConfirmQATests"}
 STALL=${STALL:-600}
 # QA_API_PORT: the API the tests (other than the 8083 ones) use, 8082 unless set. Another port
 # (an API built from a branch, on its own database) skips the shared household's setup (seeded
@@ -67,6 +67,10 @@ RUNTIME_IPAD=${RUNTIME_IPAD:-com.apple.CoreSimulator.SimRuntime.iOS-26-4}
 RUNTIME_DUO=${RUNTIME_DUO:-com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4}
 mkdir -p "$OUT"
 [ -n "${PLAN_ONLY:-}" ] || echo "$BUILD_NUMBER" >"$OUT/build-number"
+# The version the app shows ("1.1.0"), from VERSION (the build writes it into the xcconfig), so
+# the sweep checks the line whole. Stops here when VERSION and the xcconfig disagree.
+python3 scripts/version.py check >/dev/null || { python3 scripts/version.py check; exit 1; }
+MARKETING_VERSION=$(python3 scripts/version.py)
 # The commit the app is built from, so the published set names the code it shows (Hark's qa/124
 # review, item 1: the set only named the commit its publishing workflow ran on). "+changes" when
 # the app, API or scripts have changes not yet committed; the publisher refuses those.
@@ -149,7 +153,7 @@ run_test() {
     *) xcrun simctl privacy "$id" reset reminders com.linesmerrill.dinneros 2>/dev/null ;;
     esac
     rm -rf "$OUT/$name.xcresult"
-    TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
+    TEST_RUNNER_QA_API_BASE=http://localhost:$port TEST_RUNNER_QA_BUILD_NUMBER=$BUILD_NUMBER TEST_RUNNER_QA_MARKETING_VERSION=$MARKETING_VERSION TEST_RUNNER_QA_MODE=$mode TEST_RUNNER_QA_ORIENTATION=$orientation \
         TEST_RUNNER_QA_APP_QA_HUD_SECONDS=3 TEST_RUNNER_QA_APP_QA_BUILD_CHANNEL=appStore TEST_RUNNER_QA_APP_QA_MOMENT_SECONDS=12 TEST_RUNNER_QA_MANUAL_NAME="Pesto Bow Tie Pasta" \
         TEST_RUNNER_QA_IMPORTED_NAME="Street Cart-Style Chicken Bowls" TEST_RUNNER_QA_EXPECT_START_COOKING=$cook \
         TEST_RUNNER_QA_REVIEW_EMAIL="${REVIEW_ACCOUNT_EMAIL:-}" TEST_RUNNER_QA_REVIEW_PASSWORD="${REVIEW_ACCOUNT_PASSWORD:-}" \
@@ -206,6 +210,7 @@ run_test() {
     case "$verdict $test" in
     "ok AppSweepQATests/"* | "ok ScreensQATests/"* | "ok StartCookingQATests"* | "ok BiometricSignInQATests/testSignInScreenWithFaceID" | \
         "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"* | \
+        "ok ExpiredPantryQATests"* | "ok PrepPutAwayQATests"* | \
         "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb" | "ok NoStoreListQATests"* | \
         "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
@@ -267,6 +272,11 @@ runs_on() {
     # iPhone as the control.
     CoverScreenConfirmQATests | CoverScreenConfirmQATests/*)
         case $config in duo-* | large-light) return 0 ;; *) return 1 ;; esac ;;
+    # An expired pantry item counts as none (Merrill, 1.0): Shop buys it and says why, Pantry
+    # says Expired and files it under Out, and a search hides the freeze card. Every config.
+    ExpiredPantryQATests) return 0 ;;
+    # Put the Groceries Away: every Done moves on at once while the save waits (Merrill, 1.0).
+    PrepPutAwayQATests) return 0 ;;
     esac
     local placed
     case $test in

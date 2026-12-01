@@ -87,8 +87,11 @@ type Service struct {
 	pantry     PantryReader
 	pairings   PairingStore
 	companions CompanionSource
-	logger     *slog.Logger
-	now        func() time.Time
+	// leftoverCatalog keeps the catalog's derived attributes for the
+	// leftover suggestions the prep checklist asks for on every Done.
+	leftoverCatalog *catalogCache
+	logger          *slog.Logger
+	now             func() time.Time
 }
 
 // maxAttempts bounds retries of version conflicts on profile and context
@@ -100,6 +103,7 @@ func NewService(opts ServiceOptions) *Service {
 	s := &Service{
 		store: opts.Store, provider: opts.Provider, households: opts.Households, recipes: opts.Recipes,
 		ratings: opts.Ratings, events: opts.Events, plans: opts.Plans, pantry: opts.Pantry, logger: opts.Logger, now: opts.Now,
+		leftoverCatalog: newCatalogCache(),
 	}
 	if s.logger == nil {
 		s.logger = slog.New(slog.DiscardHandler)

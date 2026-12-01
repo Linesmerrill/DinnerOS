@@ -237,7 +237,7 @@ func (s *Service) SignInReview(ctx context.Context, email, displayName string, s
 // OptionsResponse is GET /auth/options: what the sign-in screen offers,
 // read before anyone is signed in.
 type OptionsResponse struct {
-	// ReviewSignIn shows "Sign in with email" for the App Review account.
+	// ReviewSignIn shows "Sign in with Email" for the App Review account.
 	ReviewSignIn bool `json:"reviewSignIn"`
 }
 

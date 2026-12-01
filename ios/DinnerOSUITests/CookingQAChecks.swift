@@ -65,6 +65,53 @@ enum CookingQAChecks {
         text.lowercased().split { !$0.isLetter }.map(String.init)
     }
 
+    /// The dish's name and its Serves and time line (`CookHeaderIDs` in the app).
+    static let titleID = "cook.title"
+    static let factsID = "cook.servesAndTime"
+
+    /// The cooking screen names the dish and says how many it serves, and how long it takes,
+    /// both on the screen (Hark's build 123 review, round 11: the tacos' shot started at
+    /// Ingredients, its name, photo and Serves line scrolled away). Read as it opens, before
+    /// anything scrolls, and in any shot that should show them.
+    @MainActor
+    static func checkHeader(_ app: XCUIApplication, recipe: String, screen: String) -> [String] {
+        let title = app.descendants(matching: .any).matching(identifier: titleID).firstMatch
+        let facts = app.descendants(matching: .any).matching(identifier: factsID).firstMatch
+        _ = facts.waitForExistence(timeout: 5)
+        return headerProblems(
+            title: title.exists ? (title.label, title.frame) : nil,
+            facts: facts.exists ? (facts.label, facts.frame) : nil,
+            screen: app.frame, barBottom: barBottom(app), recipe: recipe, name: screen)
+    }
+
+    /// The header rules on measured frames, apart from XCTest so they're tested on their own.
+    /// The title may sit in the bar (a phone pins it above the tabs); the Serves line is under it.
+    static func headerProblems(
+        title: (label: String, frame: CGRect)?, facts: (label: String, frame: CGRect)?, screen: CGRect,
+        barBottom: CGFloat, recipe: String, name: String
+    ) -> [String] {
+        var problems: [String] = []
+        if let title {
+            if title.label != recipe {
+                problems.append("\(name): the title reads “\(title.label)”, not “\(recipe)”")
+            } else if title.frame.isEmpty || !screen.contains(title.frame) {
+                problems.append("\(name): the title “\(recipe)” isn’t on the screen")
+            }
+        } else {
+            problems.append("\(name): no title naming \(recipe)")
+        }
+        if let facts {
+            if !facts.label.hasPrefix("Serves") {
+                problems.append("\(name): the line under the title reads “\(facts.label)”, with no Serves")
+            } else if facts.frame.isEmpty || facts.frame.minY < barBottom - 1 || facts.frame.maxY > screen.maxY {
+                problems.append("\(name): the Serves line isn’t on the screen, at \(facts.frame)")
+            }
+        } else {
+            problems.append("\(name): no Serves line")
+        }
+        return problems
+    }
+
     /// The cooking screen's top bar and, on a phone, its tab picker: rows scroll under them.
     @MainActor
     static func barBottom(_ app: XCUIApplication) -> CGFloat {
@@ -516,4 +563,9 @@ enum QAMarkers {
     static let cookIngredient = "cook.ingredient"
     /// Every ingredient thumbnail, named ("Pine Nuts") (the app's `QAMarkers.ingredientThumb`).
     static let ingredientThumb = "ingredient.thumb"
+    /// An ingredient's name and its whole row on the recipe page, and its name on a shared
+    /// recipe's page (whose row is "catalogRecipe.ingredient").
+    static let ingredientName = "ingredient.name"
+    static let ingredientRow = "ingredient.row"
+    static let catalogIngredientName = "catalogRecipe.ingredientName"
 }

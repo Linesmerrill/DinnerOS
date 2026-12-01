@@ -1,6 +1,7 @@
 [
   {
     "catalogKey": "hellofresh:67cfde97ceae9743fd559e2a",
+    "cuisines": ["Japanese"],
     "headline": "Sticky ginger chicken with snap peas and peppers over rice",
     "description": "Chicken, snap peas and red pepper in a sticky, sweet, gently spicy ginger sauce over rice, topped with scallions, sesame seeds and chili flakes.",
     "ingredients": [
@@ -31,6 +32,7 @@
   },
   {
     "catalogKey": "hellofresh:63c6c26348e4aa8a320cc35f",
+    "cuisines": ["Japanese"],
     "headline": "Sticky ginger chicken with snap peas and peppers over rice",
     "description": "Chicken, snap peas and red pepper in a sticky, sweet, gently spicy ginger sauce over rice, topped with scallions, sesame seeds and chili flakes.",
     "ingredients": [

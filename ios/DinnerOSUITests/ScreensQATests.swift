@@ -75,6 +75,10 @@ final class ScreensQATests: XCTestCase {
             sleep(3)
             waitForPushToSettle(app)
             shot(app, "Recipe page › starter (Shared Recipes)")
+            // As it opens, the next ingredient's name shows above Add to Library's fade (Hark's
+            // build 123 review, round 11: a large iPhone showed 2 of 15, then a blank band).
+            problems += checkNextStarterIngredient(
+                app, screen: "Recipe page › starter (Shared Recipes) (\(mode))", image: capture(app).image)
             starterIngredients(app)
             back(app)
         } else {
@@ -251,9 +255,11 @@ final class ScreensQATests: XCTestCase {
             if tab == "Ingredients" {
                 // Ingredients without a photo show their lettered tile, down to the list's end.
                 let screen = "Recipe page › \(kind) › Ingredients"
-                // At rest, the row after the last whole one peeks out above the bottom bar's fade,
-                // so the list doesn't look finished (Hark's build 123 review, round 10, item 1).
-                problems += FadeQAChecks.checkPeek(ingredientThumbs(app), in: app, screen: "\(screen) (\(mode))")
+                // At rest, the next row's name shows whole above the bottom bar's fade, so the list
+                // doesn't look finished; every recipe's rows are the same height and say how many
+                // there are (Hark's build 123 review, round 11, medium 1).
+                problems += checkNextIngredient(app, screen: "\(screen) (\(mode))", image: capture(app).image)
+                problems += checkIngredientRows(app, screen: "\(screen) (\(mode))", apiCount: apiNames?.count)
                 problems += MenuQAChecks.checkIngredientFallbacks(app, screen: screen)
                 problems += MenuQAChecks.checkIngredientPhotos(app, screen: screen)
                 app.swipeUp()
@@ -287,9 +293,14 @@ final class ScreensQATests: XCTestCase {
                         if let moved = MenuQAChecks.moved(from: places[places.count - 1].place, to: place), moved < 4 {
                             break
                         }
-                        places.append((place, capture(app)))
+                        let stop = capture(app)
+                        // Every stop, not only where the tab opens (Hark's build 123 review, round 11).
+                        problems += checkNextIngredient(
+                            app, screen: "\(screen) › stop \(places.count) (\(mode))", image: stop.image)
+                        places.append((place, stop))
                     }
                     FadeQAChecks.scrollToEnd(app) { capture(app, settle: false) }
+                    problems += checkNextIngredient(app, screen: "\(screen) › end (\(mode))")
                     problems += FadeQAChecks.checkRest(app, screen: "\(screen) › end", edges: .bottom)
                     problems += MenuQAChecks.checkIngredientPhotos(app, screen: "\(screen) › end")
                     let endPlace = MenuQAChecks.ingredientPlace(app)
@@ -310,6 +321,8 @@ final class ScreensQATests: XCTestCase {
                         MenuQAChecks.dragList(app, by: travel / 2)
                         sleep(1)
                         let half = capture(app)
+                        problems += checkNextIngredient(
+                            app, screen: "\(screen) › halfway (\(mode))", image: half.image)
                         if !half.isSameScreen(as: end) && !half.isSameScreen(as: places[0].shot) {
                             between = [(MenuQAChecks.ingredientPlace(app), half)]
                         }
@@ -790,6 +803,7 @@ final class ScreensQATests: XCTestCase {
         // for the two gets a middle shot for each row they leave out.
         var shownWhole = Set<Int>()
         func look(_ name: String) {
+            waitForListStill(app, probeID: "catalogRecipe.ingredients")
             let shot = capture(app)
             for index in 0..<count {
                 let row = rows.element(boundBy: index)
@@ -800,6 +814,10 @@ final class ScreensQATests: XCTestCase {
                 }
             }
             problems += FadeQAChecks.checkRest(app, screen: "\(screen) › Ingredients", edges: .top)
+            // Wherever the page stops, the next ingredient's name shows above Add to Library's
+            // fade (Hark's build 123 review, round 11).
+            problems += checkNextStarterIngredient(
+                app, screen: "\(screen) › Ingredients\(name) (\(mode))", image: shot.image)
             keep(shot, "\(screen) › Ingredients\(name) (\(mode))")
         }
         bringNearTop(heading, in: app)
@@ -815,17 +833,6 @@ final class ScreensQATests: XCTestCase {
         print(
             "QA-INFO: \(screen): the list runs \(Int(span)) pt, with \(Int(room)) pt between the bars; "
                 + "its heading at \(Int(heading.frame.minY)), the top bars end at \(Int(barTop))")
-        // Under its heading, the list says it goes on (Hark's build 123 review, round 10, item 1).
-        // This page scrolls freely, with no tabs and no place it settles at, so where a row falls
-        // against Add to Library's fade turns on where a drag stops: when the next row doesn't
-        // peek, the heading's count ("15 items") is what says there's more, and it must be there.
-        let peek = FadeQAChecks.checkPeek(
-            FadeQAChecks.frames("catalogRecipe.ingredient", in: app), in: app,
-            screen: "\(screen) › Ingredients (\(mode))")
-        if !peek.isEmpty {
-            print("QA-INFO: \(peek.joined(separator: "; ")); the heading says “\(heading.label)”")
-            if !heading.label.contains(counted) { problems += peek }
-        }
         look("")
         if span <= room {
             print("QA-SKIP: “\(screen) › Ingredients › end” left out: the whole list fits under its heading")
@@ -1034,11 +1041,63 @@ final class ScreensQATests: XCTestCase {
         sleep(1)
     }
 
-    /// The ingredient photos on the screen's list (a row can carry the identifier too, with a
-    /// wider frame).
+    /// The recipe page's Ingredients tab at a stop: the next row's name shows whole above the
+    /// bottom bar's fade, read from the app (`FadeQAChecks.checkNextName`).
+    /// Called once the screen has settled: the shot or capture just before it waits for that.
     @MainActor
-    private func ingredientThumbs(_ app: XCUIApplication) -> [CGRect] {
-        FadeQAChecks.frames(QAMarkers.ingredientThumb, in: app).filter { abs($0.width - $0.height) < 4 }
+    private func checkNextIngredient(_ app: XCUIApplication, screen: String, image: QAShotImage? = nil) -> [String] {
+        FadeQAChecks.checkNextName(
+            rowID: QAMarkers.ingredientRow, nameID: QAMarkers.ingredientName, in: app, screen: screen, image: image)
+    }
+
+    /// The same on a shared recipe's page, over Add to Library.
+    @MainActor
+    private func checkNextStarterIngredient(_ app: XCUIApplication, screen: String, image: QAShotImage? = nil)
+        -> [String]
+    {
+        waitForListStill(app, probeID: "catalogRecipe.ingredients")
+        return FadeQAChecks.checkNextName(
+            rowID: "catalogRecipe.ingredient", nameID: QAMarkers.catalogIngredientName, in: app, screen: screen,
+            image: image)
+    }
+
+    /// Waits (up to 3 seconds) until the list and the fades over it stop moving between two
+    /// looks: a page settling after a drag (onto a row, its fade growing or shrinking) was checked
+    /// at one place and shot at another. It looks at one element that moves with the list (its
+    /// heading, `probeID`) and the covers the app reports, not a whole snapshot: those took
+    /// seconds each on a busy machine and ran the test past its 10 minutes.
+    @MainActor
+    private func waitForListStill(_ app: XCUIApplication, probeID: String) {
+        let probe = app.descendants(matching: .any)[probeID].firstMatch
+        let covers = app.descendants(matching: .any)[FadeQAChecks.identifier].firstMatch
+        func look() -> String {
+            "\(probe.exists ? probe.frame.minY : -1)|\(covers.exists ? (covers.value as? String ?? "") : "")"
+        }
+        var last = look()
+        for _ in 0..<8 {
+            usleep(400_000)
+            let now = look()
+            if now == last { return }
+            last = now
+        }
+    }
+
+    /// The recipe page's ingredient rows are the usual height and spacing, imported or typed, and
+    /// the list says how many there are ("17 items"), one for each row (Hark's build 123 review,
+    /// round 11, medium 1).
+    @MainActor
+    private func checkIngredientRows(_ app: XCUIApplication, screen: String, apiCount: Int?) -> [String] {
+        let rows = FadeQAChecks.frames(QAMarkers.ingredientRow, in: app)
+        var found = FadeQAChecks.rowHeightProblems(rows: rows, screen: screen)
+        let count = app.descendants(matching: .any)["recipeIngredients.count"].firstMatch
+        let want = rows.count == 1 ? "1 item" : "\(rows.count) items"
+        print("QA-INFO: \(screen): \(rows.count) rows, the API gives \(apiCount.map(String.init) ?? "?") ingredients")
+        if !count.exists {
+            found.append("\(screen): the ingredient list doesn’t say how many items it has")
+        } else if count.label != want {
+            found.append("\(screen): the ingredient list says “\(count.label)”, want “\(want)”")
+        }
+        return found
     }
 
     /// After `pinPicker`: a tab whose first row went up under the pinned picker (Bow Tie Pasta

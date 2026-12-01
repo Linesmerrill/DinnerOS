@@ -58,6 +58,11 @@ struct PantryView: View {
         editMode.isEditing
     }
 
+    /// Something is typed in the search field.
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var sections: [PantrySection] {
         PantryList.sections(pantry.items, search: searchText, status: statusFilter)
     }
@@ -144,12 +149,16 @@ struct PantryView: View {
             if let refreshError = pantry.refreshError {
                 FormErrorLabel(message: refreshError)
             }
-            // Above the pantry itself: it is today's errand, and it has a deadline.
-            ThawReminderSection(items: thaw.items, dismiss: thaw.dismiss)
-                .selectionDisabled()
+            // Above the pantry itself: it is today's errand, and it has a deadline. A search is
+            // for the pantry's items, so the cards step aside while one is typed: searching
+            // "Sour cream" showed the freeze card above the result (Merrill, 1.0).
+            if !isSearching {
+                ThawReminderSection(items: thaw.items, dismiss: thaw.dismiss)
+                    .selectionDisabled()
+            }
             // The week's bulk packs are not in the pantry yet, which is exactly why the offer
             // to put them away belongs here as well as on the Shop tab.
-            if canEdit, let prep = shopping?.prepSession, prep.hasWork {
+            if !isSearching, canEdit, let prep = shopping?.prepSession, prep.hasWork {
                 PrepSessionBanner(session: prep) { sheet = .prep }
                     .selectionDisabled()
             }

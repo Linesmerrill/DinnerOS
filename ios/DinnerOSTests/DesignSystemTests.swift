@@ -52,7 +52,7 @@ struct DesignSystemTests {
     }
 
     @Test func textLinksAreAtLeastATapTargetTall() {
-        #expect(size(button("Sign in with email").buttonStyle(.dsTextLink)).height >= DS.Size.tapTarget)
+        #expect(size(button("Sign in with Email").buttonStyle(.dsTextLink)).height >= DS.Size.tapTarget)
     }
 
     @Test func largerTextMakesTallerButtons() {

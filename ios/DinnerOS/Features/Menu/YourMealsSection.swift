@@ -337,6 +337,11 @@ struct MealCard: View {
     @Environment(PairingsStore.self) private var pairings
     /// This meal while what it leaves some of is asked about, after I Made It.
     @State private var makingEntry: PlanEntry?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The card's width, for where its suggestion goes (`MealCardSuggestionPlacement`).
+    @State private var width: CGFloat = 0
 
     private var outcome: EventReporter.EntryOutcome? { events.outcome(for: entry) }
 
@@ -377,20 +382,28 @@ struct MealCard: View {
             case .none:
                 EmptyView()
             }
-            if isEditable {
-                ServingsStepper(
-                    label: MenuFormat.servings(entry.servings), isBusy: isBusy,
-                    decrease: { changeServings(-1) }, increase: { changeServings(1) })
-            }
-            // What goes well with this meal, on its own card (Merrill, Nov 29).
-            if let pairing = shownPairing {
-                MealCardPairingRow(entry: entry, pairing: pairing)
+            // What goes well with this meal, on its own card (Merrill, Nov 29): beside the
+            // servings control on a wide card, else under it (Hark's build 123 review, round 11).
+            if let pairing = shownPairing, placement == .beside {
+                MealCardPairingRow(entry: entry, pairing: pairing, beside: stepper(tight: true))
+            } else {
+                if isEditable {
+                    stepper
+                }
+                if let pairing = shownPairing {
+                    MealCardPairingRow(entry: entry, pairing: pairing)
+                }
             }
             // Last, on the left: a meal counts as made unless someone says it wasn't (decision
             // 662), so the row only offers that once the night is over.
             MealOutcomeRow(entry: entry, holdsSpace: rows.holdsOutcome)
         }
         .qaMarker(QAMarkers.mealCardFrame, label: "", isShown: true, behind: true)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
         // A short preview, not the lifted card: under the whole card a small iPhone had room for
         // four of Move To's eight days, and Unscheduled was out of reach (Hark's build 123
         // review, round 9).
@@ -406,6 +419,20 @@ struct MealCard: View {
                 asks: asks)
         )
         .markMadeWithLeftovers($makingEntry, week: plans.week, recorded: sendNow)
+    }
+
+    private var stepper: some View { stepper(tight: false) }
+
+    private func stepper(tight: Bool) -> some View {
+        ServingsStepper(
+            label: MenuFormat.servings(entry.servings), tight: tight, isBusy: isBusy,
+            decrease: { changeServings(-1) }, increase: { changeServings(1) })
+    }
+
+    private var placement: MealCardSuggestionPlacement {
+        .of(
+            cardWidth: width, regularWidth: sizeClass == .regular,
+            largeText: dynamicTypeSize > .large)
     }
 
     /// The suggestion this card shows, if any (`MealCardPairing`).

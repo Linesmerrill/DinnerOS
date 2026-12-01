@@ -118,7 +118,7 @@ func (h *Handler) choices(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := ChoiceListResponse{Items: make([]ChoiceResponse, 0, len(choices))}
 	for _, c := range choices {
-		resp.Items = append(resp.Items, ChoiceResponse{Key: c.Key, Name: c.Name, Source: c.Source, Detail: c.Detail})
+		resp.Items = append(resp.Items, ChoiceResponse(c))
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }

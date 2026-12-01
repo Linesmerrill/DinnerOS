@@ -60,4 +60,20 @@ struct MealCardPairingTests {
         #expect(MealCardPairing.withMeal(name: "Chili", day: nil) == "with Chili")
         #expect(MealCardPairing.withMeal(name: "Chili", day: PlanDay.mon) == "with Chili on Monday")
     }
+
+    /// Wide cards put the suggestion beside the servings control; phones, the Duo and
+    /// accessibility text sizes keep it under (Hark's build 123 review, round 11).
+    @Test func aWideCardPutsTheSuggestionBesideServings() {
+        typealias Placement = MealCardSuggestionPlacement
+        // The iPad's grid cards, upright and in landscape.
+        #expect(Placement.of(cardWidth: 352, regularWidth: true, largeText: false) == .beside)
+        // A large iPhone's card and the Duo's cover screen.
+        #expect(Placement.of(cardWidth: 370, regularWidth: false, largeText: false) == .below)
+        #expect(Placement.of(cardWidth: 391, regularWidth: false, largeText: false) == .below)
+        // Any card 480 points or wider.
+        #expect(Placement.of(cardWidth: 480, regularWidth: false, largeText: false) == .beside)
+        // Text larger than the default size, and a card not laid out yet.
+        #expect(Placement.of(cardWidth: 352, regularWidth: true, largeText: true) == .below)
+        #expect(Placement.of(cardWidth: 0, regularWidth: true, largeText: false) == .below)
+    }
 }

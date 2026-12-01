@@ -331,6 +331,10 @@ final class BiometricSignInQATests: XCTestCase {
         assertFitsOnScreen(app)
         snap(app, "Sign-in › Face ID (\(mode))")
         assertSignInButtonsMatch(app, faceID: true)
+        // Cased like the buttons above it, "Sign in with Face ID" (Hark's build 123 review,
+        // round 11: it read "Sign in with email"). Only where the API offers it.
+        let email = app.buttons["signIn.email.open"].firstMatch
+        if email.exists { XCTAssertEqual(email.label, "Sign in with Email") }
         faceIDButton(app).tap()
         XCTAssertTrue(householdTab(app).waitForExistence(timeout: 20), "Sign in with Face ID didn’t sign in")
         setToggle(app, on: false)
@@ -530,12 +534,12 @@ final class BiometricSignInQATests: XCTestCase {
         XCTAssertTrue(householdTab(app).waitForExistence(timeout: 30), "The app didn’t open after sign-in")
     }
 
-    /// Signs in through "Sign in with email" as a registered person, then past the welcome.
+    /// Signs in through "Sign in with Email" as a registered person, then past the welcome.
     @MainActor
     private func signInWithEmail(_ app: XCUIApplication, _ person: EmailPerson) {
         let open = app.buttons["signIn.email.open"]
         guard open.waitForExistence(timeout: 15) else {
-            XCTFail("No Sign in with email: the local API needs build 123's development email accounts")
+            XCTFail("No Sign in with Email: the local API needs build 123's development email accounts")
             return
         }
         open.tap()

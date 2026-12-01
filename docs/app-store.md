@@ -126,7 +126,7 @@ Paste into App Review Information, Notes (also `ios/fastlane/metadata/review_inf
 The notes point App Review at a demo account (decision 752), and a reviewer can still use their
 own Apple ID.
 
-**Demo account.** One account signs in with an email and a password: Sign in with email, a small
+**Demo account.** One account signs in with an email and a password: Sign in with Email, a small
 link under Continue with Apple and Google, shows only while the API has `REVIEW_ACCOUNT_EMAIL`
 and `REVIEW_ACCOUNT_PASSWORD` set on Heroku (`GET /api/v1/auth/options`). The repo is public, so
 neither value is ever in git. To set it up for a submission:
@@ -152,7 +152,7 @@ The notes:
 
 > DinnerOS plans a household's dinners for the week, makes one grocery list, and walks you through cooking.
 >
-> Demo account: on the sign-in screen, tap Sign in with email (under Continue with Apple), then enter the email and password in the Sign-In Information fields. It opens a household with eight recipes and this week's dinners already planned, so every screen has something in it. You can also sign in with your own Apple ID, then Create a Household and give it any name. A new household comes with a small library of recipes.
+> Demo account: on the sign-in screen, tap Sign in with Email (under Continue with Apple), then enter the email and password in the Sign-In Information fields. It opens a household with eight recipes and this week's dinners already planned, so every screen has something in it. You can also sign in with your own Apple ID, then Create a Household and give it any name. A new household comes with a small library of recipes.
 >
 > Things to try:
 > 1. Menu tab: tap a recipe to open it, then Start Cooking for the steps and timers.

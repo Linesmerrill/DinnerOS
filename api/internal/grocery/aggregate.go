@@ -166,6 +166,20 @@ type Item struct {
 	// (SameItems), when a meal this week used one. Set by the caller after
 	// aggregation.
 	AlsoCalled []AlsoCalled
+	// Expired is set on an item bought because what the pantry has of it
+	// is expired or past its best-by date: that counts as none at home, and
+	// the list says why it's back.
+	Expired *Expired
+}
+
+// Expired is a pantry item that no longer counts as at home because its date
+// has passed.
+type Expired struct {
+	// Name is the pantry item's own name ("Sour Cream").
+	Name string
+	// BestBy is true when its date is a recommended best-by date (frozen,
+	// or dated from when it was put away) rather than the package's expiry.
+	BestBy bool
 }
 
 // Share is the part of an item one recipe needs.
@@ -238,6 +252,14 @@ type FrozenPantry interface {
 	Frozen(ingredientKey string) bool
 }
 
+// ExpiredPantry is a Pantry that also knows which ingredients it holds only
+// past their date. Aggregate marks a bought item for one of them Expired, so
+// the list can say why it's on it.
+type ExpiredPantry interface {
+	Pantry
+	ExpiredItem(ingredientKey string) (Expired, bool)
+}
+
 // StockedPantry is a Pantry that also knows how much of an ingredient is at
 // home. An in-stock or frozen item whose amount the week needs more than that
 // is bought: the rest, not none.
@@ -273,6 +295,15 @@ type PantryStock struct {
 	Uncertain map[string]bool
 	// Convert backs ConvertNeed; nil converts nothing beyond the units.
 	Convert func(ingredientKey, name string, need Amount, to ingredients.Unit) (*big.Rat, bool)
+	// Expired holds keys whose pantry item is expired or past its best-by
+	// date. Those keys are in OutOfStock too: an expired item counts as none.
+	Expired map[string]Expired
+}
+
+// ExpiredItem implements ExpiredPantry.
+func (p PantryStock) ExpiredItem(key string) (Expired, bool) {
+	e, ok := p.Expired[key]
+	return e, ok
 }
 
 // Unmeasured implements StockedPantry.
@@ -441,6 +472,7 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 	frozenPantry, _ := pantry.(FrozenPantry)
 	stockedPantry, _ := pantry.(StockedPantry)
 	isFrozen := func(key string) bool { return frozenPantry != nil && frozenPantry.Frozen(key) }
+	expiredPantry, _ := pantry.(ExpiredPantry)
 	acc := map[string]*accumulator{}
 	// held are the parts of items left out line by line — of one recipe, or
 	// as part of a left-out component — aggregated the same way and reported
@@ -508,6 +540,12 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 		}
 		if item.Status == StatusInPantry || item.Status == StatusFromFreezer {
 			shortOf(&item, stockedPantry)
+		}
+		// Bought because the only one at home is past its date: say so.
+		if item.Status == StatusToBuy && !a.added && expiredPantry != nil {
+			if e, ok := expiredPantry.ExpiredItem(a.key); ok {
+				item.Expired = &e
+			}
 		}
 		list.Items = append(list.Items, item)
 	}

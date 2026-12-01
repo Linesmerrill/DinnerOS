@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot"
@@ -61,12 +63,58 @@ func (s *Service) LeftoverPicks(
 	if householdID == "" {
 		return nil, errors.New("recommendations: household id is required")
 	}
-	nameKey := ingredients.NormalizeName(ingredientName)
-	if ingredientID == "" && nameKey == "" {
-		return nil, invalidf("a leftover suggestion needs an ingredient")
+	if err := validLeftoverQuery(LeftoverQuery{IngredientID: ingredientID, IngredientName: ingredientName}); err != nil {
+		return nil, err
+	}
+	res, err := s.LeftoverPicksFor(ctx, householdID, week,
+		[]LeftoverQuery{{IngredientID: ingredientID, IngredientName: ingredientName}}, limit)
+	if err != nil {
+		return nil, err
+	}
+	return res[0].Picks, res[0].Err
+}
+
+// LeftoverQuery names one ingredient to find second meals for, by its catalog
+// ID, its name, or both.
+type LeftoverQuery struct {
+	IngredientID   string
+	IngredientName string
+}
+
+// LeftoverResult is one query's answer: its picks, or why it has none.
+type LeftoverResult struct {
+	Picks []LeftoverPick
+	Err   error
+}
+
+// LeftoverPicksFor answers LeftoverPicks for many ingredients of one week at
+// once. The plan, the household's catalog, and the rest of Autopilot's input
+// are loaded and built once and shared by every query, which is what makes a
+// week of bulk packs cost one catalog read rather than one per pack (a Done
+// on the prep checklist took half a minute when each pack built its own).
+//
+// The result has one entry per query, in order. A query that can't be
+// answered (no ingredient named, or the ranker failed) carries its error and
+// leaves the others alone; the error return is for what all of them share:
+// the week, the plan, or the input.
+func (s *Service) LeftoverPicksFor(
+	ctx context.Context, householdID, week string, queries []LeftoverQuery, limit int,
+) ([]LeftoverResult, error) {
+	if householdID == "" {
+		return nil, errors.New("recommendations: household id is required")
 	}
 	if limit <= 0 || limit > MaxLeftoverPicks {
 		limit = MaxLeftoverPicks
+	}
+	out := make([]LeftoverResult, len(queries))
+	pending := 0
+	for i, q := range queries {
+		if out[i].Err = validLeftoverQuery(q); out[i].Err == nil {
+			pending++
+		}
+	}
+	if pending == 0 {
+		return out, nil
 	}
 	w, err := planning.ParseWeek(week)
 	if err != nil {
@@ -76,7 +124,17 @@ func (s *Service) LeftoverPicks(
 	if err != nil {
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
-	in, data, err := s.prepareInput(ctx, householdID, w, plan, DeviceSignals{})
+	profile, err := s.Profile(ctx, householdID)
+	if err != nil {
+		return nil, err
+	}
+	wc, err := s.WeekContext(ctx, householdID, w.String())
+	if err != nil {
+		return nil, err
+	}
+	// The prep checklist asks on every Done, so the catalog's derived
+	// attributes are kept between requests (catalog_cache.go).
+	in, data, err := s.buildInputFrom(ctx, householdID, w, profile, wc, plan, DeviceSignals{}, s.leftoverCatalog)
 	if err != nil {
 		return nil, err
 	}
@@ -84,14 +142,110 @@ func (s *Service) LeftoverPicks(
 	for _, e := range plan.Entries {
 		planned[e.RecipeID] = true
 	}
-	// The input already carries the household's whole recipe catalog, so
-	// which recipes use the ingredient is a question about data in hand.
-	candidates := map[string]bool{}
+	loc := data.loc
+	if loc == nil {
+		loc = time.UTC
+	}
+	days := openDays(plan, in.WeekStart, s.now().In(loc).Format(time.DateOnly))
+	if len(in.Preferences.PlanDays) > 0 {
+		// Only the days the household plans dinner on.
+		days = slices.DeleteFunc(days, func(d autopilot.Day) bool { return !slices.Contains(in.Preferences.PlanDays, d) })
+	}
+	uses := newIngredientUses(data, planned)
+	// Each ingredient is ranked on its own, from the shared input, so they
+	// rank side by side: the input is only read, and each writes its own
+	// result.
+	var wg sync.WaitGroup
+	limiter := make(chan struct{}, max(runtime.GOMAXPROCS(0), 1))
+	for i, q := range queries {
+		if out[i].Err != nil {
+			continue
+		}
+		wg.Add(1)
+		limiter <- struct{}{}
+		go func() {
+			defer func() { <-limiter; wg.Done() }()
+			out[i].Picks, out[i].Err = s.leftoverPicks(ctx, in, data, uses, days, q, limit)
+		}()
+	}
+	wg.Wait()
+	return out, nil
+}
+
+// ingredientUses lists the recipes not in the week's plan that call for each
+// ingredient, by catalog ID when the line has one and by normalized name —
+// the same two keys a grocery line can carry — read once for every query of
+// a batch.
+type ingredientUses struct {
+	byID, byName map[string]map[string]bool
+}
+
+func newIngredientUses(data inputData, planned map[string]bool) ingredientUses {
+	u := ingredientUses{byID: map[string]map[string]bool{}, byName: map[string]map[string]bool{}}
+	add := func(m map[string]map[string]bool, key, recipeID string) {
+		if m[key] == nil {
+			m[key] = map[string]bool{}
+		}
+		m[key][recipeID] = true
+	}
 	for id, r := range data.byID {
-		if !planned[id] && usesIngredient(r, ingredientID, nameKey) {
-			candidates[id] = true
+		if planned[id] {
+			continue
+		}
+		keys := data.nameKeys[id]
+		for i, ing := range r.Ingredients {
+			if ing.IngredientID != "" {
+				add(u.byID, ing.IngredientID, id)
+			}
+			var name string
+			if keys != nil {
+				name = keys[i]
+			} else {
+				name = ingredients.NormalizeName(ing.Name)
+			}
+			if name != "" {
+				add(u.byName, name, id)
+			}
 		}
 	}
+	return u
+}
+
+// candidates are the recipes not in the plan that call for the ingredient,
+// by its catalog ID or its normalized name.
+func (u ingredientUses) candidates(ingredientID, nameKey string) map[string]bool {
+	out := map[string]bool{}
+	if ingredientID != "" {
+		for id := range u.byID[ingredientID] {
+			out[id] = true
+		}
+	}
+	if nameKey != "" {
+		for id := range u.byName[nameKey] {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// validLeftoverQuery checks that a query names an ingredient.
+func validLeftoverQuery(q LeftoverQuery) error {
+	if q.IngredientID == "" && ingredients.NormalizeName(q.IngredientName) == "" {
+		return invalidf("a leftover suggestion needs an ingredient")
+	}
+	return nil
+}
+
+// leftoverPicks ranks one ingredient's candidates with the week's shared
+// input. in is a copy; its catalog is narrowed on a clone, so the next query
+// sees the whole catalog again.
+func (s *Service) leftoverPicks(
+	ctx context.Context, in autopilot.Input, data inputData, uses ingredientUses,
+	days []autopilot.Day, q LeftoverQuery, limit int,
+) ([]LeftoverPick, error) {
+	// The input already carries the household's whole recipe catalog, so
+	// which recipes use the ingredient is a question about data in hand.
+	candidates := uses.candidates(q.IngredientID, ingredients.NormalizeName(q.IngredientName))
 	if len(candidates) == 0 {
 		return nil, nil
 	}
@@ -104,22 +258,11 @@ func (s *Service) LeftoverPicks(
 	if len(in.Catalog) == 0 {
 		return nil, nil
 	}
-	loc := data.loc
-	if loc == nil {
-		loc = time.UTC
-	}
-	days := openDays(plan, in.WeekStart, s.now().In(loc).Format(time.DateOnly))
 	if len(days) == 0 {
-		// Every day left is taken, so there is nowhere to put a second meal.
-		// The member can still plan one by hand; this just has nothing to add.
+		// Every day left is taken (or none left is one the household plans
+		// dinner on), so there is nowhere to put a second meal. The member
+		// can still plan one by hand; this just has nothing to add.
 		return nil, nil
-	}
-	if len(in.Preferences.PlanDays) > 0 {
-		// Only the days the household plans dinner on.
-		days = slices.DeleteFunc(days, func(d autopilot.Day) bool { return !slices.Contains(in.Preferences.PlanDays, d) })
-		if len(days) == 0 {
-			return nil, nil
-		}
 	}
 	// Autopilot scores every candidate for every open day, with the day's
 	// weekday rules, cook-time limits, and the week's variety. Then each
@@ -188,21 +331,6 @@ func leftoverPick(r recipes.Recipe, item autopilot.Recommendation, day autopilot
 		pick.Reasons = append(pick.Reasons, Reason{Code: reason.Code, Text: reason.Text})
 	}
 	return pick
-}
-
-// usesIngredient reports whether r calls for the ingredient, by catalog ID
-// when it has one and by normalized name otherwise — the same two keys a
-// grocery line can carry.
-func usesIngredient(r recipes.Recipe, ingredientID, nameKey string) bool {
-	for _, ing := range r.Ingredients {
-		if ingredientID != "" && ing.IngredientID == ingredientID {
-			return true
-		}
-		if nameKey != "" && ingredients.NormalizeName(ing.Name) == nameKey {
-			return true
-		}
-	}
-	return false
 }
 
 // openDays are the week's days with no meal planned, from today on (a day

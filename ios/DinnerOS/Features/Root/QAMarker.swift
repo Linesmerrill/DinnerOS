@@ -23,6 +23,12 @@ nonisolated enum QAMarkers {
     /// Every ingredient thumbnail, photo or tile, labeled with the name ("Pine Nuts"), so a test
     /// can tell which rows' thumbnails a screenshot shows whole.
     static let ingredientThumb = "ingredient.thumb"
+    /// An ingredient's name on the recipe page, and its whole row there, so a test can check
+    /// the next row's name shows whole above the bottom bar's fade.
+    static let ingredientName = "ingredient.name"
+    static let ingredientRow = "ingredient.row"
+    /// An ingredient's name on a shared recipe's page (its row is "catalogRecipe.ingredient").
+    static let catalogIngredientName = "catalogRecipe.ingredientName"
     /// The recipe's photo at the top of the cooking screen, where it sits, so a test can check its
     /// pixels: a photo drawn invisible left a blank band there on TestFlight 120.
     static let cookPhoto = "cook.photo"

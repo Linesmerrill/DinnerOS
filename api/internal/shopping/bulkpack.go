@@ -110,20 +110,24 @@ func (s *Service) BulkPacks(ctx context.Context, householdID, handoffID string) 
 	out := BulkPacks{
 		HouseholdID: householdID, Week: h.Week, Provider: h.Provider, HandoffID: h.ID, Packs: []BulkPack{},
 	}
-	frozen, err := s.frozenLines(ctx, householdID, h.ID)
+	frozen, err := s.frozenLines(ctx, householdID)
 	if err != nil {
 		return BulkPacks{}, err
 	}
 	// No freeze offer for what the household doesn't keep.
 	dontKeep := s.dontKeepNames(ctx, householdID)
+	var sources []LineSource
 	for _, l := range h.Lines {
 		pack, ok := bulkPackOf(l)
 		if !ok || dontKeep(l.Name) {
 			continue
 		}
-		pack.Frozen = frozen[l.ID]
-		pack.Suggestions = s.leftoverPicks(ctx, householdID, h.Week, pack.LineSource)
+		pack.Frozen = frozen[h.ID][l.ID]
 		out.Packs = append(out.Packs, pack)
+		sources = append(sources, pack.LineSource)
+	}
+	for i, picks := range s.leftoverPicks(ctx, householdID, h.Week, sources) {
+		out.Packs[i].Suggestions = picks
 	}
 	return out, nil
 }
@@ -198,10 +202,11 @@ func mealNeedOf(l HandoffLine) *big.Rat {
 	return count.Needed.Quantity.Rat()
 }
 
-// frozenLines are the handoff's line IDs whose remainder is already sealed.
-// Without a freezer reader nothing is frozen, which is true enough.
-func (s *Service) frozenLines(ctx context.Context, householdID, handoffID string) (map[string]bool, error) {
-	out := map[string]bool{}
+// frozenLines are the household's sealed remainders, by handoff ID and then
+// line ID, from one read of the freezer. Without a freezer reader nothing is
+// frozen, which is true enough.
+func (s *Service) frozenLines(ctx context.Context, householdID string) (map[string]map[string]bool, error) {
+	out := map[string]map[string]bool{}
 	if s.frozen == nil {
 		return out, nil
 	}
@@ -210,8 +215,11 @@ func (s *Service) frozenLines(ctx context.Context, householdID, handoffID string
 		return nil, fmt.Errorf("list frozen pantry items: %w", err)
 	}
 	for _, f := range stock {
-		if id, lineID, ok := splitFrozenFrom(f.Item.FrozenFrom); ok && id == handoffID {
-			out[lineID] = true
+		if id, lineID, ok := splitFrozenFrom(f.Item.FrozenFrom); ok {
+			if out[id] == nil {
+				out[id] = map[string]bool{}
+			}
+			out[id][lineID] = true
 		}
 	}
 	return out, nil
@@ -226,19 +234,39 @@ func splitFrozenFrom(ref string) (handoffID, lineID string, ok bool) {
 	return "", "", false
 }
 
-// leftoverPicks asks the planner for second meals. It never fails the read:
-// the pack is worth showing with no suggestions at all.
-func (s *Service) leftoverPicks(ctx context.Context, householdID, week string, src LineSource) []recommendations.LeftoverPick {
-	if s.leftovers == nil {
-		return nil
+// leftoverPicks asks the planner for second meals for each of a week's
+// packs, in order, with one request for all of them: the planner then reads
+// the household's catalog once rather than once per pack. It never fails the
+// read: a pack is worth showing with no suggestions at all.
+func (s *Service) leftoverPicks(
+	ctx context.Context, householdID, week string, sources []LineSource,
+) [][]recommendations.LeftoverPick {
+	out := make([][]recommendations.LeftoverPick, len(sources))
+	if s.leftovers == nil || len(sources) == 0 {
+		return out
 	}
-	picks, err := s.leftovers.LeftoverPicks(ctx, householdID, week, src.IngredientID(), src.Name, 0)
+	queries := make([]recommendations.LeftoverQuery, len(sources))
+	for i, src := range sources {
+		queries[i] = recommendations.LeftoverQuery{IngredientID: src.IngredientID(), IngredientName: src.Name}
+	}
+	res, err := s.leftovers.LeftoverPicksFor(ctx, householdID, week, queries, 0)
 	if err != nil {
 		s.logger.WarnContext(ctx, "bulk pack suggestions failed",
-			"householdId", householdID, "week", week, "ingredientKey", src.IngredientKey, "error", err)
-		return nil
+			"householdId", householdID, "week", week, "packs", len(sources), "error", err)
+		return out
 	}
-	return picks
+	for i, r := range res {
+		if i >= len(out) {
+			break
+		}
+		if r.Err != nil {
+			s.logger.WarnContext(ctx, "bulk pack suggestions failed",
+				"householdId", householdID, "week", week, "ingredientKey", sources[i].IngredientKey, "error", r.Err)
+			continue
+		}
+		out[i] = r.Picks
+	}
+	return out
 }
 
 // FrozenStockReader lists a household's frozen pantry items.
@@ -248,9 +276,10 @@ type FrozenStockReader interface {
 }
 
 // LeftoverPlanner ranks recipes that use an ingredient again later in the
-// same week. *recommendations.Service implements it.
+// same week, for many ingredients at once. *recommendations.Service
+// implements it.
 type LeftoverPlanner interface {
-	LeftoverPicks(
-		ctx context.Context, householdID, week, ingredientID, ingredientName string, limit int,
-	) ([]recommendations.LeftoverPick, error)
+	LeftoverPicksFor(
+		ctx context.Context, householdID, week string, queries []recommendations.LeftoverQuery, limit int,
+	) ([]recommendations.LeftoverResult, error)
 }

@@ -27,9 +27,9 @@ REPO = "Linesmerrill/DinnerOS"
 TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "StartCookingQATests",
          "testComingBackFromTheBackgroundNeverAsksForFaceID", "ShopComponentQATests", "ShopPrepQATests",
          "MenuCardsQATests", "ShopSameAsQATests",
-         "ChangeProductQATests", "MealCardSuggestionQATests", "GoogleImagesPickerQATests",
-         "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests", "LeftoversQATests",
-         "QuickActionQATests")
+          "ChangeProductQATests", "MealCardSuggestionQATests", "GoogleImagesPickerQATests",
+          "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests", "LeftoversQATests",
+          "QuickActionQATests", "ExpiredPantryQATests", "PrepPutAwayQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",
@@ -57,6 +57,8 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # Save Some for Later with an ingredient skipped there and used later in the week, in
             # every config (Hark's build 121 review, round 4, items 2 and 3), and that tab's middle,
             # so every row's thumbnail is in some shot (Hark's qa/124 review, item 5).
+            # An expired pantry item is bought again and says Expired (Merrill's 1.0 report).
+            "Shop › Expired sour cream is on the list", "Pantry › Expired sour cream says Expired",
             "Menu › By Day › Saturday", "Recipe page › typed by hand › Ingredients › end",
             "Recipe page › typed by hand › Ingredients › middle",
             "Start Cooking › an ingredient skipped here and used later",

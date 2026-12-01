@@ -176,8 +176,17 @@ final class MenusFitQATests: XCTestCase {
         let tab = app.descendants(matching: .any)["recipeTab.ingredients"].firstMatch
         if tab.exists { tab.tap() }
         sleep(1)
-        let skip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Skip '")).firstMatch
-        reveal(skip, in: app, maxSwipes: 6)
+        let skips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Skip '"))
+        reveal(skips.firstMatch, in: app, maxSwipes: 6)
+        // One that rests clear of the pinned tab picker and the bottom bar: `reveal` only keeps
+        // the first off the screen's top 8%, and on the Duo's short cover screen a swipe left it
+        // under the picker, where the tap picked the Nutrition tab and no menu opened (build 123
+        // round 11). The rows under the picker are still in the tree.
+        let skip = clearOfBars(skips, in: app) ?? skips.firstMatch
+        if skip.exists, let under = coveringTop(skip.frame, in: app) {
+            problems.append("Recipe › Skip an ingredient (\(mode)): its button rests under the bar at \(Int(under))")
+            attachMenuShot(app, "Recipe › Skip an ingredient: under the bar")
+        }
         checkMenu("Recipe › Skip an ingredient", skip, in: app, required: seeded)
         // The way back may sit where it can't be asked about (the Duo's rail, an iPad's split):
         // the Menu tab takes the page back to the Menu either way.
@@ -454,6 +463,33 @@ final class MenusFitQATests: XCTestCase {
         let bar = app.buttons["Open in Walmart"].firstMatch
         if bar.exists, !bar.frame.isEmpty, bar.frame.minY > app.frame.midY { bottom = min(bottom, bar.frame.minY) }
         return bottom - 8
+    }
+
+    /// Where what's pinned over the top of the screen (a bar, the recipe page's tab picker and
+    /// its fade) ends, when it lies over the middle of `frame`: a tap there lands on the bar.
+    @MainActor
+    private func coveringTop(_ frame: CGRect, in app: XCUIApplication) -> CGFloat? {
+        let screen = app.frame
+        let top = (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max()
+        guard let top, frame.midY < top else { return nil }
+        return top
+    }
+
+    /// The first of `elements` that rests between what's pinned over the top of the screen and
+    /// what's pinned along its bottom, where a tap reaches it. `nil` when none does.
+    @MainActor
+    private func clearOfBars(_ elements: XCUIElementQuery, in app: XCUIApplication) -> XCUIElement? {
+        let screen = app.frame
+        let covers = FadeQAChecks.covers(app) ?? []
+        let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+        let bottom = min(
+            covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY, pageBottom(in: app))
+        return elements.allElementsBoundByIndex.first { element in
+            guard element.exists else { return false }
+            let frame = element.frame
+            return !frame.isEmpty && frame.minY >= top && frame.maxY <= bottom
+                && screen.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
     }
 
     /// Whether the card is out of the accessibility tree now, or within `seconds`.

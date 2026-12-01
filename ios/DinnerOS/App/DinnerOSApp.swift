@@ -61,6 +61,8 @@ struct DinnerOSApp: App {
                             await dependencies.thaw.load()
                             // A week's store picked offline goes before the Shop tab reloads.
                             await dependencies.shopping.flushTripPicks()
+                            // Put-away answers waiting to save go now, not after their wait.
+                            dependencies.shopping.retryPrepSavesNow()
                             await dependencies.shopping.reload()
                             // Items added offline go now.
                             await dependencies.usuals.flush()

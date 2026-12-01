@@ -231,13 +231,6 @@ func withStats(p *Pairing, st PairingStats) {
 	p.Learned = &LearnedPairing{WeeksTogether: st.Together, CategoryWeeks: st.CategoryWeeks, OtherWeeks: st.OtherWeeks(), OtherRate: st.OtherRate()}
 }
 
-func targetName(p Pairing) string {
-	if p.Recipe != nil {
-		return p.Recipe.Name
-	}
-	return p.GroceryItem.Name
-}
-
 // target builds the pairing for a rule's or learned target, or false when an
 // add-on recipe is missing, isn't an add-on, or has no serving sizes.
 func (d *pairingData) target(t PairingTarget, sub pairingSubject) (Pairing, bool) {

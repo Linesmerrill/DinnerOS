@@ -69,13 +69,19 @@ final class AppDependencies {
         // scrolled back into view would download again; card-sized URLs keep entries small.
         URLCache.shared = URLCache(memoryCapacity: 48 * 1024 * 1024, diskCapacity: 256 * 1024 * 1024)
         let transport = URLSessionTransport()
+        #if DEBUG
+            // UI tests can slow the put-away checklist's saves (QA_PREP_SAVE_DELAY_SECONDS).
+            let apiTransport = QASlowTransport.wrapping(transport, environment: ProcessInfo.processInfo.environment)
+        #else
+            let apiTransport: any HTTPTransport = transport
+        #endif
         let offline = OfflineStatus()
         self.offline = offline
         let responseCache = OfflineStatus.cache(reportingTo: offline)
         self.responseCache = responseCache
         Task.detached(priority: .background) { responseCache.prune() }
         let client = configuration.apiBaseURL.map {
-            APIClient(baseURL: $0, transport: transport, cache: responseCache)
+            APIClient(baseURL: $0, transport: apiTransport, cache: responseCache)
         }
         let authenticator: any BiometricAuthenticating
         var requiresBiometrics = true

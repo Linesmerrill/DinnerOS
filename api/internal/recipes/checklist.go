@@ -247,10 +247,16 @@ func checklistByStep(steps []InstructionStep, all []CookIngredient) []CookStepGr
 				prep = ""
 			}
 			// "thinly slice green pepper into strips": how it's cut comes after the name.
+			// "cut each pita into quarters": with no prep word before the
+			// name, the cut still needs its verb, so it never reads "into
+			// quarters" alone (Hark's build 123 review).
 			if tail := TrailingPrep(after); tail != "" {
-				if prep != "" {
+				switch {
+				case prep != "":
 					prep += " " + tail
-				} else {
+				case strings.HasPrefix(tail, "into "):
+					prep = "cut " + tail
+				default:
 					prep = tail
 				}
 			}
@@ -666,6 +672,7 @@ var prepFillers = map[string]bool{
 	"and": true, "or": true, "the": true, "a": true, "an": true, "then": true, "from": true, "half": true,
 	"of": true, "your": true, "remaining": true, "tsp": true, "tbsp": true, "cup": true, "cups": true,
 	"oz": true, "clove": true, "cloves": true, "lb": true, "g": true, "can": true, "cans": true,
+	"each": true,
 }
 
 // closeFillers may sit between a participle and its ingredient: "diced 1 Tbsp butter".

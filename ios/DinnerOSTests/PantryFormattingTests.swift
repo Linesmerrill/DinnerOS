@@ -56,6 +56,49 @@ struct PantryFormattingTests {
         #expect(PantryList.sections(items, search: "   ").count == 2)
     }
 
+    // MARK: - Expired items
+
+    /// Past its date, an item's pill says Expired and the Out filter shows it, whatever its status
+    /// says (Merrill, 1.0: Sour Cream "Expired" with an In Stock pill). Today, or a later date,
+    /// or no date, keeps its own status; an item marked out stays out.
+    @Test func anItemPastItsDateShowsAsExpiredAndOut() throws {
+        let today = try date(2026, 11, 30, hour: 9)
+        var yogurt = PantryFixtures.item(id: "2", name: "Greek Yogurt", expiresOn: "2026-11-29")
+        yogurt.storedOn = "2026-10-01"
+        let items = [
+            PantryFixtures.item(id: "1", name: "Sour Cream", expiresOn: "2026-11-27"),
+            yogurt,
+            PantryFixtures.item(id: "3", name: "Milk", expiresOn: "2026-11-30"),
+            PantryFixtures.item(id: "4", name: "Cheddar"),
+            PantryFixtures.item(id: "5", name: "Cream", status: .low, expiresOn: "2026-11-01"),
+            PantryFixtures.item(id: "6", name: "Butter", status: .out, expiresOn: "2026-11-01"),
+            PantryFixtures.item(id: "7", name: "Eggs", status: .low, expiresOn: "2026-12-10"),
+        ]
+        let shown = Dictionary(
+            uniqueKeysWithValues: items.map { ($0.displayName, $0.shownStatus(today: today, timeZone: denver)) })
+        #expect(shown["Sour Cream"] == .expired)
+        #expect(shown["Greek Yogurt"] == .expired)
+        #expect(shown["Milk"] == .status(.inStock))
+        #expect(shown["Cheddar"] == .status(.inStock))
+        #expect(shown["Cream"] == .expired)
+        #expect(shown["Butter"] == .status(.out))
+        #expect(shown["Eggs"] == .status(.low))
+        #expect(PantryShownStatus.expired.title == "Expired")
+        #expect(PantryShownStatus.status(.inStock).title == "In Stock")
+        #expect(items[0].isExpired(today: today, timeZone: denver))
+        #expect(!items[5].isExpired(today: today, timeZone: denver))
+
+        let ids = { (filter: PantryStatusFilter) in
+            PantryList.sections(items, status: filter, today: today, timeZone: denver).flatMap { $0.items.map(\.id) }
+        }
+        #expect(Set(ids(.out)) == ["1", "2", "5", "6"])
+        #expect(ids(.low) == ["7"])
+        #expect(ids(.all).count == items.count)
+        #expect(
+            PantryList.sections(items, search: "Sour cream", status: .out, today: today, timeZone: denver)
+                .flatMap { $0.items.map(\.id) } == ["1"])
+    }
+
     // MARK: - Expiry
 
     @Test(arguments: [

@@ -169,8 +169,12 @@ final class AppSweepQATests: XCTestCase {
             problems.append("Household (\(mode)): no version line")
             return
         }
-        if build.isEmpty || !version.label.hasSuffix(", build \(build)") {
-            problems.append("Household (\(mode)): reads “\(version.label)”, want build \(build)")
+        // The marketing version too, from VERSION (scripts/version.py), so a build can't go out
+        // saying the version that's already live (Hark, build 123).
+        let marketing = ProcessInfo.processInfo.environment["QA_MARKETING_VERSION"] ?? ""
+        let want = "Version \(marketing), build \(build)"
+        if build.isEmpty || marketing.isEmpty || version.label != want {
+            problems.append("Household (\(mode)): reads “\(version.label)”, want “\(want)”")
         }
     }
 

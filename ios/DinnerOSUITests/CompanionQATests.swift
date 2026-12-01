@@ -137,8 +137,8 @@ final class CompanionQATests: XCTestCase {
             problems.append("The suggestion \(inCard.frame) spills out of its card \(cardFrame)")
         }
         let serves = card.buttons.matching(NSPredicate(format: "label == 'More servings'")).firstMatch
-        if serves.exists, inCard.frame.minY < serves.frame.maxY - 1 {
-            problems.append("The suggestion isn’t under the card’s servings control")
+        if serves.exists, !suggestionPlacedByServings(inCard.frame, serves: serves.frame) {
+            problems.append("The suggestion isn’t under or beside the card’s servings control")
         }
         if !inCard.buttons["Add"].exists || !inCard.buttons["Not This Week"].exists {
             problems.append("The suggestion on the card has no Add or Not This Week")
@@ -147,6 +147,16 @@ final class CompanionQATests: XCTestCase {
             problems.append("“Goes well with your meals” still shows though the suggestion is on its card")
         }
         return problems
+    }
+
+    /// Under the servings control (`serves`, its More button), or on a wide card beside it, to
+    /// its right on the same line (Hark's build 123 review, round 11).
+    static func suggestionPlacedByServings(_ suggestion: CGRect, serves: CGRect) -> Bool {
+        let under = suggestion.minY >= serves.maxY - 1
+        let beside =
+            suggestion.minX >= serves.maxX - 1 && suggestion.minY < serves.maxY
+            && suggestion.maxY > serves.minY
+        return under || beside
     }
 }
 

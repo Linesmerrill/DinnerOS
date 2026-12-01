@@ -372,6 +372,9 @@ func lineSource(category string, item grocery.Item) LineSource {
 	src.Shares = item.Shares
 	src.AlsoCalled = item.AlsoCalled
 	src.Unsure = item.Unsure
+	if item.Expired != nil {
+		src.ExpiredNote = planning.ExpiredText(*item.Expired)
+	}
 	src.Added = len(item.Sources) == 0 && slices.ContainsFunc(item.Extras, func(e grocery.Extra) bool { return e.Origin == grocery.OriginAdded })
 	if item.OnHand != nil && item.Needed != nil {
 		src.OnHand = &Amount{Quantity: item.OnHand.Quantity.String(), Unit: item.OnHand.Unit.Code}

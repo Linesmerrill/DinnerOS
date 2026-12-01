@@ -2,7 +2,7 @@ import Foundation
 
 /// What `GET /auth/options` says the sign-in screen offers (decision 752).
 nonisolated struct SignInOptions: Decodable, Equatable, Sendable {
-    /// The server has the App Review account set up, so "Sign in with email" shows.
+    /// The server has the App Review account set up, so "Sign in with Email" shows.
     var reviewSignIn: Bool
 
     static let none = SignInOptions(reviewSignIn: false)

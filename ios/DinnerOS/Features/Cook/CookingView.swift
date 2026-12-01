@@ -427,7 +427,15 @@ private struct CookTitle: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(CookHeaderIDs.title)
     }
+}
+
+/// For the UI tests: the dish's name and its Serves and time line, which show on every recipe's
+/// cooking screen (Hark's build 123 review, round 11).
+enum CookHeaderIDs {
+    static let title = "cook.title"
+    static let facts = "cook.servesAndTime"
 }
 
 private struct CookHeader: View {
@@ -465,6 +473,7 @@ private struct CookHeader: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(CookHeaderIDs.facts)
             }
             .dsFadesAtBarEdge()
         }

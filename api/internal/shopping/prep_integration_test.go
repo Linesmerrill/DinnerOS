@@ -1,11 +1,13 @@
 package shopping
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/pantry"
 	"github.com/Linesmerrill/DinnerOS/api/internal/planning"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
+	"github.com/Linesmerrill/DinnerOS/api/internal/recommendations"
 )
 
 // prepFixture is the story's setup: the store's only ground beef is an
@@ -444,5 +447,116 @@ func TestIntegrationPrepSmallMeatSurplus(t *testing.T) {
 	}
 	if done.FrozenPortions != 2 || len(stock) != 1 || stock[0].Item.Quantity != "12" || stock[0].Item.Portions != 2 {
 		t.Fatalf("freezer = %+v, want one 12 oz item in two bags", stock)
+	}
+}
+
+// countingStore counts the reads a session is built from.
+type countingStore struct {
+	Store
+	handoffLists atomic.Int64
+}
+
+func (c *countingStore) ListHandoffs(ctx context.Context, householdID string, f HandoffFilter) ([]Handoff, error) {
+	c.handoffLists.Add(1)
+	return c.Store.ListHandoffs(ctx, householdID, f)
+}
+
+// countingFrozen counts freezer reads.
+type countingFrozen struct {
+	FrozenStockReader
+	reads atomic.Int64
+}
+
+func (c *countingFrozen) FrozenStock(ctx context.Context, householdID string) ([]pantry.FrozenItem, error) {
+	c.reads.Add(1)
+	return c.FrozenStockReader.FrozenStock(ctx, householdID)
+}
+
+// countingPlanner suggests one second meal per ingredient and counts the
+// requests, and the ingredients in each.
+type countingPlanner struct {
+	calls   atomic.Int64
+	queries atomic.Int64
+}
+
+func (c *countingPlanner) LeftoverPicksFor(
+	_ context.Context, _, _ string, queries []recommendations.LeftoverQuery, _ int,
+) ([]recommendations.LeftoverResult, error) {
+	c.calls.Add(1)
+	c.queries.Add(int64(len(queries)))
+	out := make([]recommendations.LeftoverResult, len(queries))
+	for i, q := range queries {
+		out[i].Picks = []recommendations.LeftoverPick{{RecipeID: "second-" + q.IngredientName, RecipeName: "More " + q.IngredientName, Day: "sat"}}
+	}
+	return out, nil
+}
+
+// A Done builds the week's session once and asks Autopilot for second meals
+// once, after the freeze, for every pack together. It used to build the
+// session twice, each pack asking on its own: twelve catalog reads for a
+// six-pack week, and half a minute a Done.
+func TestIntegrationPrepAnswerBuildsTheSessionOnce(t *testing.T) {
+	f, _ := prepFixture(t)
+	ctx := f.ctx
+	store := &countingStore{Store: f.svc.store}
+	frozen := &countingFrozen{FrozenStockReader: f.svc.frozen}
+	planner := &countingPlanner{}
+	f.svc.store, f.svc.frozen, f.svc.leftovers = store, frozen, planner
+	reset := func() {
+		store.handoffLists.Store(0)
+		frozen.reads.Store(0)
+		planner.calls.Store(0)
+		planner.queries.Store(0)
+	}
+
+	session, err := f.svc.PrepSession(ctx, testHousehold, testWeek)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.handoffLists.Load() != 1 || frozen.reads.Load() != 1 || planner.calls.Load() != 1 {
+		t.Errorf("reading the session: %d handoff lists, %d freezer reads, %d planner requests; want 1 each",
+			store.handoffLists.Load(), frozen.reads.Load(), planner.calls.Load())
+	}
+	card := prepCard(t, session, "Ground Beef")
+	if len(card.Pack.Suggestions) != 1 || card.Pack.Suggestions[0].RecipeName != "More Ground Beef" {
+		t.Errorf("suggestions = %+v", card.Pack.Suggestions)
+	}
+
+	for _, answer := range []string{"skip", "done"} {
+		reset()
+		var after PrepSession
+		var answered PrepCard
+		if answer == "skip" {
+			after, answered, err = f.svc.SkipPrepCard(ctx, f.actor, testWeek, card.ID)
+		} else {
+			after, answered, err = f.svc.CompletePrepCard(ctx, f.actor, testWeek, card.ID, PrepInput{})
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", answer, err)
+		}
+		// One build: the handoffs once, the freezer once to build and once
+		// after the write, and one planner request for all the packs.
+		if store.handoffLists.Load() != 1 {
+			t.Errorf("%s listed the handoffs %d times, want once", answer, store.handoffLists.Load())
+		}
+		if frozen.reads.Load() != 2 {
+			t.Errorf("%s read the freezer %d times, want twice (before and after the write)", answer, frozen.reads.Load())
+		}
+		if planner.calls.Load() != 1 || planner.queries.Load() != int64(len(after.Cards)) {
+			t.Errorf("%s asked the planner %d times for %d ingredients, want once for %d",
+				answer, planner.calls.Load(), planner.queries.Load(), len(after.Cards))
+		}
+		if len(answered.Pack.Suggestions) != 1 {
+			t.Errorf("%s: the answered card's suggestions = %+v", answer, answered.Pack.Suggestions)
+		}
+	}
+	// The returned session is the one a fresh read gives.
+	reset()
+	after, err := f.svc.PrepSession(ctx, testHousehold, testWeek)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := prepCard(t, after, "Ground Beef"); c.Status != PrepDone || c.FrozenItemID == "" || !c.Pack.Frozen {
+		t.Errorf("after Done, the card reads back as %+v", c)
 	}
 }

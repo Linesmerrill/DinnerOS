@@ -6,8 +6,9 @@ import XCTest
 ///
 /// A household of the test's own plans an Italian dinner tonight and a Thai one tomorrow, with a
 /// companion suggested for Italian meals. The suggestion must be inside the pasta's card under its
-/// servings control, the Thai card must keep the same room so the cards line up, and there must be
-/// no separate section. Not This Week then takes it off, and the cards still line up with no
+/// servings control (beside it on the iPad, so the card is at most 24 points taller), the Thai card must end at its own servings control (cards keep their own
+/// heights, top-aligned, and line up apart from the suggestion), and there must be no separate
+/// section. Not This Week then takes it off, and the cards still line up with no
 /// empty band under them.
 final class MealCardSuggestionQATests: XCTestCase {
     private var problems: [String] = []
@@ -74,17 +75,29 @@ final class MealCardSuggestionQATests: XCTestCase {
         }
         problems += MenuQAChecks.checkMealCardsLineUp(app, screen: screen)
         problems += MenuQAChecks.checkNoBlankBandUnderMeals(app, screen: screen)
-        // The Thai card ends at its servings control: no room kept for the pasta's suggestion
-        // (Hark, build 123: a 210-point empty band on the upright iPad).
-        let thaiFrame = thaiCard.descendants(matching: .any)[MenuQAChecks.cardFrameMarker].firstMatch
-        let thaiServes = thaiCard.buttons["More servings"].firstMatch
-        if thaiFrame.exists, thaiServes.exists, thaiFrame.frame.maxY - thaiServes.frame.maxY > 12 {
-            let gap = Int(thaiFrame.frame.maxY - thaiServes.frame.maxY)
-            problems.append("\(screen): \(gap) points of empty card under \(thai)’s servings control")
+        // The Thai card ends at its servings control, with no room kept for the pasta's suggestion
+        // (Hark, build 123: a 210-point empty band on the upright iPad). The blank-band check above
+        // measures that on every card now: the old check here measured the right card and its
+        // frame marker and passed, because the Thai card wasn't stretched. The band Hark saw was
+        // the row's height beside it, the pasta's suggestion (round 11). Cards keep their own
+        // heights, top-aligned.
+        if thaiCard.exists, !thaiCard.buttons["More servings"].firstMatch.exists {
+            problems.append("\(screen): \(thai) has no servings control")
         }
         // The reason names the meal.
-        if !suggestion.staticTexts["Goes with \(pasta)"].exists {
+        // On a wide card the reason is the line under the servings control and the suggestion.
+        let pastaCard = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix + entries.pasta))
+            .firstMatch
+        if !pastaCard.staticTexts["Goes with \(pasta)"].exists {
             problems.append("\(screen): the suggestion doesn’t say it goes with \(pasta)")
+        }
+        // The iPad's grid cards put it beside Serves: under it, the box made an empty band under
+        // the Thai card (Hark's build 123 review, round 11).
+        if UIDevice.current.userInterfaceIdiom == .pad,
+            !pastaCard.descendants(matching: .any)[MenuQAChecks.servingsWithSuggestion].exists
+        {
+            problems.append("\(screen): the suggestion isn’t beside \(pasta)’s servings control")
         }
         // The row whole above the tab bar: on a small iPhone the card is taller than the screen.
         bringWhole(suggestion, in: app)
