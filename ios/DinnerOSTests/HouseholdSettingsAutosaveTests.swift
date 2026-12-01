@@ -469,32 +469,6 @@ nonisolated enum SettingsFixtures {
     }
 }
 
-/// A `sleep` that returns only when the test wakes it, whatever it was asked for.
-@MainActor
-final class ManualSleeper {
-    private var sleepers: [CheckedContinuation<Void, Never>] = []
-    private(set) var requested: [Duration] = []
-
-    func sleep(_ duration: Duration) async {
-        requested.append(duration)
-        await withCheckedContinuation { sleepers.append($0) }
-    }
-
-    func wakeAll() {
-        let woken = sleepers
-        sleepers = []
-        woken.forEach { $0.resume() }
-    }
-
-    /// Lets woken tasks run until `count` of them are asleep again.
-    func waitForSleepers(_ count: Int) async throws {
-        for _ in 0..<1000 where sleepers.count < count {
-            await Task.yield()
-        }
-        #expect(sleepers.count == count)
-    }
-}
-
 /// The household endpoint as the autosave sees it: applies each PATCH and bumps `updatedAt`.
 @MainActor
 final class FakeSettingsServer {
@@ -562,7 +536,7 @@ struct AutosaveHarness {
         self.server = server
         autosave = HouseholdSettingsAutosave(
             household: server.household, canEdit: canEdit, now: { clock.now },
-            sleep: { await sleeper.sleep($0) },
+            sleep: { try await sleeper.sleep($0) },
             save: { try await server.save($0) })
     }
 }
