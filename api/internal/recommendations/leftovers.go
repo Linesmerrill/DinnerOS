@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot"
@@ -122,7 +124,17 @@ func (s *Service) LeftoverPicksFor(
 	if err != nil {
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
-	in, data, err := s.prepareInput(ctx, householdID, w, plan, DeviceSignals{})
+	profile, err := s.Profile(ctx, householdID)
+	if err != nil {
+		return nil, err
+	}
+	wc, err := s.WeekContext(ctx, householdID, w.String())
+	if err != nil {
+		return nil, err
+	}
+	// The prep checklist asks on every Done, so the catalog's derived
+	// attributes are kept between requests (catalog_cache.go).
+	in, data, err := s.buildInputFrom(ctx, householdID, w, profile, wc, plan, DeviceSignals{}, s.leftoverCatalog)
 	if err != nil {
 		return nil, err
 	}
@@ -140,12 +152,23 @@ func (s *Service) LeftoverPicksFor(
 		days = slices.DeleteFunc(days, func(d autopilot.Day) bool { return !slices.Contains(in.Preferences.PlanDays, d) })
 	}
 	uses := newIngredientUses(data, planned)
+	// Each ingredient is ranked on its own, from the shared input, so they
+	// rank side by side: the input is only read, and each writes its own
+	// result.
+	var wg sync.WaitGroup
+	limiter := make(chan struct{}, max(runtime.GOMAXPROCS(0), 1))
 	for i, q := range queries {
 		if out[i].Err != nil {
 			continue
 		}
-		out[i].Picks, out[i].Err = s.leftoverPicks(ctx, in, data, uses, days, q, limit)
+		wg.Add(1)
+		limiter <- struct{}{}
+		go func() {
+			defer func() { <-limiter; wg.Done() }()
+			out[i].Picks, out[i].Err = s.leftoverPicks(ctx, in, data, uses, days, q, limit)
+		}()
 	}
+	wg.Wait()
 	return out, nil
 }
 
@@ -169,11 +192,18 @@ func newIngredientUses(data inputData, planned map[string]bool) ingredientUses {
 		if planned[id] {
 			continue
 		}
-		for _, ing := range r.Ingredients {
+		keys := data.nameKeys[id]
+		for i, ing := range r.Ingredients {
 			if ing.IngredientID != "" {
 				add(u.byID, ing.IngredientID, id)
 			}
-			if name := ingredients.NormalizeName(ing.Name); name != "" {
+			var name string
+			if keys != nil {
+				name = keys[i]
+			} else {
+				name = ingredients.NormalizeName(ing.Name)
+			}
+			if name != "" {
 				add(u.byName, name, id)
 			}
 		}

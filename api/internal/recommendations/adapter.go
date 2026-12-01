@@ -48,6 +48,9 @@ var learningEventTypes = []events.Type{
 // proposals.
 type inputData struct {
 	byID map[string]recipes.Recipe
+	// nameKeys are each recipe's ingredients' normalized names, in order,
+	// when the catalog came from the cache; nil otherwise.
+	nameKeys map[string][]string
 	// context is the context the week was planned with.
 	context ProposalContext
 	// loc is the household's time zone, UTC when it has none.
@@ -86,14 +89,42 @@ func (d inputData) slot(s autopilot.Slot) Slot {
 // generic input. plan is the week being planned; its entries become fixed
 // meals. device are the signals a member's device sent for the week.
 func (s *Service) buildInput(ctx context.Context, householdID string, w planning.Week, profile Profile, wc WeekContext, plan planning.Plan, device DeviceSignals) (autopilot.Input, inputData, error) {
+	return s.buildInputFrom(ctx, householdID, w, profile, wc, plan, device, nil)
+}
+
+// buildInputFrom is buildInput, reading the catalog through cache when it is
+// set and the recipe reader can fingerprint the catalog (catalog_cache.go).
+func (s *Service) buildInputFrom(
+	ctx context.Context, householdID string, w planning.Week, profile Profile, wc WeekContext, plan planning.Plan,
+	device DeviceSignals, cache *catalogCache,
+) (autopilot.Input, inputData, error) {
+	scanner, _ := s.recipes.(catalogScanner)
+	if scanner == nil {
+		cache = nil
+	}
 	household, err := s.households.GetHousehold(ctx, householdID)
 	if err != nil {
 		return autopilot.Input{}, inputData{}, fmt.Errorf("load household: %w", err)
 	}
 	first := planning.Day(household.FirstDay())
-	catalog, err := s.recipes.Catalog(ctx, householdID)
-	if err != nil {
-		return autopilot.Input{}, inputData{}, fmt.Errorf("load catalog: %w", err)
+	var catalog []recipes.Recipe
+	type scanRead struct {
+		scan catalogScan
+		err  error
+	}
+	var scanned chan scanRead
+	if cache == nil {
+		if catalog, err = s.recipes.Catalog(ctx, householdID); err != nil {
+			return autopilot.Input{}, inputData{}, fmt.Errorf("load catalog: %w", err)
+		}
+	} else {
+		// The catalog is the largest read; it runs alongside the others.
+		scanned = make(chan scanRead, 1)
+		go func() {
+			var r scanRead
+			r.scan, r.err = cache.scan(ctx, scanner, householdID)
+			scanned <- r
+		}()
 	}
 	overrideList, err := s.store.ListOverrides(ctx, householdID)
 	if err != nil {
@@ -170,21 +201,45 @@ func (s *Service) buildInput(ctx context.Context, householdID string, w planning
 		Context:     wc.providerContext(s.pantryLow(ctx, householdID), s.pantryOnHand(ctx, householdID, s.now().UTC())),
 		WeekStart:   autopilot.Day(first),
 	}
-	data := inputData{byID: make(map[string]recipes.Recipe, len(catalog)), context: weekContext(w, first, household.TimeZone, household.OrderDay, device)}
-	data.context.apply(&in.Context)
 	bands := profile.bands()
+	var prepared []catalogRecipe
+	if scanned != nil {
+		r := <-scanned
+		if r.err != nil {
+			return autopilot.Input{}, inputData{}, fmt.Errorf("load catalog: %w", r.err)
+		}
+		prepared = cache.prepare(r.scan, overrides, bands)
+	} else {
+		prepared = make([]catalogRecipe, len(catalog))
+		for i, r := range catalog {
+			prepared[i].recipe = r
+			if r.IsAddon {
+				continue
+			}
+			var o *RecipeOverride
+			if found, ok := overrides[r.ID]; ok {
+				o = &found
+			}
+			prepared[i].item = attributes(r, o, bands).item(r)
+		}
+	}
+	data := inputData{byID: make(map[string]recipes.Recipe, len(prepared)), context: weekContext(w, first, household.TimeZone, household.OrderDay, device)}
+	data.context.apply(&in.Context)
 	addonIDs := map[string]bool{}
-	for _, r := range catalog {
+	for _, cr := range prepared {
+		r := cr.recipe
 		if r.IsAddon {
 			addonIDs[r.ID] = true
 			continue
 		}
-		var o *RecipeOverride
-		if found, ok := overrides[r.ID]; ok {
-			o = &found
-		}
-		in.Catalog = append(in.Catalog, attributes(r, o, bands).item(r))
+		in.Catalog = append(in.Catalog, cr.item)
 		data.byID[r.ID] = r
+		if cr.nameKeys != nil {
+			if data.nameKeys == nil {
+				data.nameKeys = make(map[string][]string, len(prepared))
+			}
+			data.nameKeys[r.ID] = cr.nameKeys
+		}
 		for _, week := range r.OrderWeeks {
 			in.History = append(in.History, autopilot.Interaction{ItemID: r.ID, Kind: autopilot.KindOrdered, Week: week})
 		}
