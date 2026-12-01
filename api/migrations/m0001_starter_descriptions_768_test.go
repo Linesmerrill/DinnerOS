@@ -148,7 +148,8 @@ func TestIntegrationStarterDescriptionsMigration(t *testing.T) {
 	if got := desc("recipes", ids["copy"]); got != mealKitWords {
 		t.Errorf("second start wrote: %q", got)
 	}
-	names, err := db.ListCollectionNames(ctx, bson.D{{Key: "name", Value: bson.D{{Key: "$regex", Value: "_backup_"}}}})
+	// Its own backups only: the region cuisine migration in All makes its own, once.
+	names, err := db.ListCollectionNames(ctx, bson.D{{Key: "name", Value: bson.D{{Key: "$regex", Value: "_backup_.*_desc768$"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
