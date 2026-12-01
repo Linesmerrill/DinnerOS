@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -48,6 +50,16 @@ func StarterRegionCuisines() Migration {
 		for n := range starterRegionCuisines {
 			names = append(names, n)
 		}
+		// Copies of both collections first (Merrill's rule for data changes), checked by count.
+		var backups []string
+		for _, name := range []string{"recipes", catalog.RecipesCollection} {
+			b, err := backUpAs(ctx, db, rec, name, time.Now(), "regioncuisines")
+			if err != nil {
+				return "", fmt.Errorf("backing up %s: %w", name, err)
+			}
+			backups = append(backups, fmt.Sprintf("%s (%d docs)", b.name, b.count))
+		}
+		log.Info(fmt.Sprintf("migration %s: backed up %s", StarterRegionCuisinesID, strings.Join(backups, " and ")))
 		counts := map[string]int{}
 		var changed []string
 		for _, name := range []string{"recipes", catalog.RecipesCollection} {
@@ -90,8 +102,8 @@ func StarterRegionCuisines() Migration {
 		if err := rec.Set(ctx, "stillHidden", hidden); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("gave %d recipes and %d Shared Recipes entries a cuisine in place of a region; %d Shared Recipes entries still show none",
-			counts["recipes"], counts[catalog.RecipesCollection], len(hidden)), nil
+		return fmt.Sprintf("backups %s; gave %d recipes and %d Shared Recipes entries a cuisine in place of a region; %d Shared Recipes entries still show none",
+			strings.Join(backups, " and "), counts["recipes"], counts[catalog.RecipesCollection], len(hidden)), nil
 	}}
 }
 

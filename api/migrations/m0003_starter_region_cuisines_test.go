@@ -125,4 +125,21 @@ func TestIntegrationStarterRegionCuisines(t *testing.T) {
 	if row["status"] != "done" || len(changed) != 5 || len(hidden) != 1 || hidden[0] != "Sesame Noodle Bowls" {
 		t.Errorf("row = %v", row)
 	}
+	// Both collections were copied first, once, with the cuisines from before.
+	day := time.Now().UTC().Format("20060102")
+	for coll, want := range map[string]int64{"recipes": 7, catalog.RecipesCollection: 3} {
+		name := coll + "_backup_" + day + "_regioncuisines"
+		if n, err := db.Collection(name).CountDocuments(ctx, bson.D{}); err != nil || n != want {
+			t.Errorf("%s holds %d docs (%v), want %d", name, n, err, want)
+		}
+	}
+	var before struct {
+		Cuisines []string `bson:"cuisines"`
+	}
+	if err := db.Collection("recipes_backup_"+day+"_regioncuisines").FindOne(ctx, bson.D{{Key: "_id", Value: ids["ginger"]}}).Decode(&before); err != nil || strings.Join(before.Cuisines, ",") != "East Asian" {
+		t.Errorf("backed up ginger cuisines = %v (%v), want East Asian", before.Cuisines, err)
+	}
+	if !strings.Contains(logs.String(), "migration starter-region-cuisines: backed up recipes_backup_"+day+"_regioncuisines (7 docs)") {
+		t.Errorf("logs = %q, want the backup line", logs.String())
+	}
 }

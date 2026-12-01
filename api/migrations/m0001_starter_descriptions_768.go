@@ -84,12 +84,19 @@ type backup struct {
 // than copying words this migration may already have changed. A copy cut
 // short is dropped and made again.
 func backUp(ctx context.Context, db *mongo.Database, rec *Record, name string, at time.Time) (backup, error) {
+	return backUpAs(ctx, db, rec, name, at, "desc768")
+}
+
+// backUpAs copies a collection into <name>_backup_<yyyymmdd>_<tag> once per
+// migration (the row remembers it, so a retry reuses it) and checks the copy's
+// count.
+func backUpAs(ctx context.Context, db *mongo.Database, rec *Record, name string, at time.Time, tag string) (backup, error) {
 	key := "backup_" + name
 	if done, ok := rec.Doc[key].(string); ok && done != "" {
 		n, err := db.Collection(done).CountDocuments(ctx, bson.D{})
 		return backup{done, n}, err
 	}
-	b := backup{name: fmt.Sprintf("%s_backup_%s_desc768", name, at.UTC().Format("20060102"))}
+	b := backup{name: fmt.Sprintf("%s_backup_%s_%s", name, at.UTC().Format("20060102"), tag)}
 	dst := db.Collection(b.name)
 	if err := dst.Drop(ctx); err != nil {
 		return b, err
