@@ -530,8 +530,10 @@ type sourceDoc struct {
 	Recipes []recipeRefDoc `bson:"recipes,omitempty"`
 	OnHand  *amountDoc     `bson:"onHand,omitempty"`
 	Unsure  bool           `bson:"unsure,omitempty"`
-	Needed  *amountDoc     `bson:"needed,omitempty"`
-	Added   bool           `bson:"added,omitempty"`
+	// ExpiredNote is LineSource.ExpiredNote.
+	ExpiredNote string     `bson:"expiredNote,omitempty"`
+	Needed      *amountDoc `bson:"needed,omitempty"`
+	Added       bool       `bson:"added,omitempty"`
 }
 
 type recipeRefDoc struct {
@@ -616,6 +618,7 @@ func newSourceDoc(s LineSource) sourceDoc {
 		d.Recipes = append(d.Recipes, recipeRefDoc(r))
 	}
 	d.Unsure = s.Unsure
+	d.ExpiredNote = s.ExpiredNote
 	d.Added = s.Added
 	if s.OnHand != nil && s.Needed != nil {
 		onHand, needed := newAmountDoc(s.OnHand.Quantity, s.OnHand.Unit), newAmountDoc(s.Needed.Quantity, s.Needed.Unit)
@@ -633,6 +636,7 @@ func (d sourceDoc) source() LineSource {
 		s.Recipes = append(s.Recipes, RecipeRef(r))
 	}
 	s.Unsure = d.Unsure
+	s.ExpiredNote = d.ExpiredNote
 	s.Added = d.Added
 	if d.OnHand != nil && d.Needed != nil {
 		s.OnHand = &Amount{Quantity: d.OnHand.Quantity, Unit: d.OnHand.Unit}

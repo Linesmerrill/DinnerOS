@@ -339,7 +339,11 @@ struct PantryItemDetailView: View {
             }
             Section {
                 LabeledContent("Status") {
-                    PantryStatusPill(status: item.status, isEstimated: item.isEstimatedLow)
+                    if item.isExpired() {
+                        PantryExpiredPill()
+                    } else {
+                        PantryStatusPill(status: item.status, isEstimated: item.isEstimatedLow)
+                    }
                 }
                 LabeledContent("Amount", value: PantryFormat.amount(item) ?? String(localized: "Not measured"))
                 if let size = item.unitSize {

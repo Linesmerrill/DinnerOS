@@ -985,6 +985,15 @@ func haveText(s LineSource) string {
 	return "You have " + keep.Replace(have) + " of the " + keep.Replace(need) + " needed."
 }
 
+// joinNote puts a note after an amount: "1 cup. Your sour cream expired.",
+// or the note alone when there's no amount.
+func joinNote(amount, note string) string {
+	if amount == "" {
+		return note
+	}
+	return amount + ". " + note
+}
+
 // packagesText is the count to buy: "1 × 16 oz", or "2 packages" when the
 // size is unknown.
 func packagesText(packages int, size *ingredients.Amount) string {
@@ -1024,7 +1033,10 @@ func (v *responseView) lineResponse(provider providers.Key, l HandoffLine, store
 	count, size := l.PackageCount(), amountFromSize(l.PackageSize)
 	count.Packages = l.Packages
 	resp.CoverageText = providers.CoverageText(count, size)
-	if have := haveText(l.LineSource); have != "" {
+	if l.ExpiredNote != "" {
+		// "1 × 8 oz covers 1 cup. Your sour cream expired."
+		resp.CoverageText = strings.TrimSuffix(resp.CoverageText, ".") + ". " + l.ExpiredNote
+	} else if have := haveText(l.LineSource); have != "" {
 		// "1 × 16 oz covers 8 oz" reads as buying 8 oz; say what's at home.
 		resp.CoverageText = packagesText(l.Packages, size) + ". " + have
 	}
@@ -1166,7 +1178,10 @@ func (v *responseView) proposalResponse(p Proposal, stored bool) ProposalRespons
 			er.Check = lineCheckResponse(e.Check)
 		}
 		er.Amounts, er.QuantityText = amounts(e.Amounts)
-		if have := haveText(e.LineSource); have != "" {
+		if e.ExpiredNote != "" {
+			// The whole amount is bought; the note says why.
+			er.QuantityText = joinNote(er.QuantityText, e.ExpiredNote)
+		} else if have := haveText(e.LineSource); have != "" {
 			if e.Unsure && er.QuantityText != "" {
 				// The amount still matters when nothing's known about what's at home.
 				have = er.QuantityText + ". " + have

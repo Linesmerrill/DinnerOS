@@ -119,7 +119,7 @@ struct CatalogRecipeDetailView: View {
                     } action: { frame in
                         if barFrame != frame { barFrame = frame }
                     }
-                    .dsEdgeFade(.top, height: bottomFade, eased: true)
+                    .dsEdgeFade(.top, height: bottomFade, eased: true, lightFrom: bottomFadeLightFrom)
             }
         }
         // The small title only once the large one has scrolled off: one title at a time.
@@ -308,6 +308,13 @@ struct CatalogRecipeDetailView: View {
         guard barFrame.height > 1, !peekRows.isEmpty else { return IngredientPeek.usualFade }
         let rows = peekRows.values.map { $0.moved(by: -restScrolled) }
         return IngredientPeek.fadeHeight(rows, barTop: barFrame.minY - scrollGlobalTop) ?? IngredientPeek.usualFade
+    }
+
+    /// Where that fade's veil lightens, past the row it cuts (`IngredientPeek.lightFrom`).
+    private var bottomFadeLightFrom: CGFloat? {
+        guard barFrame.height > 1, !peekRows.isEmpty else { return nil }
+        let rows = peekRows.values.map { $0.moved(by: -restScrolled) }
+        return IngredientPeek.lightFrom(rows, barTop: barFrame.minY - scrollGlobalTop, fadeHeight: bottomFade)
     }
 
     private func reportRow(_ id: String) {

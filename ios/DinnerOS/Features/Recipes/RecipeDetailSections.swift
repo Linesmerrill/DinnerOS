@@ -309,6 +309,30 @@ nonisolated enum IngredientPeek {
             .first { reads(rows, fadeTop: barTop - $0, barTop: barTop) }
     }
 
+    /// How far above the cut row's bottom the fade's veil lightens (`lightFrom`): under its
+    /// amount, over the rim of its photo.
+    static let lightenAbove: CGFloat = 4
+
+    /// Where the fade's veil lightens, in points down from the fade's top, for rows resting
+    /// where `rows` are under a fade `fadeHeight` tall over a bar starting at `barTop`
+    /// (`DSEdgeFade.cutStops(height:lightFrom:)`): just above the bottom of the row the fade
+    /// cuts. Its amount stays thickly veiled, so it never reads as whole; past it the gap and
+    /// the row after it show through a lighter veil. Under the thick veil the gap after the cut
+    /// row, the next photo's pale rim and the start of its name all read as nothing, a blank
+    /// band of 25 to 30 points wherever the bar crossed the row after it (Hark's build 123
+    /// review, round 11: Salt, then white, then Black Pepper sliced by the bar). `nil` when the
+    /// fade cuts no row, or ends before the cut row does.
+    static func lightFrom(_ rows: [Row], barTop: CGFloat, fadeHeight: CGFloat) -> CGFloat? {
+        let fadeTop = barTop - fadeHeight
+        let sorted = rows.sorted { $0.top < $1.top }
+        guard let first = sorted.first, first.nameBottom <= barTop - fadeRange.lowerBound - nameClear,
+            let cut = sorted.first(where: { $0.bottom > fadeTop + 0.5 })
+        else { return nil }
+        let from = max(cut.bottom - lightenAbove - fadeTop, cut.nameBottom + nameClear - fadeTop, 0)
+        guard from <= fadeHeight - DSEdgeFade.cutSolid - DSEdgeFade.lightTurn else { return nil }
+        return from
+    }
+
     /// How far to move a list that rests with `rows` where no fade height reads right
     /// (`fadeHeight`), so that one does: to the nearest place where a row's top lies on
     /// `restLine` (where a row rests whole under a pinned bar), within `allowed`. Positive moves

@@ -473,7 +473,7 @@ struct RecipeDetailView: View {
                 startCooking: recipe?.steps.isEmpty == false ? { showsCooking = true } : nil,
                 showsStartCooking: startCookingPlacement != .topBar,
                 stacksStartCooking: startCookingPlacement == .bottomRow,
-                fadeHeight: bottomFade
+                fadeHeight: bottomFade, fadeLightFrom: bottomFadeLightFrom
             )
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
@@ -642,6 +642,12 @@ struct RecipeDetailView: View {
     private var bottomFade: CGFloat {
         guard shownTab == .ingredients, let rest = ingredientRest else { return IngredientPeek.usualFade }
         return rest.fadeHeight(scrolled: restScrolled) ?? IngredientPeek.usualFade
+    }
+
+    /// Where that fade's veil lightens, past the row it cuts (`IngredientPeek.lightFrom`).
+    private var bottomFadeLightFrom: CGFloat? {
+        guard shownTab == .ingredients, let rest = ingredientRest else { return nil }
+        return IngredientPeek.lightFrom(rest.rows(scrolled: restScrolled), barTop: rest.barTop, fadeHeight: bottomFade)
     }
 
     /// How far to move a page resting on the Ingredients tab, picker pinned, where no fade height

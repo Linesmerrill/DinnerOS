@@ -460,6 +460,7 @@ extension XCTestCase {
     var publishesScreenshots: Bool {
         let published = [
             "AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests", "ShopPrepQATests",
+            "ExpiredPantryQATests", "PrepPutAwayQATests",
         ]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
     }

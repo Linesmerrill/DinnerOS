@@ -554,11 +554,14 @@ struct DSEdgeFade: View {
     /// through the first third of an even fade, and a tall fade that went solid early left a
     /// blank band above the bar (Hark's build 123 review, round 11).
     var eased = false
+    /// For a cutting fade: where its veil lightens, in points down from its start
+    /// (`cutStops(height:lightFrom:)`). `nil` holds one veil to the bar.
+    var lightFrom: CGFloat? = nil
 
     var body: some View {
         let stops =
             eased
-            ? Self.cutStops(height: height).map {
+            ? Self.cutStops(height: height, lightFrom: lightFrom).map {
                 Gradient.Stop(color: color.opacity($0.opacity), location: $0.location)
             }
             : [Gradient.Stop(color: color.opacity(0), location: 0), Gradient.Stop(color: color, location: 1)]
@@ -583,13 +586,24 @@ struct DSEdgeFade: View {
     nonisolated static let cutBite: CGFloat = 12
     nonisolated static let cutSolid: CGFloat = 4
     nonisolated static let cutHold: Double = 0.7
+    /// The lighter veil past `lightFrom`, and how many points it takes to get there: light
+    /// enough that a photo's pale rim (the separator color, 23 levels off white) and the start
+    /// of the next row still show through it, so the gap under the cut row is the only blank.
+    nonisolated static let lightHold: Double = 0.45
+    nonisolated static let lightTurn: CGFloat = 3
+    /// The shortest bite a lightened fade keeps before it turns.
+    nonisolated static let minBite: CGFloat = 4
 
     /// A cutting fade's opacity by location, from its start (0, clear) to the bar (1, solid), for
     /// a fade `height` tall. Up to `cutBite` + `cutSolid` tall it eases straight in,
     /// 1 − (1 − t)⁵, a sixth of the way already more than half solid. Taller, it holds at
     /// `cutHold` between the bite and the last `cutSolid` points, so what lies under it shows as
-    /// a faint veil rather than a solid band.
-    nonisolated static func cutStops(height: CGFloat) -> [(location: CGFloat, opacity: Double)] {
+    /// a faint veil rather than a solid band. With `lightFrom` (points down from its start, room
+    /// left for the turn above the solid end) the hold lightens to `lightHold` there, over
+    /// `lightTurn` points, the bite ending there if it's nearer than `cutBite`.
+    nonisolated static func cutStops(height: CGFloat, lightFrom: CGFloat? = nil)
+        -> [(location: CGFloat, opacity: Double)]
+    {
         let steps = 10
         guard height > cutBite + cutSolid else {
             return (0...2 * steps).map { step in
@@ -597,16 +611,29 @@ struct DSEdgeFade: View {
                 return (CGFloat(t), 1 - pow(1 - t, 5))
             }
         }
+        let lightStart = lightFrom.map { max($0, minBite) }.flatMap { $0 + lightTurn <= height - cutSolid ? $0 : nil }
+        let bite = min(cutBite, lightStart ?? cutBite)
         var stops: [(location: CGFloat, opacity: Double)] = []
         for step in 0...steps {
             let u = Double(step) / Double(steps)
-            stops.append((cutBite * CGFloat(u) / height, cutHold * (1 - pow(1 - u, 3))))
+            stops.append((bite * CGFloat(u) / height, cutHold * (1 - pow(1 - u, 3))))
+        }
+        var hold = cutHold
+        if let lightStart {
+            for step in 1...steps {
+                let v = Double(step) / Double(steps)
+                stops.append(
+                    (
+                        (lightStart + lightTurn * CGFloat(v)) / height,
+                        cutHold + (lightHold - cutHold) * (1 - cos(.pi * v)) / 2
+                    ))
+            }
+            hold = lightHold
         }
         let solidFrom = (height - cutSolid) / height
         for step in 0...steps {
             let v = Double(step) / Double(steps)
-            stops.append(
-                (solidFrom + (1 - solidFrom) * CGFloat(v), cutHold + (1 - cutHold) * (1 - cos(.pi * v)) / 2))
+            stops.append((solidFrom + (1 - solidFrom) * CGFloat(v), hold + (1 - hold) * (1 - cos(.pi * v)) / 2))
         }
         return stops
     }
@@ -635,11 +662,14 @@ extension View {
     /// (`DS.Size.edgeFade`) so its last row can come fully clear of the fade.
     func dsEdgeFade(
         _ edge: VerticalEdge, color: Color = DS.Colors.barBackground, height: CGFloat = DS.Size.edgeFade,
-        reportsCover: Bool = true, eased: Bool = false
+        reportsCover: Bool = true, eased: Bool = false, lightFrom: CGFloat? = nil
     ) -> some View {
         overlay(alignment: edge == .bottom ? .bottom : .top) {
-            DSEdgeFade(edge: edge, color: color, height: height, reportsCover: reportsCover, eased: eased)
-                .offset(y: edge == .bottom ? max(height, 0) : -max(height, 0))
+            DSEdgeFade(
+                edge: edge, color: color, height: height, reportsCover: reportsCover, eased: eased,
+                lightFrom: lightFrom
+            )
+            .offset(y: edge == .bottom ? max(height, 0) : -max(height, 0))
         }
     }
 }

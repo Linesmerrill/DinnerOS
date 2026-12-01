@@ -7,12 +7,12 @@ import Foundation
 /// the session is resumable and a household that never opens it loses nothing.
 nonisolated struct PrepSession: Decodable, Equatable, Sendable {
     let week: String
-    let headline: String
-    let pending: Int
-    let done: Int
-    let skipped: Int
+    fileprivate(set) var headline: String
+    fileprivate(set) var pending: Int
+    fileprivate(set) var done: Int
+    fileprivate(set) var skipped: Int
     let updatedAt: Date?
-    let cards: [PrepCard]
+    fileprivate(set) var cards: [PrepCard]
 
     /// `nothing_to_prep` when the week bought nothing oversized, which is an ordinary
     /// outcome and not an empty screen.
@@ -27,7 +27,7 @@ nonisolated struct PrepSession: Decodable, Equatable, Sendable {
     var hasWork: Bool { pending > 0 }
     var isEmpty: Bool { cards.isEmpty }
 
-    private let stateRaw: String
+    fileprivate var stateRaw: String
 
     private enum CodingKeys: String, CodingKey {
         case week, headline, pending, done, skipped, updatedAt, cards
@@ -121,7 +121,7 @@ nonisolated struct PrepCard: Decodable, Equatable, Sendable, Identifiable {
     var reminder: PrepReminder { PrepReminder(rawValue: reminderRaw) ?? .none }
     var isAnswered: Bool { status != .pending }
 
-    private let statusRaw: String
+    fileprivate var statusRaw: String
     private let reminderRaw: String
 
     private enum CodingKeys: String, CodingKey {
@@ -257,4 +257,76 @@ nonisolated struct PrepCardResult: Decodable, Equatable, Sendable {
 nonisolated struct CompletePrepCardRequest: Encodable, Sendable {
     /// Overrides the suggested count; omit it to take the suggestion.
     let portions: Int?
+}
+
+// MARK: - Answers saved in the background
+
+/// A card answered on this phone that the API hasn't confirmed yet. The checklist moves on at
+/// once; the answer is kept on the phone (so it survives the app closing) and sent in the
+/// background, oldest first, until the API takes it.
+nonisolated struct PendingPrepAnswer: Codable, Equatable, Sendable, Identifiable {
+    let id: UUID
+    let householdID: String
+    let week: String
+    let cardID: String
+    /// The card's name, for "Couldn't save Ground Pork."
+    let name: String
+    /// `done` or `skipped`.
+    let statusRaw: String
+    /// The bag count for a finished card; `nil` takes the suggestion.
+    let portions: Int?
+
+    init(
+        id: UUID = UUID(), householdID: String, week: String, cardID: String, name: String,
+        status: PrepCardStatus, portions: Int?
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.week = week
+        self.cardID = cardID
+        self.name = name
+        self.statusRaw = status.rawValue
+        self.portions = portions
+    }
+
+    var status: PrepCardStatus { PrepCardStatus(rawValue: statusRaw) ?? .done }
+}
+
+extension PrepCard {
+    /// The card as answered on this phone.
+    func answered(_ status: PrepCardStatus) -> PrepCard {
+        var card = self
+        card.statusRaw = status.rawValue
+        return card
+    }
+}
+
+extension PrepSession {
+    /// The session with answers the API hasn't confirmed yet laid over it, the newest answer
+    /// for a card winning, so the checklist, its counts and the banners read as the household
+    /// left them while the saves catch up. A response for an earlier card never undoes a later
+    /// one: the later answer is still waiting and still laid over it.
+    func applying(_ answers: [PendingPrepAnswer]) -> PrepSession {
+        guard !answers.isEmpty, !cards.isEmpty else { return self }
+        var latest: [String: PrepCardStatus] = [:]
+        for answer in answers where answer.week == week {
+            latest[answer.cardID] = answer.status
+        }
+        guard !latest.isEmpty else { return self }
+        var session = self
+        session.cards = cards.map { card in latest[card.id].map { card.answered($0) } ?? card }
+        guard session.cards != cards else { return self }
+        session.pending = session.cards.count(where: { $0.status == .pending })
+        session.done = session.cards.count(where: { $0.status == .done })
+        session.skipped = session.cards.count(where: { $0.status == .skipped })
+        session.stateRaw = session.pending == 0 ? State.finished.rawValue : State.ready.rawValue
+        // The API's own words for these counts (shopping/prep.go).
+        session.headline =
+            switch session.pending {
+            case 0: String(localized: "Everything’s put away.")
+            case 1: String(localized: "One thing to put away.")
+            default: String(localized: "\(session.pending) things to put away.")
+            }
+        return session
+    }
 }

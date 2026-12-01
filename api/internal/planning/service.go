@@ -40,6 +40,13 @@ type PantrySource interface {
 	GroceryPantry(ctx context.Context, householdID string) (grocery.PantryStock, error)
 }
 
+// DatedPantrySource is a PantrySource that decides what has expired by the
+// household's own calendar date (DateLayout) rather than UTC's.
+// *pantry.Service implements it.
+type DatedPantrySource interface {
+	GroceryPantryOn(ctx context.Context, householdID, today string) (grocery.PantryStock, error)
+}
+
 // SpecialtySource resolves the specialty ingredients (meal-kit blends,
 // sauces, and concentrates) among a grocery list's lines, with the
 // household's choices. *substitutes.Service implements it.
@@ -754,7 +761,7 @@ func (s *Service) GroceryList(ctx context.Context, householdID, week string) (Gr
 	}
 	var pantry grocery.Pantry = grocery.PantrySet{}
 	if s.pantry != nil && len(p.Entries) > 0 {
-		stock, err := s.pantry.GroceryPantry(ctx, householdID)
+		stock, err := s.groceryPantry(ctx, householdID)
 		if err != nil {
 			return GroceryList{}, fmt.Errorf("planning: load pantry: %w", err)
 		}
@@ -777,6 +784,26 @@ func (s *Service) GroceryList(ctx context.Context, householdID, week string) (Gr
 	g.PantryApplied = s.pantry != nil
 	g.SpecialtiesApplied = s.specialties != nil
 	return g, nil
+}
+
+// groceryPantry reads the pantry for a grocery list. An item dated before
+// the household's today counts as none at home, by its own time zone when the
+// household can be read.
+func (s *Service) groceryPantry(ctx context.Context, householdID string) (grocery.PantryStock, error) {
+	dated, ok := s.pantry.(DatedPantrySource)
+	if !ok {
+		return s.pantry.GroceryPantry(ctx, householdID)
+	}
+	loc := time.UTC
+	if s.households != nil {
+		hh, err := s.households.GetHousehold(ctx, householdID)
+		if err != nil {
+			s.log().WarnContext(ctx, "read household time zone", "householdId", householdID, "error", err)
+		} else {
+			loc = thawLocation(hh.TimeZone)
+		}
+	}
+	return dated.GroceryPantryOn(ctx, householdID, s.now().In(loc).Format(time.DateOnly))
 }
 
 // weekNeeds is what a plan's meals need, before the pantry: the lines of

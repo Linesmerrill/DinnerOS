@@ -7,6 +7,10 @@ import SwiftUI
 /// to keep out, then one frosted card per freezer bag. **Freeze** and **Skip** move to the
 /// next card, and a household that closes it half way finds it where it left it. Doing
 /// nothing is still fine — nothing is recorded until a card is answered.
+///
+/// An answer moves to the next card at once: the store keeps it on the phone and saves it in
+/// the background, so the checklist never waits on the network (build 123: each Done took about
+/// 30 seconds). A save that keeps failing says so above the card, with Try Again.
 struct PrepSessionSheet: View {
     @Environment(ShoppingStore.self) private var shopping
     @Environment(MealPlanner.self) private var planner
@@ -16,6 +20,11 @@ struct PrepSessionSheet: View {
     @State private var bags: Int?
     @State private var isBusy = false
     @State private var errorMessage: String?
+    /// When the last answer was tapped, until the next item shows: for the UI tests' timing
+    /// (PrepPutAwayQATests), shown only as a QA marker.
+    @State private var answeredAt: ContinuousClock.Instant?
+    @State private var stepMilliseconds: Int?
+    @State private var steps = 0
 
     private var cards: [PrepCard] { shopping.prepSession?.cards ?? [] }
     private var card: PrepCard? { index < cards.count ? cards[index] : nil }
@@ -31,8 +40,23 @@ struct PrepSessionSheet: View {
                         Button("Done") { dismiss() }
                     }
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let problem = shopping.prepSaveProblem {
+                        PrepSaveNotice(message: problem.message, retry: shopping.retryPrepSavesNow)
+                    }
+                }
         }
         .onAppear { startAtFirstUnanswered() }
+        // The next item (or the summary) is on screen: how long since the tap.
+        .task(id: card?.id ?? "summary") {
+            guard QAMarkers.isOn, let answeredAt else { return }
+            stepMilliseconds = Int((ContinuousClock.now - answeredAt) / .milliseconds(1))
+            steps += 1
+            self.answeredAt = nil
+        }
+        .qaMarker(
+            "prep.step", label: stepMilliseconds.map { "step \(steps): \($0) ms" } ?? "",
+            isShown: stepMilliseconds != nil, behind: true)
     }
 
     @ViewBuilder
@@ -57,8 +81,8 @@ struct PrepSessionSheet: View {
                 if canEdit {
                     PrepActionBar(
                         presentation: presentation, isBusy: isBusy,
-                        finish: { Task { await finish(card, bags: presentation.bags) } },
-                        skip: { Task { await skip(card) } })
+                        finish: { finish(card, bags: presentation.bags) },
+                        skip: { skip(card) })
                 }
             }
         } else {
@@ -113,28 +137,20 @@ struct PrepSessionSheet: View {
         session.cards.firstIndex { $0.status == .skipped }
     }
 
-    private func finish(_ card: PrepCard, bags: Int) async {
-        // Zero bags means "nothing to seal"; sending 0 would ask the API for its suggestion.
-        await answer {
-            try await shopping.completePrepCard(card, portions: card.freezable && bags > 0 ? bags : nil)
-        }
-    }
-
-    private func skip(_ card: PrepCard) async {
-        await answer { try await shopping.skipPrepCard(card) }
-    }
-
-    private func answer(_ work: () async throws -> PrepCard) async {
-        isBusy = true
-        defer { isBusy = false }
+    /// Shown as finished at once; the store saves it in the background.
+    private func finish(_ card: PrepCard, bags: Int) {
+        if QAMarkers.isOn { answeredAt = .now }
         errorMessage = nil
-        do {
-            _ = try await work()
-            advance()
-        } catch is CancellationError {
-        } catch {
-            errorMessage = HouseholdStore.message(for: error)
-        }
+        // Zero bags means "nothing to seal"; sending 0 would ask the API for its suggestion.
+        shopping.completePrepCard(card, portions: card.freezable && bags > 0 ? bags : nil)
+        advance()
+    }
+
+    private func skip(_ card: PrepCard) {
+        if QAMarkers.isOn { answeredAt = .now }
+        errorMessage = nil
+        shopping.skipPrepCard(card)
+        advance()
     }
 
     /// Moves to the next card nobody has answered, or to the summary.
@@ -437,6 +453,34 @@ private struct PrepActionBar: View {
         .padding(.horizontal)
         .padding(.vertical, DS.Space.sm)
         .background(.bar)
+    }
+}
+
+/// "Couldn't save Ground Pork. Trying again." A quiet line under the checklist, never in the
+/// way: the answer is kept and retried on its own, and Try Again only hurries it.
+struct PrepSaveNotice: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: DS.Space.sm) {
+            Image(systemName: "exclamationmark.arrow.circlepath")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Space.xs)
+            Button("Try Again", action: retry)
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.borderless)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, DS.Space.s)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
     }
 }
 

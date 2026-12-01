@@ -387,6 +387,10 @@ type LineSource struct {
 	// Unsure is grocery.Item.Unsure: at home in an amount the pantry can't
 	// measure, so bought.
 	Unsure bool
+	// ExpiredNote says why a line the pantry had is bought after all: its
+	// item expired or is past its best-by date (planning.ExpiredText, from
+	// grocery.Item.Expired). Empty otherwise.
+	ExpiredNote string
 	// Added is true for an item a member added by hand and no meal needs:
 	// its amount is a count of packages (usuals.go).
 	Added bool

@@ -472,6 +472,21 @@ func newGroceryListResponse(g GroceryList) GroceryListResponse {
 // bought rather than assumed to be enough (decision 629).
 const UnsureText = "In your pantry, but we couldn’t tell how much is left."
 
+// ExpiredText is the note on an item bought because the pantry's is past its
+// date: "Your sour cream expired." or "Your Greek yogurt is past its best-by
+// date." The 1.0 app shows it where it shows what's at home, so it needs no
+// app update.
+func ExpiredText(e grocery.Expired) string {
+	name := ingredients.InSentence(e.Name)
+	if name == "" {
+		name = "pantry item"
+	}
+	if e.BestBy {
+		return "Your " + name + " is past its best-by date."
+	}
+	return "Your " + name + " expired."
+}
+
 // newGroceryItemResponse renders one aggregated item. Skipped items go through
 // it too, so the review screen sees the same amounts, recipes, and provenance
 // as the list would have shown.
@@ -482,6 +497,8 @@ func newGroceryItemResponse(item grocery.Item) GroceryItemResponse {
 		Recipes: make([]GroceryRecipeResponse, 0, len(item.Sources)),
 	}
 	switch {
+	case item.Expired != nil:
+		ir.OnHandText = ExpiredText(*item.Expired)
 	case item.Unsure:
 		ir.OnHandText = UnsureText
 	case item.OnHand != nil:

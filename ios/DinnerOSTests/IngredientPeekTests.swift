@@ -172,4 +172,119 @@ struct IngredientPeekTests {
             #expect(height - solidFrom <= 12.5, "height \(height)")
         }
     }
+
+    // MARK: No blank band under the cut row, at any resting place
+
+    /// How much of a recipe row shows against the background, line by line, as the screenshot
+    /// check measures it (the most a line's pixels differ, 0 to 255): the name's letters, the
+    /// amount's grey ones, and a pale photo's rim (the separator color on white, 23 levels).
+    private func contrast(at y: CGFloat, rows: [IngredientPeek.Row]) -> Double {
+        rows.map { row -> Double in
+            if y >= row.top + 8 && y <= row.nameBottom { return 200 }
+            if y >= row.nameBottom + 4 && y <= row.top + 42 { return 120 }
+            if y >= row.top && y <= row.bottom { return 23 }
+            return 0
+        }.max() ?? 0
+    }
+
+    /// The fade's opacity `y` points down the screen, read off its stops.
+    private func opacity(
+        at y: CGFloat, stops: [(location: CGFloat, opacity: Double)], fadeTop: CGFloat, height: CGFloat
+    )
+        -> Double
+    {
+        guard y > fadeTop else { return 0 }
+        let at = (y - fadeTop) / height
+        guard at < 1 else { return 1 }
+        for (a, b) in zip(stops, stops.dropFirst()) where at >= a.location && at <= b.location {
+            let span = b.location - a.location
+            return span > 0 ? a.opacity + (b.opacity - a.opacity) * Double((at - a.location) / span) : b.opacity
+        }
+        return 1
+    }
+
+    /// The tallest stretch, from the cut row's name down to the bar, where nothing shows through
+    /// the fade by more than 10 levels: the screenshot check's blank band.
+    private func tallestBlank(rows: [IngredientPeek.Row], barTop: CGFloat, height: CGFloat, lightFrom: CGFloat?)
+        -> CGFloat
+    {
+        let fadeTop = barTop - height
+        guard let cut = rows.first(where: { $0.bottom > fadeTop + 0.5 }) else { return 0 }
+        let stops = DSEdgeFade.cutStops(height: height, lightFrom: lightFrom)
+        var tallest: CGFloat = 0
+        var run: CGFloat = 0
+        var y = cut.nameBottom.rounded(.up)
+        while y + 1 <= barTop {
+            let shows =
+                contrast(at: y + 0.5, rows: rows)
+                * (1 - opacity(at: y + 0.5, stops: stops, fadeTop: fadeTop, height: height))
+            run = shows < 10 ? run + 1 : 0
+            tallest = max(tallest, run)
+            y += 1
+        }
+        return tallest
+    }
+
+    /// Wherever the rows rest against the bar, a whole row's pitch of places, the fade the page
+    /// picks leaves no blank band taller than 24 points between the cut row's name and the bar:
+    /// past the cut row its veil lightens, so the gap is the only blank and the next row's rim
+    /// and name show (Hark's build 123 review, round 11: Salt, then 28 points of white, then
+    /// Black Pepper sliced by the bar on a large iPhone; 25 on the Duo). One veil all the way
+    /// down left that band at some of these places.
+    @Test func noRestingPlaceLeavesABlankBand() {
+        let rows = recipeRows(14)
+        var unlightened: CGFloat = 0
+        for step in 0..<124 {
+            let barTop = rows[6].top + 20 + CGFloat(step) / 2
+            guard let height = IngredientPeek.fadeHeight(rows, barTop: barTop) else { continue }
+            let lightFrom = IngredientPeek.lightFrom(rows, barTop: barTop, fadeHeight: height)
+            let blank = tallestBlank(rows: rows, barTop: barTop, height: height, lightFrom: lightFrom)
+            #expect(blank <= 24, "bar at \(barTop - rows[6].top) into a row: \(blank) points blank, fade \(height)")
+            unlightened = max(unlightened, tallestBlank(rows: rows, barTop: barTop, height: height, lightFrom: nil))
+        }
+        #expect(unlightened > 24)
+    }
+
+    /// The veil lightens just above the bottom of the row the fade cuts, never over its name;
+    /// not at all where the fade cuts no row, or ends with the row.
+    @Test func theVeilLightensPastTheCutRow() {
+        let rows = recipeRows(14)
+        let barTop = rows[6].top + 79
+        let height = IngredientPeek.fadeHeight(rows, barTop: barTop) ?? 0
+        let cut = rows[6]
+        let lightFrom = IngredientPeek.lightFrom(rows, barTop: barTop, fadeHeight: height)
+        #expect(lightFrom.map { abs(barTop - height + $0 - (cut.bottom - IngredientPeek.lightenAbove)) < 0.01 } == true)
+        // The whole list above the fade: nothing cut.
+        #expect(IngredientPeek.lightFrom(rows, barTop: rows[13].bottom + 40, fadeHeight: 20) == nil)
+        // The bar just under the cut row: no room to lighten.
+        #expect(IngredientPeek.lightFrom(rows, barTop: cut.bottom + 2, fadeHeight: 30) == nil)
+    }
+
+    /// A lightened cutting fade: clear at its start, solid at the bar, its stops in order; the
+    /// thick veil down to where it lightens, the light one from the turn to the solid end.
+    @Test func aLightenedFadeHoldsTwoVeils() {
+        for height in stride(from: CGFloat(24), through: 72, by: 1) {
+            for lightFrom in stride(
+                from: CGFloat(4), through: height - DSEdgeFade.cutSolid - DSEdgeFade.lightTurn, by: 2)
+            {
+                let stops = DSEdgeFade.cutStops(height: height, lightFrom: lightFrom)
+                #expect(stops.first?.location == 0 && stops.first?.opacity == 0)
+                #expect(abs((stops.last?.location ?? 0) - 1) < 0.0001 && abs((stops.last?.opacity ?? 0) - 1) < 0.0001)
+                #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.location <= $1.location + 0.000_001 })
+                for stop in stops where stop.location * height <= lightFrom + 0.01 {
+                    #expect(stop.opacity <= DSEdgeFade.cutHold + 0.0001)
+                }
+                for stop in stops
+                where stop.location * height >= lightFrom + DSEdgeFade.lightTurn - 0.01
+                    && stop.location * height <= height - DSEdgeFade.cutSolid + 0.01
+                {
+                    #expect(abs(stop.opacity - DSEdgeFade.lightHold) < 0.0001, "height \(height), from \(lightFrom)")
+                }
+            }
+        }
+        // No room for the turn above the solid end: one veil, as before.
+        #expect(
+            DSEdgeFade.cutStops(height: 30, lightFrom: 25).map(\.opacity)
+                == DSEdgeFade.cutStops(height: 30).map(\.opacity))
+    }
 }
