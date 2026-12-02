@@ -131,16 +131,18 @@ struct WalmartPageStateTests {
     }
 
     @Test func aBlankPageSaysItDidntLoadWhenTimeIsUp() async throws {
+        // The test ends the timer's wait itself, so a busy runner can't make it late.
+        let sleeper = ManualSleeper()
         let page = WalmartBrowserPage()
-        page.timeout = 0.1
+        page.sleep = { try await sleeper.sleep($0) }
         page.load(lime)
         page.committed()
-        // Wait for the timer, up to 5 s: a fixed short sleep misses it when the whole suite runs.
-        let deadline = Date().addingTimeInterval(5)
-        while page.state != .failed(.didntLoad), Date() < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(page.state == .failed(.didntLoad))
+        try await sleeper.waitForSleepers(1)
+        #expect(sleeper.requested == [.seconds(WalmartPageLoad.timeout)])
+        #expect(page.state == .loading)
+
+        sleeper.wakeAll()
+        #expect(await eventually { page.state == .failed(.didntLoad) })
     }
 
     @Test func theStandInPageShowsAtOnce() {

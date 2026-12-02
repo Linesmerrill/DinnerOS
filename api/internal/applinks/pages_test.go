@@ -16,7 +16,7 @@ func TestStaticPages(t *testing.T) {
 		path string
 		want []string
 	}{
-		{path: HomePath, want: []string{"<title>DinnerOS</title>", `href="/privacy"`, "mailto:" + ContactEmail}},
+		{path: HomePath, want: []string{"<title>DinnerOS</title>", `href="` + AppStoreURL + `"`, `href="/privacy"`, "mailto:" + ContactEmail}},
 		{path: PrivacyPath, want: []string{
 			"Privacy policy", "Sign in with Apple", "MongoDB Atlas", "Heroku", "Resend",
 			"Delete Account", "never sells", "mailto:" + ContactEmail, PrivacyEffectiveDate,

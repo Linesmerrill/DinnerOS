@@ -33,6 +33,7 @@ func renderStaticPage(tmpl *template.Template, appName string) staticPage {
 	err := tmpl.Execute(&buf, map[string]any{
 		"AppName":       appName,
 		"ContactEmail":  ContactEmail,
+		"AppStoreURL":   AppStoreURL,
 		"EffectiveDate": PrivacyEffectiveDate,
 		"PrivacyPath":   PrivacyPath,
 		"Style":         template.CSS(pageStyle), //nolint:gosec // constant
@@ -93,7 +94,7 @@ var homePage = template.Must(template.New("home").Parse(`<!doctype html>
 <p class="brand">{{.AppName}}</p>
 <h1>Plan the week's dinners together</h1>
 <p class="lead">{{.AppName}} is an iPhone app for households to plan dinners, build one grocery list, keep track of the pantry, and cook with less guesswork.</p>
-<p class="note">{{.AppName}} is in testing on TestFlight with friends and family.</p>
+<p class="note"><a href="{{.AppStoreURL}}">Download {{.AppName}} from the App Store.</a></p>
 <p><a href="{{.PrivacyPath}}">Privacy policy</a></p>
 <p class="fine">Questions? Email <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.</p>
 </main>

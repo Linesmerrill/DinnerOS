@@ -266,8 +266,8 @@ final class WalmartBrowserPage {
     @ObservationIgnored fileprivate weak var webView: WKWebView?
     @ObservationIgnored private var pending: URL?
     @ObservationIgnored private var contentCheck: Task<Void, Never>?
-    /// How long a load may stay blank; the tests shorten it.
-    @ObservationIgnored var timeout: TimeInterval = WalmartPageLoad.timeout
+    /// How the blank-page timer waits; the tests wake it themselves.
+    @ObservationIgnored var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     func load(_ url: URL) {
         loadState.start()
@@ -322,9 +322,9 @@ final class WalmartBrowserPage {
     /// Fails the load if the page is still blank when its time is up.
     private func startTimer() {
         let attempt = loadState.attempt
-        let timeout = timeout
+        let sleep = sleep
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(timeout))
+            try? await sleep(.seconds(WalmartPageLoad.timeout))
             self?.loadState.timedOut(attempt: attempt)
         }
     }
