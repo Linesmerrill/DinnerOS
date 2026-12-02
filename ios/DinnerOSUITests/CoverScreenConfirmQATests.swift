@@ -265,21 +265,49 @@ final class CoverScreenConfirmQATests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Puts the keyboard away: its Done bar when it has one, else Return, else a tap on the
-    /// sheet's title.
+    /// Puts the keyboard away the way a person would: its Done bar when it has one, else a tap
+    /// outside the field (every sheet here uses keyboardDismissal, which puts the keyboard away on
+    /// a tap that lands outside a text field), else Return.
+    ///
+    /// On the Duo's cover screen Add to Pantry opens with the keyboard up on Name and no Done bar
+    /// (build 124 matrix c124-y-1, both Duo configs; Hark's build 123 shot pantry-add-an-item shows
+    /// the same). The old fallbacks failed there: Return only moved on to Amount, and the "title"
+    /// it tapped was the Pantry screen's, behind the sheet (hit point {-1, -1}).
     @MainActor
     private func putKeyboardAway(_ app: XCUIApplication) {
         let keyboard = app.keyboards.firstMatch
         guard keyboard.waitForExistence(timeout: 2) else { return }
-        let top = keyboard.frame.minY
-        let bar = app.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.first {
-            $0.isHittable && $0.frame.minY >= top - 100
+        // The bar's Done is the lowest Done resting just above the keyboard (the sheet's own Done,
+        // if any, is up in its bar), found by its frame and tapped at its middle.
+        func doneBar() -> XCUIElement? {
+            let top = keyboard.exists ? keyboard.frame.minY : app.frame.maxY
+            return app.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex
+                .filter {
+                    let frame = $0.frame
+                    return !frame.isEmpty && frame.minY >= top - 100 && frame.maxY <= top + 8
+                        && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+                }
+                .max { $0.frame.minY < $1.frame.minY }
         }
-        if let bar { bar.tap() }
-        if !waitGone(keyboard, timeout: 2) { app.typeText("\n") }
-        if !waitGone(keyboard, timeout: 2), let title = app.navigationBars.staticTexts.allElementsBoundByIndex.last {
-            title.tap()
+        if let bar = doneBar() {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if waitGone(keyboard, timeout: 2) { return }
         }
+        print("QA-INFO: no keyboard Done bar that worked; keyboard top \(keyboard.frame.minY)")
+        // A tap outside the field: the form's left margin, beside the rows (they start 16 to 20
+        // points in), just under the sheet's bar, where nothing else takes the tap.
+        let screen = app.frame
+        let barBottom = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+            .filter { !$0.isEmpty && $0.minY >= screen.minY && $0.minY < screen.minY + screen.height * 0.2 }
+            .map(\.maxY).max() ?? screen.minY + screen.height * 0.12
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 6, dy: barBottom + 40))
+            .tap()
+        if waitGone(keyboard, timeout: 2) { return }
+        // Return, then the Done bar the next field may bring (Add to Pantry's Amount has one).
+        app.typeText("\n")
+        if waitGone(keyboard, timeout: 2) { return }
+        doneBar()?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         _ = waitGone(keyboard, timeout: 2)
     }
 

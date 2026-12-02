@@ -31,20 +31,39 @@ final class ScreensQATests: XCTestCase {
         app.launchEnvironment["QA_MARKERS"] = "1"
         app.launch()
         let subject = app.textFields["Subject"]
+        let person = QAPeople.subject("Maya Rivera")
+        let signIn = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Developer sign-in'")).firstMatch
         if subject.waitForExistence(timeout: 8) {
             subject.tap()
             subject.press(forDuration: 1.0)
             if app.menuItems["Select All"].waitForExistence(timeout: 2) { app.menuItems["Select All"].tap() }
-            subject.typeText(QAPeople.subject("Maya Rivera"))
+            subject.typeText(person)
         } else {
             XCTFail("Already signed in: uninstall the app before this test")
             return
         }
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Developer sign-in'")).firstMatch.tap()
+        // Signs in only once the whole run-unique subject is in. On the Duo (build 124 rerun,
+        // duo-dark) the button was tapped while it still read "Developer sign-in as Maya Riv": the
+        // field had only "maya-riv", a subject an earlier run had already set up, so sign-in went
+        // past Set Up Your Household straight to the welcome and Join with a Code wasn't there.
+        let typed = NSPredicate(format: "value == %@", person)
+        if XCTWaiter.wait(for: [expectation(for: typed, evaluatedWith: subject)], timeout: 5) != .completed {
+            subject.press(forDuration: 1.0)
+            if app.menuItems["Select All"].waitForExistence(timeout: 2) { app.menuItems["Select All"].tap() }
+            subject.typeText(person)
+        }
+        XCTAssertEqual(subject.value as? String, person, "The sign-in subject didn’t take the whole name")
+        let fullLabel = NSPredicate(format: "label ENDSWITH %@", "Maya Rivera")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [expectation(for: fullLabel, evaluatedWith: signIn)], timeout: 5), .completed,
+            "Developer sign-in reads “\(signIn.label)”, not the whole name")
+        signIn.tap()
 
         XCTAssertTrue(app.staticTexts["Set Up Your Household"].waitForExistence(timeout: 15))
         shot(app, "First run › Set Up Your Household")
-        app.staticTexts["Join with a Code"].tap()
+        let join = app.staticTexts["Join with a Code"].firstMatch
+        XCTAssertTrue(join.waitForExistence(timeout: 5), "Set Up Your Household has no Join with a Code")
+        join.tap()
         // The pushed screen, settled: its code field is on screen and the push has finished.
         let codeField = app.textFields.firstMatch
         _ = codeField.waitForExistence(timeout: 5)

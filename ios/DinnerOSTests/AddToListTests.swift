@@ -182,13 +182,17 @@ struct AddToListTests {
         #expect(harness.transport.requests(to: itemsPath(week)).isEmpty)
     }
 
+    /// The usuals' reload waits on a sleeper only the test wakes, so this never times a real
+    /// wait: Add to List must answer while the reload is still asleep (it ran 34 s under a
+    /// parallel run when it timed a 3 s server against the clock, build 124).
     @Test func addToListSaysSoWithoutWaitingForTheUsualsToReload() async throws {
         let slow = OnlineFlag()
+        let sleeper = ManualSleeper()
         let transport = StubTransport { request in
             let path = request.url?.path() ?? ""
             if path.hasSuffix("/usuals") {
                 // A big week's list, worked out on the server before the usuals answer.
-                if slow.isOn { try await Task.sleep(for: .seconds(3)) }
+                if slow.isOn { try await sleeper.sleep(.seconds(3)) }
                 return (200, UsualsFixtures.usualsJSON)
             }
             return request.httpMethod == "POST" ? (200, Self.addedRecipeJSON) : (204, Data())
@@ -200,12 +204,21 @@ struct AddToListTests {
         await store.load(week: week, householdID: "household-1")
         slow.turnOn()
 
-        let started = ContinuousClock.now
-        let outcome = try await store.addRecipe(
-            id: "recipe-1", name: "Test Kitchen Tacos", servings: 4, week: week, householdID: "household-1")
+        let result = AddResult()
+        let adding = Task {
+            result.outcome = try await store.addRecipe(
+                id: "recipe-1", name: "Test Kitchen Tacos", servings: 4, week: week, householdID: "household-1")
+        }
+        // Said and done while the usuals are still reloading.
+        #expect(await eventually { result.outcome != nil }, "Add to List waited for the usuals to reload")
+        #expect(result.outcome != .queued)
+        #expect(await eventually { sleeper.sleeping == 1 }, "The usuals didn’t reload after the add")
+        sleeper.wakeAll()
+        _ = try? await adding.value
+    }
 
-        #expect(outcome != .queued)
-        #expect(ContinuousClock.now - started < .seconds(1))
+    @MainActor private final class AddResult {
+        var outcome: UsualsStore.AddOutcome?
     }
 
     @Test func aToastWhoseWaitIsCancelledStays() async {

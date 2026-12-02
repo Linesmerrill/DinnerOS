@@ -24,6 +24,34 @@ enum LeftoverMenu {
     }
 }
 
+extension LeftoverMenu {
+    /// A Shop line's menu with its Leftovers row. With "Always Have It" there, the two share one
+    /// "Pantry" row: a line in two meals ran past the bottom of a small iPhone and the iPhone
+    /// Duo's cover screen with Leftovers as a group of its own (build 124). Otherwise Leftovers
+    /// joins the "Already Have It" group, or ends the menu when there's none.
+    static func joined(_ items: [DSMenuItem], leftovers: DSMenuItem) -> [DSMenuItem] {
+        var items = items
+        if let always = items.firstIndex(where: { $0.id == ShopRemoveOptions.alwaysHaveIdentity }) {
+            var alwaysRow = items[always]
+            alwaysRow.group = nil
+            var choices = leftovers.submenu
+            if !choices.isEmpty { choices[0].group = leftovers.title }
+            items[always] = DSMenuItem.submenu(
+                String(localized: "Pantry"), systemImage: "cabinet", group: items[always].group,
+                items: [alwaysRow] + choices)
+            return items
+        }
+        var row = leftovers
+        if let have = items.lastIndex(where: { $0.group == String(localized: "Already Have It") }) {
+            row.group = nil
+            items.insert(row, at: have + 1)
+        } else {
+            items.append(row)
+        }
+        return items
+    }
+}
+
 // MARK: - Pantry item
 
 /// The pantry item's "Leftovers" choice. A change is saved at once, apart from Save.

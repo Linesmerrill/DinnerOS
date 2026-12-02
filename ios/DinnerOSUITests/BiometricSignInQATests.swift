@@ -195,7 +195,16 @@ final class BiometricSignInQATests: XCTestCase {
             let toggle = cell.switches.firstMatch
             return [text, button, toggle].first { $0.exists && !$0.label.isEmpty }?.label ?? "row"
         }
-        let starts = RowLayoutQAChecks.wordStarts(image, rows: cells.map(\.frame))
+        // A row with a line under its title (Join the Beta) is measured on its title: its middle
+        // fell between the lines, on the top of the second line's "G", which starts right of the
+        // letter's own left edge, so a row in line read 2 points right (build 124, iPad on its
+        // side: Join the Beta at 368 with its "J" at 365.5, like every other row's first letter).
+        let starts = RowLayoutQAChecks.wordStarts(
+            image,
+            rows: cells.map { cell in
+                let frame = cell.frame
+                return frame.height > 60 ? CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 48) : frame
+            })
         let measured = zip(names, starts).map { name, start in "\(name): \(start.map { "\(Int($0))" } ?? "?")" }
         print("QA-INFO: \(screen): words start at \(measured)")
         guard cells.count >= 2 else { return ["\(screen): fewer than two rows in view to line up"] }

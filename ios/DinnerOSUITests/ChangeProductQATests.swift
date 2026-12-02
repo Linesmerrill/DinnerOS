@@ -168,6 +168,9 @@ final class ChangeProductQATests: XCTestCase {
         }
         XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
         for _ in 0..<6 { scrollBack(app) }
+        // The iPhone Duo's cover screen is short: six drags left the tacos' row above the screen
+        // and the bowls' row first (build 124). Back until the tacos' row is there.
+        for _ in 0..<10 where !salsaRow(buying: mild, in: app).exists { scrollBack(app) }
 
         // The tacos' own row: just for the tacos (checked) or every recipe, never the bowls,
         // which have a row of their own; and it can go back to the usual product.

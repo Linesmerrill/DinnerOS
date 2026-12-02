@@ -563,20 +563,27 @@ extension XCTestCase {
             print("QA-NOTE: \(name): Walmart bar fade \(note.exists ? note.label : "not reported")")
             let scrim = XCUIApplication().descendants(matching: .any)["qa.tabBarFade"].firstMatch
             print("QA-NOTE: \(name): tab bar fade \(scrim.exists ? scrim.label : "not reported")")
-            let problems = FadeQAChecks.checkTextLines(XCUIApplication(), screen: name)
-            // Known for build 124: Shop reads its rows whole, so a row taller than the fade can
-            // hide, or a footer beside a row, can still rest half under it (listed for Hark).
-            // The test carries on past it: with continueAfterFailure off, an expected failure
-            // still ended the test there as a pass, so ExpiredPantryQATests never reached the
-            // Pantry on three of four configs (build 124).
-            let continued = continueAfterFailure
-            continueAfterFailure = true
-            defer { continueAfterFailure = continued }
-            XCTExpectFailure(
-                "Shop: a tall row or footer can rest half under the fade (known, build 125)", strict: false
-            ) {
-                for problem in problems { XCTFail("QA-FADE: \(problem)") }
-            }
+            expectKnownShopFade(FadeQAChecks.checkTextLines(XCUIApplication(), screen: name))
+        }
+    }
+
+    /// Reports text resting half under Shop's fades as the known Shop issue, not a hard failure.
+    /// Known for build 124: Shop reads its rows whole, so a row taller than the fade can hide, or
+    /// a footer beside a row, can still rest half under it (listed for Hark). For Shop only.
+    ///
+    /// The test carries on past it: with continueAfterFailure off, an expected failure still
+    /// ended the test there as a pass, so ExpiredPantryQATests never reached the Pantry on three
+    /// of four configs (build 124).
+    @MainActor
+    func expectKnownShopFade(_ problems: [String]) {
+        guard !problems.isEmpty else { return }
+        let continued = continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = continued }
+        XCTExpectFailure(
+            "Shop: a tall row or footer can rest half under the fade (known, build 125)", strict: false
+        ) {
+            for problem in problems { XCTFail("QA-FADE: \(problem)") }
         }
     }
 

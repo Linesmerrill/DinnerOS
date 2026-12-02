@@ -22,9 +22,13 @@ final class VersionAndBetaQATests: XCTestCase {
 
         // 1. The version line, at the end of the tab, reads "Version 1.1.0, build 124" to
         // VoiceOver and copies when tapped.
+        // On a short screen (the SE, the Duo's cover screen) the tab is two pages long and the
+        // list doesn't build the version line until it scrolls near it (build 124 matrix: the
+        // list ended at Account, under the tab bar), so a person scrolls to it and so does this.
         let version = app.buttons["household.version"].firstMatch
-        XCTAssertTrue(version.waitForExistence(timeout: 10), "No version line on the Household tab")
+        XCTAssertTrue(app.buttons["Members"].firstMatch.waitForExistence(timeout: 10), "The Household tab didn’t load")
         reveal(version, in: app, maxSwipes: 12)
+        XCTAssertTrue(version.waitForExistence(timeout: 5), "No version line at the end of the Household tab")
         XCTAssertTrue(version.isHittable, "The version line can’t be tapped")
         XCTAssertTrue(
             version.label.range(of: #"^Version \S+, build \S+$"#, options: .regularExpression) != nil,

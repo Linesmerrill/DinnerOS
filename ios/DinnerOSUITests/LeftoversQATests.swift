@@ -88,9 +88,15 @@ final class LeftoversQATests: XCTestCase {
         ] {
             reveal(options, in: app)
             options.tap()
-            let leftovers = app.buttons["Leftovers"].firstMatch
-            XCTAssertTrue(leftovers.waitForExistence(timeout: 5), "The line’s menu has no Leftovers")
-            leftovers.tap()
+            // Leftovers shares the Pantry row with Always Have It, so a line in two meals fits
+            // a small iPhone (build 124).
+            let pantry = app.buttons.matching(identifier: "dsMenu.submenu").matching(
+                NSPredicate(format: "label == 'Pantry'")
+            ).firstMatch
+            XCTAssertTrue(pantry.waitForExistence(timeout: 5), "The line’s menu has no Pantry row")
+            pantry.tap()
+            XCTAssertTrue(app.buttons["Always Have It"].waitForExistence(timeout: 5), "Pantry has no Always Have It")
+            XCTAssertTrue(app.staticTexts["Leftovers"].exists, "Pantry has no Leftovers heading")
             let choice = app.buttons[title].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "Leftovers has no \(title)")
             if shot { snap(app, "Shop › Leftovers (\(mode))") }

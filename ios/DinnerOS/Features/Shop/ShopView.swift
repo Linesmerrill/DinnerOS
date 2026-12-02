@@ -1174,7 +1174,7 @@ private struct ReadyLineRow: View {
             items += more
         }
         if let leftovers, households.access?.can(.pantryEdit) == true {
-            items.append(LeftoverMenu.item(for: line.name, store: leftovers))
+            items = LeftoverMenu.joined(items, leftovers: LeftoverMenu.item(for: line.name, store: leftovers))
         }
         return items
     }
@@ -1538,6 +1538,9 @@ struct ShopRemoveOptions {
     var alsoCalled: [SameItemName] = []
     var notTheSame: ((SameItemName) -> Void)? = nil
 
+    /// The "Always Have It" row's id, so the Leftovers row can join it (`LeftoverMenu.joined`).
+    static let alwaysHaveIdentity = "have|always"
+
     /// The menu row that opens the Same As picker; the picker's title says the same.
     static let sameAsTitle = String(localized: "Same As Another Item…")
 
@@ -1571,7 +1574,9 @@ struct ShopRemoveOptions {
         ]
         if let alwaysHave {
             have.append(
-                DSMenuItem(title: String(localized: "Always Have It"), systemImage: "cabinet", action: alwaysHave))
+                DSMenuItem(
+                    title: String(localized: "Always Have It"), systemImage: "cabinet",
+                    identity: Self.alwaysHaveIdentity, action: alwaysHave))
         }
         var skip: [DSMenuItem] = []
         if let skipForMeal, lineMeals.count > 1 {

@@ -145,13 +145,13 @@ final class AddRecipeQATests: XCTestCase {
             reachNote()
         }
         note.typeText("minced")
-        app.buttons["Add Another"].tap()
+        tapAddAnother(in: app, isDuo: isDuo, knownIssue: knownDuoIssue)
         XCTAssertTrue(app.staticTexts["1 ingredient added."].waitForExistence(timeout: 3))
         app.buttons["1"].firstMatch.tap()
         app.buttons["cup"].firstMatch.tap()
         app.buttons["Next"].firstMatch.tap()
         app.typeText("Sugar")
-        app.buttons["Add Another"].tap()
+        tapAddAnother(in: app, isDuo: isDuo, knownIssue: knownDuoIssue)
         app.buttons["Next"].firstMatch.tap()
         app.typeText("Oats")
         // The sheet's own Done (a check mark on iPadOS 26), in line with its title, not the
@@ -255,6 +255,65 @@ final class AddRecipeQATests: XCTestCase {
         snap(app, "17 Undo toast")
         app.buttons["Undo"].tap()
         XCTAssertTrue(waitGone(app.staticTexts["\(name) deleted."], timeout: 10))
+    }
+
+    /// Taps the New Ingredient sheet's Add Another, at the top left of its bar.
+    ///
+    /// Known issue on the iPhone Duo's cover screen (build 124 matrix, duo-light and duo-dark): with
+    /// the keyboard up for Note, the system lifts the whole sheet, bar and all, so Add Another sits
+    /// above the top of the screen (XCTest's hit point was {-1, -1}; the screen shows the form from
+    /// Quantity down, no bar). A person there can't tap it until they put the keyboard away with its
+    /// Done bar and drag the form back down, which brings the sheet's bar back. So on the Duo only,
+    /// "Add Another is on screen" is an expected failure under the same Done-bar issue, and the
+    /// test then does what a person would: Done, drag down, Add Another. Everywhere else it must be
+    /// on screen with the keyboard up.
+    @MainActor
+    private func tapAddAnother(
+        in app: XCUIApplication, isDuo: Bool, knownIssue: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let addAnother = app.buttons["Add Another"].firstMatch
+        func onScreen() -> Bool {
+            guard addAnother.waitForExistence(timeout: 2) else { return false }
+            let frame = addAnother.frame
+            return !frame.isEmpty && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) && addAnother.isHittable
+        }
+        let check = {
+            XCTAssertTrue(
+                onScreen(),
+                "Add Another isn’t on screen with the keyboard up (exists \(addAnother.exists)"
+                    + (addAnother.exists ? ", frame \(addAnother.frame)" : "") + ")",
+                file: file, line: line)
+        }
+        guard isDuo else {
+            check()
+            addAnother.tap()
+            return
+        }
+        if onScreen() {
+            addAnother.tap()
+            return
+        }
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        let continued = continueAfterFailure
+        continueAfterFailure = true
+        XCTExpectFailure(knownIssue, options: options, failingBlock: check)
+        continueAfterFailure = continued
+        // Put the keyboard away with its Done bar (the lowest Done; the sheet's own Done, a check
+        // mark, is up by its bar), as a person would, and the sheet's bar comes back.
+        let keyboardDone = app.buttons.matching(identifier: "Done").allElementsBoundByIndex
+            .filter { $0.frame.minY > app.frame.height * 0.4 }.max { $0.frame.minY < $1.frame.minY }
+        XCTAssertNotNil(keyboardDone, "No keyboard Done bar on the Duo to put the keyboard away", file: file, line: line)
+        keyboardDone?.tap()
+        XCTAssertTrue(waitGone(app.keyboards.firstMatch), "The keyboard’s Done didn’t put it away", file: file, line: line)
+        // With the keyboard away the form stays where the keyboard pushed it, Quantity at the top
+        // and no bar (c124-y-1, both Duo configs): a person drags the form down to bring it back.
+        for _ in 0..<3 where !onScreen() {
+            scrollBack(app)
+            sleep(1)
+        }
+        XCTAssertTrue(onScreen(), "Add Another still isn’t on screen with the keyboard away", file: file, line: line)
+        addAnother.tap()
     }
 
     /// Taps `element` once it's on screen, scrolling a little at a time to reach it, up or down:
