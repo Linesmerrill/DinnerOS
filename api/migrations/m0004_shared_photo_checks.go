@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -26,6 +27,12 @@ const photoQueueBatch = 500
 // photo passes, Shared Recipes shows placeholder art for it.
 func SharedPhotoChecks() Migration {
 	return Migration{ID: SharedPhotoChecksID, Run: func(ctx context.Context, db *mongo.Database, rec *Record, log *slog.Logger) (string, error) {
+		// A dated copy of Shared Recipes first, checked by count, once (Merrill's rule for data changes).
+		b, err := backUpAs(ctx, db, rec, catalog.RecipesCollection, time.Now(), "photochecks")
+		if err != nil {
+			return "", fmt.Errorf("backing up %s: %w", catalog.RecipesCollection, err)
+		}
+		log.Info(fmt.Sprintf("migration %s: backed up %s (%d docs)", SharedPhotoChecksID, b.name, b.count))
 		coll := db.Collection(catalog.RecipesCollection)
 		queued := 0
 		for {
@@ -57,6 +64,6 @@ func SharedPhotoChecks() Migration {
 				return "", err
 			}
 		}
-		return fmt.Sprintf("queued %d Shared Recipes photos for the explicit-image check", queued), nil
+		return fmt.Sprintf("backup %s (%d docs); queued %d Shared Recipes photos for the explicit-image check", b.name, b.count, queued), nil
 	}}
 }
