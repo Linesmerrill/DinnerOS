@@ -1027,7 +1027,12 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			Prep: strings.TrimSpace(prep),
 		})
 		if m.leftOut {
-			note := "You skip the " + m.name + "."
+			// Plain words for a skip: "Skipping cilantro this time." (Hark's
+			// build 124 review: "You skip the Cilantro." read oddly).
+			note := "Skipping " + ingredients.InSentence(m.name) + "."
+			if m.leftOutOnce {
+				note = "Skipping " + ingredients.InSentence(m.name) + " this time."
+			}
 			if !noted[note] {
 				noted[note] = true
 				out.Notes = append(out.Notes, StepNote{Kind: NoteLeftOut, SpecialtyID: m.specialtyID, Text: note})

@@ -13,9 +13,11 @@ struct RecipeCustomizeSection: View {
                 Label("Customize Your Meal", systemImage: "arrow.triangle.swap")
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
+                    .dsRestText(.lines, font: .title3.weight(.semibold))
                 Text("Swap the protein or double it.")
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
+                    .dsRestText(.lines, font: .subheadline)
             }
             // Fades out whole under the pinned picker, and never rests half faded under it
             // (Hark's review, build 122 round 5).
@@ -51,9 +53,12 @@ struct RecipeCustomizeSection: View {
                 .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
             IngredientPhoto(url: choice.thumbnailURL(in: group), name: choice.label, size: 40)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
+                // At rest the bottom bar's fade lies between these lines, never over one
+                // (`DSRestText`): the name reads whole, the amount under it whole or hidden.
                 Text(choice.label)
                     .font(.headline)
                     .foregroundStyle(Color.primary)
+                    .dsRestText(.lines, font: .headline)
                 HStack(spacing: DS.Space.xs) {
                     if !choice.amountText.isEmpty {
                         Text(choice.amountText)
@@ -64,6 +69,8 @@ struct RecipeCustomizeSection: View {
                         MenuChip(text: badge, isProminent: true)
                     }
                 }
+                // The amount and its badge ("2x") are one line.
+                .dsRestText(.whole)
             }
             Spacer(minLength: 0)
         }

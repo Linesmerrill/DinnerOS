@@ -8,46 +8,29 @@ struct WelcomeView: View {
     let canAddRecipe: Bool
     let choose: (Welcome.Choice) -> Void
 
+    @Environment(\.dsSheetStyle) private var sheetStyle
+
+    /// An iPad's sheet (and the Duo's full screen) keeps its size whatever the content: the
+    /// sections spread out to fill it, instead of leaving about 140 empty points above Start
+    /// Planning (Hark's build 124 review, iPad on its side).
+    /// By the device, not the size class: inside an iPad's form sheet the width is compact.
+    private var fills: Bool {
+        sheetStyle == .cover || UIDevice.current.userInterfaceIdiom == .pad
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.xxl) {
-                VStack(alignment: .leading, spacing: DS.Space.s) {
-                    Image(systemName: "fork.knife.circle.fill")
-                        .font(DS.Typography.largeTitle)
-                        .imageScale(.large)
-                        .foregroundStyle(DS.Colors.accent)
-                        .accessibilityHidden(true)
-                    Text("Welcome to DinnerOS")
-                        .font(DS.Typography.largeTitle)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(
-                        hasRecipes ? "Your recipe library is ready." : "Let’s get some recipes in."
-                    )
-                    .font(DS.Typography.subtitle)
-                    .foregroundStyle(DS.Colors.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if fills {
+                // The whole welcome with its sections spread out when it fits, else scrolling
+                // (large text).
+                ViewThatFits(in: .vertical) {
+                    sections
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    ScrollView { sections }
                 }
-                VStack(alignment: .leading, spacing: DS.Space.ml) {
-                    point("calendar", "Pick dinners for the week.")
-                    point("cart", "Get one grocery list for all of them.")
-                    point("frying.pan", "Cook step by step, with timers.")
-                }
-                VStack(spacing: DS.Space.sm) {
-                    option(
-                        LocalizedStringKey(SharedRecipes.title), systemImage: SharedRecipes.systemImage,
-                        detail: "Add recipes other households share.", choice: .browseShared)
-                    if canAddRecipe {
-                        option(
-                            "Add a Recipe", systemImage: "square.and.pencil",
-                            detail: "Write your own or import one from a website.", choice: .addRecipe)
-                    }
-                }
+            } else {
+                ScrollView { sections }
             }
-            // The same side margins as the footer, so the cards and Start Planning line up.
-            .padding(.horizontal, DS.Space.l)
-            .padding(.vertical, DS.Space.xxl)
-            .dsReadableWidth()
         }
         // The footer is the sheet's own color and spans its full width (build 121).
         .dsBottomBar {
@@ -59,6 +42,59 @@ struct WelcomeView: View {
             .buttonStyle(.dsPrimary(fullWidth: true))
         }
         .interactiveDismissDisabled(false)
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                Image(systemName: "fork.knife.circle.fill")
+                    .font(DS.Typography.largeTitle)
+                    .imageScale(.large)
+                    .foregroundStyle(DS.Colors.accent)
+                    .accessibilityHidden(true)
+                Text("Welcome to DinnerOS")
+                    .font(DS.Typography.largeTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(
+                    hasRecipes ? "Your recipe library is ready." : "Let’s get some recipes in."
+                )
+                .font(DS.Typography.subtitle)
+                .foregroundStyle(DS.Colors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            gap
+            VStack(alignment: .leading, spacing: DS.Space.ml) {
+                point("calendar", "Pick dinners for the week.")
+                point("cart", "Get one grocery list for all of them.")
+                point("frying.pan", "Cook step by step, with timers.")
+            }
+            gap
+            VStack(spacing: DS.Space.sm) {
+                option(
+                    LocalizedStringKey(SharedRecipes.title), systemImage: SharedRecipes.systemImage,
+                    detail: "Add recipes other households share.", choice: .browseShared)
+                if canAddRecipe {
+                    option(
+                        "Add a Recipe", systemImage: "square.and.pencil",
+                        detail: "Write your own or import one from a website.", choice: .addRecipe)
+                }
+            }
+        }
+        // The same side margins as the footer, so the cards and Start Planning line up.
+        .padding(.horizontal, DS.Space.l)
+        .padding(.vertical, DS.Space.xxl)
+        .dsReadableWidth()
+    }
+
+    /// The space between the sections: fixed on a phone, shared out to fill an iPad's sheet.
+    @ViewBuilder
+    private var gap: some View {
+        if fills {
+            Spacer(minLength: DS.Space.xxl)
+        } else {
+            Color.clear.frame(height: DS.Space.xxl)
+        }
     }
 
     /// A line with its icon in the shared icon column, so the three lines start together.

@@ -130,11 +130,23 @@ struct IngredientPhoto: View {
     @State private var showsPlaceholder = false
 
     var body: some View {
+        let fit = IngredientPhotoFit(url: url)
         Circle()
             .fill(DS.Colors.thumbnailFill)
             .frame(width: size, height: size)
             .overlay {
-                CachedImage(key: ImageKey(url: url, pointWidth: size, scale: displayScale)) {
+                // A photo with no dish of its own sits on a drawn one, like the rest.
+                if let plate = fit.plateScale {
+                    Circle()
+                        .fill(IngredientPhotoPlate.color)
+                        .frame(width: size * plate, height: size * plate)
+                }
+            }
+            .overlay {
+                CachedImage(
+                    key: ImageKey(url: url, pointWidth: size, scale: displayScale), contentMode: fit.contentMode,
+                    imageScale: fit.photoScale
+                ) {
                     fallbackGlyph
                 } fallback: {
                     // Only the fallback counts: the same tile also waits behind a loading photo.
@@ -158,6 +170,11 @@ struct IngredientPhoto: View {
     private var fallbackGlyph: some View {
         IngredientFallbackGlyph(name: name, size: size)
     }
+}
+
+/// The plate drawn under a photo shot with no dish: the light gray of the catalog's own plates.
+enum IngredientPhotoPlate {
+    static let color = Color(red: 0.91, green: 0.92, blue: 0.93)
 }
 
 /// What every ingredient thumbnail shows without a photo (a recipe's ingredients, its choices,

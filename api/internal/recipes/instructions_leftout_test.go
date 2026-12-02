@@ -27,7 +27,7 @@ func TestAnnotateMarksALeftOutIngredientInsteadOfDeletingIt(t *testing.T) {
 	if len(segs) != 2 || segs[0].LeftOut || !segs[1].LeftOut || segs[1].Amount != nil || segs[1].Text != "cilantro" {
 		t.Errorf("segments = %+v, want rice as usual and cilantro marked left out without an amount", segs)
 	}
-	if len(first.Notes) != 1 || first.Notes[0].Kind != NoteLeftOut || first.Notes[0].Text != "You skip the Cilantro." {
+	if len(first.Notes) != 1 || first.Notes[0].Kind != NoteLeftOut || first.Notes[0].Text != "Skipping cilantro." {
 		t.Errorf("notes = %+v, want one left-out note", first.Notes)
 	}
 	if first.LeftOut {
@@ -50,7 +50,9 @@ func TestAnnotateMarksALeftOutIngredientInsteadOfDeletingIt(t *testing.T) {
 
 // The cooking checklist has no row for a skipped ingredient: not all
 // together, not in Have Ready, not under the step that names it (build 123,
-// Merrill's iPad review). The step still says "You skip the Cilantro."
+// Merrill's iPad review). The step still says "Skipping cilantro this time."
+// for a skip just this once, "Skipping cilantro." otherwise (Hark's build
+// 124 review: "You skip the Cilantro." read oddly).
 func TestChecklistLeavesOutSkippedIngredients(t *testing.T) {
 	r := instructionRecipe(
 		[]RecipeIngredient{
@@ -82,7 +84,11 @@ func TestChecklistLeavesOutSkippedIngredients(t *testing.T) {
 				t.Errorf("%+v: step 2 group = %+v, want none", lo, g)
 			}
 		}
-		if n := resp.Steps[0].Notes; len(n) != 1 || n[0].Text != "You skip the Cilantro." {
+		want := "Skipping cilantro."
+		if lo.Once {
+			want = "Skipping cilantro this time."
+		}
+		if n := resp.Steps[0].Notes; len(n) != 1 || n[0].Text != want {
 			t.Errorf("%+v: step notes = %+v", lo, n)
 		}
 		// The recipe page still knows it's skipped, so it can offer Put Back.

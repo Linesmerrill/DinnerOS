@@ -38,6 +38,8 @@ final class AppSweepQATests: XCTestCase {
             let tabShot = capture(app)
             keep(tabShot, "\(tab) (\(mode))")
             checkScreen(app, "\(tab) (\(mode))")
+            // Send List near the top, in view as Shop opens, for a household with a store too.
+            if tab == "Shop" { problems += ShopQAChecks.checkSendListInView(app, screen: "\(tab) (\(mode))") }
             if tab == "Pantry" { checkPantrySearch(app, mode: mode) }
             checkNothingMissing(app, tab: tab, mode: mode)
             visitRows(app, tab: tab, mode: mode)
@@ -69,8 +71,39 @@ final class AppSweepQATests: XCTestCase {
         let short = row.split(separator: " ").last.map(String.init) ?? row
         // The shot shows the row it's named for (Hark's build 123 review, round 12: two Pantry
         // shots read as swapped).
-        keep(capture(app), "\(tab) › scrolled to \(short) (\(mode))", showing: [row])
+        let shot = capture(app)
+        let name = "\(tab) › scrolled to \(short) (\(mode))"
+        problems += Self.headerShowsNothingBehind(app, image: shot.image, tab: tab, screen: name)
+        keep(shot, "\(tab) › scrolled to \(short) (\(mode))", showing: [row])
     }
+
+    /// With the list scrolled under it, the tab's header beside its title is one plain color:
+    /// the bar material let the rows' text and photos show through, blurred (Hark's build 124
+    /// review, Shop and Pantry on a large iPhone). Phones only: an iPad's bar holds the tabs.
+    @MainActor
+    static func headerShowsNothingBehind(_ app: XCUIApplication, image: QAShotImage?, tab: String, screen: String)
+        -> [String]
+    {
+        guard UIDevice.current.userInterfaceIdiom != .pad, let image else { return [] }
+        let nav = app.navigationBars.firstMatch
+        let title = nav.staticTexts[tab].firstMatch
+        guard nav.exists, title.exists, !title.frame.isEmpty else { return [] }
+        // From past the bar's leading buttons (Pantry's Select) to just before the title.
+        let before = nav.buttons.allElementsBoundByIndex.map(\.frame)
+            .filter { !$0.isEmpty && $0.maxX < title.frame.minX }
+        let leading = before.map(\.maxX).max() ?? nav.frame.minX
+        let band = CGRect(
+            x: leading + 8, y: title.frame.minY, width: title.frame.minX - 8 - (leading + 8),
+            height: title.frame.height)
+        guard band.width > 20 else { return [] }
+        let range = QAShotCompare.brightnessRange(image, in: band)
+        print("QA-INFO: \(screen) header beside the title at \(band.integral), brightness range \(range)")
+        return range > maxHeaderRange
+            ? ["\(screen): the list shows through the header beside the title (brightness range \(range))"] : []
+    }
+
+    /// The most a solid header's brightness may vary beside the title.
+    static let maxHeaderRange = 8
 
     /// On a phone, Pantry's search field shows under the title as the tab opens, in light and
     /// dark (Hark's build 123 review, round 12: folded away on the Duo in dark mode). An iPad's
@@ -180,6 +213,9 @@ final class AppSweepQATests: XCTestCase {
             problems += MenuQAChecks.checkMealCountMatchesCards(app, screen: screen)
             problems += MenuQAChecks.checkSuggestedCardWidths(app, screen: screen)
             problems += MenuQAChecks.checkNewToYouHasNoMadeMeal(app, screen: screen)
+            // The test household's add-on is made with its dinner (scripts/qa-starter-library.sh
+            // menu): both say Made.
+            problems += MenuMadeQAChecks.check(app, screen: screen)
             checkRecipePageLoaded(app, mode: mode)
         case "Shop", "Pantry":
             problems += MenuQAChecks.checkLoaded(app, screen: screen)

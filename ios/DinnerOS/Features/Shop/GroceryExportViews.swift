@@ -251,35 +251,67 @@ struct GroceryExportActions: View {
 }
 
 /// "Send List" on the Shop tab: the week's grocery list out to Reminders, AnyList, the share
-/// sheet, or the clipboard. At the top of Shop for a household that doesn't order from a store
-/// here, and under the list for one that does.
+/// sheet, or the clipboard. Near the top of Shop for every household (Merrill, build 123: he
+/// looked for it and couldn't find it under a store household's list): a full-width button for
+/// a household that doesn't order from a store here, and a plain row for one that does, so it
+/// doesn't compete with the store's own button.
 struct SendListSection: View {
     /// The week Send List opens on.
     let week: ISOWeek
     /// Said under the button: why it's there.
     var footer: LocalizedStringKey?
+    /// A plain list row with a line under its name, for a household that orders from a store.
+    var isRow = false
 
     @State private var isOpen = false
 
     var body: some View {
         Section {
-            Button {
-                isOpen = true
-            } label: {
-                Label("Send List", systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(.dsSecondary(fullWidth: true))
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .accessibilityIdentifier("SendList")
-            // On the row, not the section: a sheet on a list section never opened.
-            .dsSheet(isPresented: $isOpen) {
-                SendListSheet(initialWeek: week)
+            if isRow {
+                Button {
+                    isOpen = true
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: DS.Space.hairline) {
+                            // In the text's color, not the tint: the green is the store's own
+                            // action's, just under it.
+                            Text("Send List")
+                                .foregroundStyle(Color.primary)
+                            Text("To Reminders, AnyList, or anywhere")
+                                .font(.footnote)
+                                .foregroundStyle(Color.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+                .accessibilityIdentifier("SendList")
+                .dsSheet(isPresented: $isOpen) {
+                    SendListSheet(initialWeek: week)
+                }
+            } else {
+                button
             }
         } footer: {
             if let footer {
                 Text(footer)
             }
+        }
+    }
+
+    private var button: some View {
+        Button {
+            isOpen = true
+        } label: {
+            Label("Send List", systemImage: "square.and.arrow.up")
+        }
+        .buttonStyle(.dsSecondary(fullWidth: true))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("SendList")
+        // On the row, not the section: a sheet on a list section never opened.
+        .dsSheet(isPresented: $isOpen) {
+            SendListSheet(initialWeek: week)
         }
     }
 }

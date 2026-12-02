@@ -88,6 +88,11 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # ways to send, Add to List from a Menu card and a recipe page, and the faster ways to
             # add a recipe, in every config (NoStoreListQATests).
             "Shop › Send List with no store", "Send List", "Send List › Share sheet",
+            # And with a store: Send List near the top of Shop for every household, in view as Shop
+            # opens (Merrill and Hark, build 124: under a store household's list it was hard to find).
+            "Shop › Send List with a store",
+            # Picking a recipe's photo from the web, both screens (GoogleImagesPickerQATests).
+            "Web Photos 01 Search results", "Web Photos 02 Recipe with the picked photo",
             "Send List › Reminders is off", "Send List › Reminders › Pick a list",
             "Menu › card › Add to List", "Menu › Added to the list",
             "Add a Recipe › Copied link", "Add a Recipe › Pasted link read", "Write Your Own › Type Several",
@@ -406,7 +411,12 @@ def main():
         "--title", f"QA screenshots for build {build}, commit {commit[:7]} (temporary)",
         "--notes", "Temporary: the QA screenshots workflow publishes this as an artifact and deletes it.")
     started = time.time()
-    run("gh", "workflow", "run", "qa-screenshots.yml", "--repo", REPO, "--ref", "main",
+    # The run is dispatched on the build's own branch when it's pushed, so GitHub shows the
+    # build's commit (Hark, Dec 1: a run on main read as the wrong build); main otherwise.
+    branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
+    pushed = branch and subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch],
+                                       capture_output=True).returncode == 0
+    run("gh", "workflow", "run", "qa-screenshots.yml", "--repo", REPO, "--ref", branch if pushed else "main",
         "-f", f"build={build}", "-f", f"release={tag}")
     run_id = None
     for _ in range(30):

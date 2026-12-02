@@ -777,6 +777,15 @@ func (s *Service) MenuCatalog(ctx context.Context, householdID string) ([]Recipe
 	return s.store.ListMenuCatalog(ctx, householdID, MaxCatalogRecipes)
 }
 
+// FillIngredients sets each of r's ingredient lines' category and photo from
+// the ingredient catalog, the way a library recipe reads. Shared Recipes uses
+// it for a recipe that isn't in a library yet, so its rows show the same
+// photos the household's copy will (Hark's build 124 review: a starter
+// recipe's rows had none).
+func (s *Service) FillIngredients(ctx context.Context, r *Recipe) error {
+	return s.fillCategories(ctx, []Recipe{*r})
+}
+
 // fillCategories sets each ingredient line's category and image from the
 // catalog, with one catalog query for all recipes.
 func (s *Service) fillCategories(ctx context.Context, list []Recipe) error {

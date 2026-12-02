@@ -7994,14 +7994,19 @@ components:
       type: object
       description: |
         An ingredient line on a catalog recipe. Unlike a household recipe's
-        line it carries no grocery category or image: those are read from the
-        global ingredient catalog once the recipe is in a library.
+        line it carries no grocery category. Its image is read from the
+        global ingredient catalog, the one the household's copy will show.
       required: [ingredientId, name, pantryStaple, amounts]
       properties:
         ingredientId:
           type: string
         name:
           type: string
+        imageUrl:
+          type: string
+          description: |
+            The catalog ingredient's photo, omitted when it has none. A
+            fragment ("#fit=plate", "#fit=zoom") says how the app frames it.
         pantryStaple:
           type: boolean
         amounts:

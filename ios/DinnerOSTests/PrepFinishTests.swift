@@ -24,9 +24,13 @@ struct PrepFinishTests {
         let done = start.applying(start.cards.map { answer($0, .done) })
         let text = PrepSummaryText(session: done)
         #expect(text.title == "All Put Away")
-        // The line under the title never repeats it ("Everything's put away.").
-        #expect(text.detail == nil)
+        // The line under the title never repeats it ("Everything's put away."): it says where
+        // things went (Hark's build 124 review). Saved with no bags, both went in the fridge.
+        #expect(text.detail == "2 items in the fridge.")
+        #expect(text.detail?.localizedCaseInsensitiveContains("put away") == false)
         #expect(text.goBackTitle == nil)
+        // A check, in the app's color: the gray snowflake looked disabled.
+        #expect(text.systemImage == "checkmark.circle.fill")
     }
 
     @Test func aSkippedItemIsNamedAndOfferedAgain() throws {
@@ -142,7 +146,7 @@ struct PrepFinishTests {
         let draft = OrderConfirmationDraft(handoff: try handoff(), prep: prep)
         #expect(draft.lines.map(\.id) == ["l3"])
         #expect(draft.leavesOutPutAway)
-        #expect(draft.confirmTitle == "Ordered All 1")
+        #expect(draft.confirmTitle == "I Ordered It")
         #expect(
             draft.confirmRequest
                 == .lines([ConfirmedOrderLine(lineID: "l3", packages: nil, priceCents: nil)], skipRest: true))

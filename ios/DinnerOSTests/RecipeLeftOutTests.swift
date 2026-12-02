@@ -17,7 +17,7 @@ struct RecipeLeftOutTests {
              {"kind":"text","text":" and top with "},
              {"kind":"ingredient","text":"cilantro","name":"Cilantro","leftOut":true},
              {"kind":"text","text":"."}],
-            "notes":[{"kind":"left_out","text":"You skip the Cilantro."}]},
+            "notes":[{"kind":"left_out","text":"Skipping cilantro."}]},
            {"index":2,"text":"Drizzle with the crema.","leftOut":true,"segments":[
              {"kind":"text","text":"Drizzle with the "},
              {"kind":"ingredient","text":"crema","name":"Smoky Red Pepper Crema","leftOut":true},

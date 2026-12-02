@@ -24,7 +24,7 @@
 #
 # With "menu" it makes sure that household's current week has what the sweep checks on the Menu
 # (build 123): a dinner on the week's first day, marked made so its card asks "How was it?", and
-# the household's Garlic Bread planned with it as an add-on. Only a dinner whose day is today or
+# the household's Garlic Bread planned with it as an add-on and made with it. Only a dinner whose day is today or
 # earlier is marked made: the API refuses a day still ahead (Hark's build 123 review: Chicken Penne
 # showed "Made" on Wednesday, seen on Monday). Re-running it changes nothing.
 #   scripts/qa-starter-library.sh http://localhost:8082 menu
@@ -103,6 +103,16 @@ if not any((e.get("recipe") or {}).get("isAddon") for e in entries):
     call("POST", f"/households/{hid}/plans/{week}/entries",
          {"recipeId": bread["id"], "day": main.get("day") or first_day, "servings": 2})
     made += f"planned {bread['name']} as an add-on; "
+# The add-on was eaten with its dinner: it says Made too, like the dinner (Hark's build 124 review:
+# Garlic Bread had no Made badge beside Beef Flautas').
+for e in call("GET", f"/households/{hid}/plans/{week}").get("entries") or []:
+    if (e.get("recipe") or {}).get("isAddon") and e.get("day") == main.get("day") and not e.get("outcome"):
+        call("POST", f"/households/{hid}/events", {"events": [{
+            "clientEventId": str(uuid.uuid4()), "type": "recipe.cooked", "recipeId": e["recipe"]["id"], "week": week,
+            "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "payload": {"entryId": e["id"], "date": e.get("date"), "servings": e.get("servings") or 2},
+        }]})
+        made += f"marked {e['recipe']['name']} made; "
 print(f"menu for {hid} {week}: " + (made.rstrip("; ") or "already set"))
 MENU
     exit 0
@@ -314,22 +324,35 @@ Yellow Onions|3||pantry|in_stock
 Garlic|8|clove|pantry|in_stock
 Eggs|10||fridge|in_stock
 Butter|1|lb|fridge|in_stock
-Whole Milk|1|gal|fridge|low
+Whole Milk|64|floz|fridge|low
 Cheddar Cheese|8|oz|fridge|in_stock
 Greek Yogurt|32|oz|fridge|in_stock
 Ground Beef|1|lb|freezer|in_stock
 Frozen Peas|16|oz|freezer|in_stock
 ITEMS
     fi
-    # Whole Milk was stocked with no amount, so once its date passed its row said Expired and
-    # nothing else, unlike every other row (Hark's build 123 review, round 12). Give a pantry
-    # stocked before then its gallon.
-    curl -sf "$BASE/api/v1/households/$hid/pantry" "${auth[@]}" | python3 -c 'import json,sys
+    # Whole Milk was stocked as "1 gal", which isn't a unit the API takes, so it was added with no
+    # amount and its expired row said nothing else (Hark's build 123 and 124 reviews). Every Pantry
+    # shot shows this pantry (ExpiredPantryQATests copies it), so the two items past their date are
+    # set here, the same on every run: Whole Milk 64 fl oz and Greek Yogurt 32 oz, three days past.
+    # A failed change says so instead of passing quietly.
+    curl -sf "$BASE/api/v1/households/$hid/pantry" "${auth[@]}" | python3 -c 'import datetime, json, sys
+want = {"Whole Milk": ("64", "floz"), "Greek Yogurt": ("32", "oz")}
+today = datetime.date.today()
+past = (today - datetime.timedelta(days=3)).isoformat()
 for i in json.load(sys.stdin).get("items") or []:
-    if i.get("displayName") == "Whole Milk" and not i.get("quantity") and i.get("status") != "out":
-        print(i["id"])' | while read -r id; do
-        curl -sf -X PATCH "$BASE/api/v1/households/$hid/pantry/$id" "${auth[@]}" \
-            -d '{"quantity":"1","unit":"gal"}' >/dev/null || true
+    name = i.get("displayName")
+    if name not in want or i.get("status") == "out":
+        continue
+    body = {}
+    if not i.get("quantity"):
+        body["quantity"], body["unit"] = want[name]
+    if not i.get("expiresOn") or i["expiresOn"] >= today.isoformat():
+        body["expiresOn"] = past
+    if body:
+        print(i["id"], json.dumps(body))' | while read -r id body; do
+        curl -sf -X PATCH "$BASE/api/v1/households/$hid/pantry/$id" "${auth[@]}" -d "$body" >/dev/null ||
+            echo "couldn't set pantry item $id to $body" >&2
     done
     echo "$hid"
     exit 0

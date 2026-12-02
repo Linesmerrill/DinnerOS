@@ -162,18 +162,23 @@ nonisolated struct CatalogRecipe: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// An ingredient line on a catalog recipe. It carries no grocery category: the
-/// category is read from the ingredient catalog once the recipe is in a library.
+/// category is read from the ingredient catalog once the recipe is in a library. Its photo
+/// comes from the ingredient catalog too, the one the household's copy shows.
 nonisolated struct CatalogRecipeIngredient: Decodable, Equatable, Sendable, Identifiable {
     let ingredientID: String
     let name: String
     let pantryStaple: Bool
     let amounts: [RecipeAmount]
+    /// The ingredient's photo, from a server that sends one (build 124).
+    var imageURLString: String? = nil
 
     var id: String { ingredientID + "/" + name }
+    var imageURL: URL? { imageURLString.flatMap { URL(string: $0) } }
 
     fileprivate enum CodingKeys: String, CodingKey {
         case ingredientID = "ingredientId"
         case name, pantryStaple, amounts
+        case imageURLString = "imageUrl"
     }
 }
 

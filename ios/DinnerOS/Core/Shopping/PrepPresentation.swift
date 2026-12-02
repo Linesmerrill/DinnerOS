@@ -347,7 +347,9 @@ nonisolated struct PrepSummaryText: Equatable, Sendable {
     let goBackTitle: String?
     let systemImage: String
 
-    init(session: PrepSession?, locale: Locale = .autoupdatingCurrent) {
+    /// `answers`: the answers given on this phone, for the bag counts chosen there before the
+    /// API has them.
+    init(session: PrepSession?, answers: [PendingPrepAnswer] = [], locale: Locale = .autoupdatingCurrent) {
         let skipped = (session?.cards ?? []).filter { $0.status == .skipped }
         if session == nil || session?.state == .nothingToPrep {
             title = String(localized: "Nothing to Prep")
@@ -356,9 +358,11 @@ nonisolated struct PrepSummaryText: Equatable, Sendable {
             systemImage = "checkmark.seal"
         } else if skipped.isEmpty {
             title = String(localized: "All Put Away")
-            detail = nil
+            // Where it all went, in one line, so the end isn't an empty screen (Hark's build 124
+            // review): "3 bags in the freezer, 2 items in the fridge."
+            detail = session.flatMap { Self.whereItWent(session: $0, answers: answers) }
             goBackTitle = nil
-            systemImage = "snowflake"
+            systemImage = "checkmark.circle.fill"
         } else {
             let names = skipped.map(\.name).formatted(.list(type: .and).locale(locale))
             title = String(localized: "Done for Now")
@@ -368,6 +372,57 @@ nonisolated struct PrepSummaryText: Equatable, Sendable {
                 ? String(localized: "Go Back to \(skipped[0].name)") : String(localized: "Go Back to the Skipped Ones")
             systemImage = "snowflake"
         }
+    }
+}
+
+nonisolated extension PrepSummaryText {
+    /// "3 bags in the freezer, 2 items in the fridge." from the finished cards: a card frozen in
+    /// bags counts its bags, a pack already frozen counts as an item in the freezer, and the
+    /// rest went in the fridge. `nil` when nothing was put away.
+    static func whereItWent(session: PrepSession, answers: [PendingPrepAnswer]) -> String? {
+        var chosen: [String: Int?] = [:]
+        for answer in answers where answer.week == session.week && answer.status == .done {
+            chosen.updateValue(answer.portions, forKey: answer.cardID)
+        }
+        var bags = 0
+        var frozenItems = 0
+        var fridgeItems = 0
+        for card in session.cards where card.status == .done {
+            let cardBags: Int
+            if let pending = chosen[card.id] {
+                // Saving still: the count chosen here, or the card's suggestion when none was.
+                cardBags = card.freezable ? (pending ?? card.portions?.portions ?? 0) : 0
+            } else {
+                cardBags = card.frozenPortions
+            }
+            if cardBags > 0 {
+                bags += cardBags
+            } else if card.frozen {
+                frozenItems += 1
+            } else {
+                fridgeItems += 1
+            }
+        }
+        var parts: [String] = []
+        if bags > 0 {
+            parts.append(
+                bags == 1 ? String(localized: "1 bag in the freezer") : String(localized: "\(bags) bags in the freezer")
+            )
+        }
+        if frozenItems > 0 {
+            parts.append(
+                frozenItems == 1
+                    ? String(localized: "1 item in the freezer")
+                    : String(localized: "\(frozenItems) items in the freezer"))
+        }
+        if fridgeItems > 0 {
+            parts.append(
+                fridgeItems == 1
+                    ? String(localized: "1 item in the fridge")
+                    : String(localized: "\(fridgeItems) items in the fridge"))
+        }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: ", ") + "."
     }
 }
 

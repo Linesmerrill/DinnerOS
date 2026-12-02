@@ -200,7 +200,20 @@ func (s *Service) Get(ctx context.Context, householdID, id string) (Result, erro
 	if err := s.mark(ctx, householdID, out); err != nil {
 		return Result{}, err
 	}
+	// Each row's photo from the ingredient catalog, as the household's copy
+	// will show it. The entry's lines are copied first: the store's entry is
+	// never written to. A failed lookup leaves the rows without photos.
+	if f, ok := s.library.(ingredientFiller); ok {
+		out[0].Content.Ingredients = slices.Clone(out[0].Content.Ingredients)
+		_ = f.FillIngredients(ctx, &out[0].Content)
+	}
 	return out[0], nil
+}
+
+// ingredientFiller fills a recipe's ingredient categories and photos from the
+// ingredient catalog. *recipes.Service implements it.
+type ingredientFiller interface {
+	FillIngredients(ctx context.Context, r *recipes.Recipe) error
 }
 
 // Add copies a catalog entry into the household's library and returns the

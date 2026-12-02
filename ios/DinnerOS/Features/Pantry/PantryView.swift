@@ -202,6 +202,8 @@ struct PantryView: View {
         // A centered column on an iPad, like the Shop list (Hark's review item 16).
         .dsReadableForm()
         .searchable(text: $searchText, placement: Self.searchPlacement, prompt: "Search pantry")
+        // The title and search on a solid bar: the list's rows showed through the system's edge.
+        .dsSolidHeader()
         .overlay {
             if visibleSections.isEmpty {
                 emptyState

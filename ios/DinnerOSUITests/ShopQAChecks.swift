@@ -21,23 +21,30 @@ enum ShopQAChecks {
             return ["\(screen): no Choose Product button to check"]
         }
         var problems: [String] = []
+        // How far each button beside its name starts below the name's top: the same in every
+        // row, so Choose Product doesn't sit higher in one row than the next (Hark's build 124
+        // review, iPhone SE).
+        var offsets: [(name: String, offset: CGFloat)] = []
+        // And every button ends at the same x, a row's buttons under its text included: on an
+        // iPhone SE "Ground Beef" had Choose Product at the left under its amount.
+        var ends: [(name: String, maxX: CGFloat)] = []
         for button in buttons.allElementsBoundByIndex where button.isHittable {
             let name = String(button.label.dropFirst("Choose Product for ".count))
             let frame = button.frame
+            ends.append((name, frame.maxX))
             // The row's text: the name alone, or the name with its amount and note read together.
             let named = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ","))
                 .allElementsBoundByIndex.map(\.frame)
+            // The button on a line of its own, just under the row's text (at the row's trailing
+            // edge, in the same column as the others, since build 124).
+            let above = named.contains { $0.maxY <= frame.minY + 1 && frame.minY - $0.maxY < 40 }
+            if above, !besideNameRequired.contains(name) { continue }
             let text =
                 named
                 .filter { $0.maxX <= frame.minX + 1 && $0.minY <= frame.maxY }
                 .max { $0.minY < $1.minY }
             guard let text else {
-                // The button on a line of its own, just under the row's text.
-                let above = named.first {
-                    $0.maxY <= frame.minY + 1 && frame.minY - $0.maxY < 40 && abs($0.minX - frame.minX) < 24
-                }
-                if above != nil, !besideNameRequired.contains(name) { continue }
                 attachScreenshot(app, name: "\(screen): \(name) row")
                 problems.append(
                     "\(screen): no text beside \(name)’s Choose Product button at \(frame.integral); "
@@ -50,10 +57,30 @@ enum ShopQAChecks {
                     "\(screen): \(name)’s Choose Product button is \(Int(frame.minY - text.minY)) points "
                         + "under the top of its text, not beside the name")
             }
+            offsets.append((name, frame.minY - text.minY))
             problems += wrapProblems(app, name: name, nameFrame: text, button: frame, screen: screen)
+        }
+        if let high = offsets.min(by: { $0.offset < $1.offset }), let low = offsets.max(by: { $0.offset < $1.offset }),
+            low.offset - high.offset > maxOffsetSpread
+        {
+            attachScreenshot(app, name: "\(screen): Choose Product out of line")
+            problems.append(
+                "\(screen): Choose Product sits \(Int(high.offset)) points below \(high.name)’s name but "
+                    + "\(Int(low.offset)) below \(low.name)’s: not the same place in each row")
+        }
+        if let left = ends.min(by: { $0.maxX < $1.maxX }), let right = ends.max(by: { $0.maxX < $1.maxX }),
+            right.maxX - left.maxX > maxOffsetSpread
+        {
+            attachScreenshot(app, name: "\(screen): Choose Product out of column")
+            problems.append(
+                "\(screen): \(left.name)’s Choose Product ends at x \(Int(left.maxX)) but \(right.name)’s at "
+                    + "\(Int(right.maxX)): not in one column")
         }
         return problems
     }
+
+    /// How much the buttons' places beside their names may differ, in points.
+    static let maxOffsetSpread: CGFloat = 4
 
     /// The name and the amount under it, when they sit beside the button as texts of their
     /// own: each wraps to `maxLinesBesideButton` lines at most.
@@ -91,6 +118,28 @@ enum ShopQAChecks {
 
     private static func lines(_ height: CGFloat, lineHeight: CGFloat) -> Int {
         max(1, Int((height / lineHeight).rounded()))
+    }
+
+    /// Send List rests whole in view as Shop opens, with no scrolling, clear of the week bar,
+    /// the store's bar and the tab bar: under a store household's list Merrill couldn't find it
+    /// (build 123).
+    @MainActor
+    static func checkSendListInView(_ app: XCUIApplication, screen: String) -> [String] {
+        let sendList = app.buttons["SendList"].firstMatch
+        guard sendList.waitForExistence(timeout: 15) else { return ["\(screen): no Send List on Shop"] }
+        let frame = sendList.frame
+        let bars = (FadeQAChecks.covers(app) ?? []).map(\.frame)
+        let tabBar = app.tabBars.firstMatch
+        let blocking = bars + (tabBar.exists && !tabBar.frame.isEmpty ? [tabBar.frame] : [])
+        let nav = app.navigationBars.firstMatch
+        let top = nav.exists && !nav.frame.isEmpty ? nav.frame.maxY : app.frame.minY
+        if frame.isEmpty || !app.frame.contains(frame) || frame.minY < top - 1
+            || blocking.contains(where: { $0.intersects(frame.insetBy(dx: 0, dy: 1)) }) || !sendList.isHittable
+        {
+            attachScreenshot(app, name: "\(screen): Send List not in view")
+            return ["\(screen): Send List isn’t whole in view as Shop opens (at \(frame.integral))"]
+        }
+        return []
     }
 
     @MainActor

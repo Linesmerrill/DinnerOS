@@ -60,6 +60,19 @@ final class ScreensQATests: XCTestCase {
         app.buttons["Create"].tap()
 
         XCTAssertTrue(app.staticTexts["Welcome to DinnerOS"].waitForExistence(timeout: 15))
+        // On an iPad the welcome's sections share out its sheet: about 140 empty points sat over
+        // Start Planning on its side (Hark's build 124 review).
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let options = NSPredicate(format: "label BEGINSWITH 'Add a Recipe' OR label BEGINSWITH 'Shared Recipes'")
+            let lastOption = app.buttons.matching(options).allElementsBoundByIndex.map(\.frame)
+                .max { $0.maxY < $1.maxY }
+            let start = app.buttons["Start Planning"].firstMatch.frame
+            if let lastOption, !start.isEmpty {
+                XCTAssertLessThan(
+                    start.minY - lastOption.maxY, 100,
+                    "The welcome leaves \(Int(start.minY - lastOption.maxY)) empty points over Start Planning")
+            }
+        }
         shot(app, "First run › Welcome")
 
         // A starter recipe from Shared Recipes, opened from the welcome screen.
@@ -69,8 +82,11 @@ final class ScreensQATests: XCTestCase {
         problems += MenuQAChecks.checkSharedRecipeRows(app, screen: "Shared Recipes")
         problems += MenuQAChecks.checkSharedRecipesCentered(app, screen: "Shared Recipes (\(mode))")
         // A recipe card in one of the rows (decision 710).
-        let first = app.buttons["DiscoverCard"].firstMatch
-        if first.waitForExistence(timeout: 5) {
+        if app.buttons["DiscoverCard"].firstMatch.waitForExistence(timeout: 5) {
+            // The same recipe in light and dark (Hark's build 123 review, round 12, item 8: the
+            // two modes photographed different recipes): picked by name, not by place.
+            let first = starterCard(app)
+            print("QA-INFO: Shared Recipes: opening “\(first.label)”")
             first.tap()
             sleep(3)
             waitForPushToSettle(app)
@@ -78,6 +94,7 @@ final class ScreensQATests: XCTestCase {
             // Its time and servings line rests clear of Add to Library's fade (Hark's build 123
             // review, round 12, item 2).
             problems += FadeQAChecks.checkMetaLine(in: app, screen: "Recipe page › starter (Shared Recipes) (\(mode))")
+            problems += checkRecipeTextLines(app, screen: "Recipe page › starter (Shared Recipes) (\(mode))")
             let note = app.descendants(matching: .any)["qa.starterSpacing"].firstMatch
             print("QA-NOTE: starter spacing at open: \(note.exists ? note.label : "not reported")")
             // As it opens, the next ingredient's name shows above Add to Library's fade (Hark's
@@ -94,6 +111,13 @@ final class ScreensQATests: XCTestCase {
         if app.buttons["Start Planning"].waitForExistence(timeout: 5) { app.buttons["Start Planning"].tap() }
         XCTAssertTrue(app.buttons["Menu"].firstMatch.waitForExistence(timeout: 10))
         shot(app, "Menu › new household")
+        // With no recipes, the hint under Autopilot doesn't point "below" at All Meals' No
+        // Recipes Yet (Hark's build 124 review).
+        if app.staticTexts["No Recipes Yet"].exists,
+            app.staticTexts["You can also add meals yourself below."].exists
+        {
+            problems.append("Menu › new household (\(mode)): says “add meals yourself below” over No Recipes Yet")
+        }
         for tab in ["Shop", "Pantry"] {
             app.buttons[tab].firstMatch.tap()
             sleep(2)
@@ -217,6 +241,10 @@ final class ScreensQATests: XCTestCase {
         // As it opens, the lines under the name (the stats, the cuisine) rest clear of the bottom
         // bar's fade (Hark's build 123 review, round 12, item 2: Middle Eastern under it on an SE).
         problems += FadeQAChecks.checkMetaLine(in: app, screen: "Recipe page › \(kind) (\(mode))")
+        // No line of text rests half in the bottom bar's fade: it reads whole above it or lies
+        // under the bar (Hark's build 123 review, round 12: "Cooking Steps" half faded on an iPad,
+        // the description's lines on a large iPhone).
+        problems += checkRecipeTextLines(app, screen: "Recipe page › \(kind) (\(mode))")
         // Each tab, picked by its accessibility identifier and checked selected (build 121: a
         // tap by label landed on Customize, Description or a rating tag), then scrolled so its
         // content is on screen. A copy of a screen already kept fails in `keep`.
@@ -261,6 +289,7 @@ final class ScreensQATests: XCTestCase {
             // The tab's first rows start whole under the pinned picker, with nothing resting
             // half under it or the bar above it (Hark's review, build 121 round 2).
             problems += FadeQAChecks.checkRest(app, screen: "Recipe page › \(kind) › \(tab)", edges: .top)
+            problems += checkRecipeTextLines(app, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
             if tab == "Ingredients" {
                 // Ingredients without a photo show their lettered tile, down to the list's end.
                 let screen = "Recipe page › \(kind) › Ingredients"
@@ -309,10 +338,16 @@ final class ScreensQATests: XCTestCase {
                         // Every stop, not only where the tab opens (Hark's build 123 review, round 11).
                         problems += checkNextIngredient(
                             app, screen: "\(screen) › stop \(places.count) (\(mode))", image: stop.image)
+                        problems += checkRecipeTextLines(app, screen: "\(screen) › stop \(places.count) (\(mode))")
                         places.append((place, stop))
                     }
                     FadeQAChecks.scrollToEnd(app) { capture(app, settle: false) }
                     problems += checkNextIngredient(app, screen: "\(screen) › end (\(mode))")
+                    problems += checkRecipeTextLines(app, screen: "\(screen) › end (\(mode))")
+                    // The end ends just above the bar: no more than the fade's room and a margin
+                    // under the last line, and a row's room at most (Hark's build 123 review,
+                    // round 12, item 3: 230 px blank under Cooking Steps on an SE).
+                    problems += checkEndRoom(app, screen: "\(screen) › end (\(mode))")
                     problems += FadeQAChecks.checkRest(app, screen: "\(screen) › end", edges: .bottom)
                     problems += MenuQAChecks.checkIngredientPhotos(app, screen: "\(screen) › end")
                     let endPlace = MenuQAChecks.ingredientPlace(app)
@@ -384,6 +419,8 @@ final class ScreensQATests: XCTestCase {
             waitStill(app)
             let opened = capture(app)
             keep(opened, "Recipe page › \(kind) › More menu (\(mode))")
+            // Add Nutrition under the fade on the Duo (Hark's build 123 review, round 12).
+            problems += checkRecipeTextLines(app, screen: "Recipe page › \(kind) › More menu (\(mode))")
             checkToolbar(app, "Recipe page › \(kind) › More menu")
             dismissMenu(app)
             // The page as it opened, scrolled to its end: what sat under the bottom bar's fade
@@ -393,6 +430,7 @@ final class ScreensQATests: XCTestCase {
                 FadeQAChecks.scrollToEnd(app) { capture(app, settle: false) }
                 problems += FadeQAChecks.checkRest(
                     app, screen: "Recipe page › \(kind) › More menu › end", edges: .bottom)
+                problems += checkRecipeTextLines(app, screen: "Recipe page › \(kind) › More menu › end (\(mode))")
                 keepEndIfNew(capture(app), "Recipe page › \(kind) › More menu › end (\(mode))", before: opened)
             }
         }
@@ -425,11 +463,13 @@ final class ScreensQATests: XCTestCase {
         // shot, rather than a copy of the top (Hark's review, build 122 item 13c).
         if keepIfScrolled(scrolled, "Recipe page › \(kind) › scrolled (\(mode))", before: top) {
             checkToolbar(app, "Recipe page › \(kind) › scrolled")
+            problems += checkRecipeTextLines(app, screen: "Recipe page › \(kind) › scrolled (\(mode))")
             // At the end of the page the last rows rest whole, clear of the bottom bar's
             // fade (Hark's review, build 121 round 2: Add Nutrition under it on the Duo).
             FadeQAChecks.scrollToEnd(app) { capture(app, settle: false) }
             problems += FadeQAChecks.checkRest(
                 app, screen: "Recipe page › \(kind), scrolled to the end", edges: .bottom)
+            problems += checkRecipeTextLines(app, screen: "Recipe page › \(kind), scrolled to the end (\(mode))")
         }
         // Start Cooking stays on screen everywhere since build 119 (StartCookingQATests); back
         // to the top in case it ever scrolls away again.
@@ -795,6 +835,20 @@ final class ScreensQATests: XCTestCase {
         }
     }
 
+    /// The starter recipe the screenshots open: `preferredStarter` where it's on the screen,
+    /// else the first by name of the cards that are, so light and dark open the same one.
+    @MainActor
+    private func starterCard(_ app: XCUIApplication) -> XCUIElement {
+        let cards = app.buttons.matching(identifier: "DiscoverCard").allElementsBoundByIndex.filter {
+            $0.exists && $0.isHittable
+        }
+        if let preferred = cards.first(where: { $0.label.hasPrefix(Self.preferredStarter) }) { return preferred }
+        return cards.min { $0.label < $1.label } ?? app.buttons["DiscoverCard"].firstMatch
+    }
+
+    /// A starter with a long ingredient list, so its page has a top, a middle and an end.
+    static let preferredStarter = "Orange & Cashew Chicken Stir-Fry"
+
     /// The starter recipe's page: the Ingredients heading counts the rows, every row of the list
     /// shows whole and clear of the bar in some shot, and the last step rests clear of it at the
     /// end (Hark's review, build 123 round 2: one or two ingredients showed, the rest under the
@@ -813,6 +867,12 @@ final class ScreensQATests: XCTestCase {
         if !heading.label.contains(counted) {
             problems.append("\(screen): the Ingredients heading says “\(heading.label)”, want “\(counted)”")
         }
+        // Every row has its ingredient's photo tile, as on a recipe in the library (Hark's build
+        // 124 review: a starter's rows had none).
+        let thumbs = app.descendants(matching: .any).matching(identifier: QAMarkers.ingredientThumb).count
+        if thumbs < count {
+            problems.append("\(screen): \(thumbs) ingredient photos for \(count) rows")
+        }
         // The heading up under the top bars, then (where the list doesn't fit there) the list's
         // last row resting just above the bottom bar. Light and dark took different shots when the
         // end shot hung on whether the first showed every row whole in its pixels (Hark's build
@@ -822,15 +882,27 @@ final class ScreensQATests: XCTestCase {
         func look(_ name: String) {
             waitForListStill(app, probeID: "catalogRecipe.ingredients")
             let shot = capture(app)
+            let note = app.descendants(matching: .any)["qa.starterSpacing"].firstMatch
+            print("QA-NOTE: starter spacing\(name): \(note.exists ? note.label : "not reported")")
+            let marked = Self.labeledFrames(
+                [QAMarkers.catalogIngredientName, QAMarkers.ingredientAmount, QAMarkers.ingredientThumb], in: app)
             for index in 0..<count {
                 let row = rows.element(boundBy: index)
-                if FadeQAChecks.checkClear(row, what: "row \(index + 1)", in: app, screen: screen, image: shot.image)
-                    .isEmpty
-                {
+                guard row.exists else { continue }
+                if FadeQAChecks.checkClear(
+                    frame: Self.drawnRowFrame(row.frame, label: row.label, parts: marked), what: "row \(index + 1)",
+                    in: app, screen: screen, image: shot.image
+                ).isEmpty {
                     shownWhole.insert(index)
                 }
             }
             problems += FadeQAChecks.checkRest(app, screen: "\(screen) › Ingredients", edges: .top)
+            problems += checkRecipeTextLines(app, screen: "\(screen) › Ingredients\(name) (\(mode))")
+            // Nothing rests half under the top bar: the Ingredients heading sat half under an
+            // iPad's title in landscape (Hark's build 123 review, round 12, item 8).
+            problems += checkUnderTopBar(
+                [heading] + (0..<count).map { rows.element(boundBy: $0) }, in: app,
+                screen: "\(screen) › Ingredients\(name) (\(mode))")
             // Wherever the page stops, the next ingredient's name shows above Add to Library's
             // fade (Hark's build 123 review, round 11).
             problems += checkNextStarterIngredient(
@@ -1056,6 +1128,138 @@ final class ScreensQATests: XCTestCase {
             app.swipeUp(velocity: .slow)
         }
         sleep(1)
+    }
+
+    /// No line of text on a recipe page (either kind) rests half in the bottom bar's fade
+    /// (`FadeQAChecks.checkTextLines`); the ingredient rows have checks of their own.
+    @MainActor
+    private func checkRecipeTextLines(_ app: XCUIApplication, screen: String) -> [String] {
+        FadeQAChecks.checkTextLines(
+            app, screen: screen, skipInside: [QAMarkers.ingredientRow, "catalogRecipe.ingredient"])
+    }
+
+    /// The room under a recipe page's last line at its end: the bottom bar's fade and a margin,
+    /// plus at most a row's height where the page made room to rest a row whole under the picker.
+    @MainActor
+    private func checkEndRoom(_ app: XCUIApplication, screen: String) -> [String] {
+        guard let covers = FadeQAChecks.covers(app),
+            let barTop = FadeQAChecks.realBottomBarTop(covers: covers, screen: app.frame)
+        else { return [] }
+        // The lowest text on the page above the bar: its last line.
+        guard let root = try? app.snapshot() else { return [] }
+        var lowest: CGFloat = -.infinity
+        var stack = [root]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            let frame = element.frame
+            guard element.elementType == .staticText || element.elementType == .button, !frame.isEmpty,
+                frame.maxY < barTop - 1, frame.minY > app.frame.minY
+            else { continue }
+            lowest = max(lowest, frame.maxY)
+        }
+        guard lowest.isFinite else { return [] }
+        let room = barTop - lowest
+        // The room the page keeps at its end (`RecipeDetailView.bottomPadding`, and what it added
+        // to rest a row whole under the picker there).
+        let marker = app.descendants(matching: .any)["qa.recipeEndRoom"].firstMatch
+        let kept = marker.exists ? CGFloat(Double(marker.label) ?? 0) : 0
+        print("QA-INFO: \(screen): \(Int(room)) pt from the last line to the bar, the page keeping \(Int(kept))")
+        var problems: [String] = []
+        if kept > Self.endRoomMost {
+            problems.append("\(screen): the page keeps \(Int(kept)) pt at its end (want \(Int(Self.endRoomMost)) or less)")
+        }
+        if room > kept + Self.lastLinePadding {
+            problems.append(
+                "\(screen): \(Int(room)) pt of blank under the last line at the page’s end (want "
+                    + "\(Int(kept + Self.lastLinePadding)) or less)")
+        }
+        return problems
+    }
+
+    /// The most room a recipe page keeps at its end: the fade and a margin (48), and a row's room
+    /// it may add to rest a row whole under the picker (112 at most).
+    static let endRoomMost: CGFloat = 48 + 112
+    /// How far under its last line of text the page's last row ends (Cooking Steps' tap height).
+    static let lastLinePadding: CGFloat = 14
+
+    /// Of `elements`, any resting part way under the top bar: across the line where the bar,
+    /// with the recipe's name under it on an iPad, ends (`topBarLine`).
+    @MainActor
+    private func checkUnderTopBar(_ elements: [XCUIElement], in app: XCUIApplication, screen: String) -> [String] {
+        var line = topBarLine(app)
+        // The bar's solid background runs a little under the name's row on an iPad (to 140 under
+        // a name ending at 118 in landscape): the page reports where, measured from the bar, and
+        // a row resting wholly in that room is hidden, not cut (the shot shows it).
+        let note = app.descendants(matching: .any)["qa.starterSpacing"].firstMatch
+        if note.exists, let reported = Self.reportedBarBottom(note.label), reported >= line,
+            reported <= line + Self.barRoomUnderName
+        {
+            line = reported
+        }
+        return elements.compactMap { element in
+            guard element.exists else { return nil }
+            let frame = element.frame
+            guard !frame.isEmpty, frame.minY < line - 2, frame.maxY > line + 2 else { return nil }
+            return "\(screen): “\(element.label.prefix(40))” rests part way under the top bar (its edge at "
+                + "\(Int(line)), the row at \(FadeQAChecks.describe(frame)))"
+        }
+    }
+
+    /// Where a shared recipe's ingredient row is drawn: its photo, name and amount (their
+    /// markers, `parts`, labeled with the name), within its accessibility frame. A photo drawn
+    /// larger and clipped to its circle stretched that frame 8 points past the screen's edge and
+    /// twice the row's height (Pepper, on every device), though the row showed whole.
+    static func drawnRowFrame(_ frame: CGRect, label: String, parts: [(label: String, frame: CGRect)]) -> CGRect {
+        let name = label.components(separatedBy: ", ").first ?? label
+        let drawn = parts.filter {
+            $0.label == name && frame.insetBy(dx: -1, dy: -1).contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+        }
+        .reduce(CGRect.null) { $0.union($1.frame) }
+        return drawn.isNull ? frame : drawn
+    }
+
+    /// The frames and labels of the elements marked `identifiers`, from one snapshot.
+    @MainActor
+    static func labeledFrames(_ identifiers: Set<String>, in app: XCUIApplication) -> [(label: String, frame: CGRect)] {
+        guard let root = try? app.snapshot() else { return [] }
+        var found: [(label: String, frame: CGRect)] = []
+        var stack = [root]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            if identifiers.contains(element.identifier), !element.frame.isEmpty {
+                found.append((element.label, element.frame))
+            }
+        }
+        return found
+    }
+
+    /// The most room the bar's background runs under the name's row.
+    static let barRoomUnderName: CGFloat = 30
+
+    /// The navigation bar's bottom a shared recipe's page reports ("… nav 140.0 …").
+    static func reportedBarBottom(_ note: String) -> CGFloat? {
+        let words = note.split(separator: " ")
+        guard let index = words.firstIndex(of: "nav"), index + 1 < words.count, let value = Double(words[index + 1]),
+            value > 0
+        else { return nil }
+        return CGFloat(value)
+    }
+
+    /// Where the top bar ends on a page that reports no top bar: the navigation bar's bottom, or
+    /// on an iPad the bottom of the recipe's name in the row under it, and the bar's room under
+    /// that.
+    @MainActor
+    private func topBarLine(_ app: XCUIApplication) -> CGFloat {
+        guard let root = try? app.snapshot() else { return 0 }
+        let screen = root.frame
+        let edges = Self.all(in: root, of: .navigationBar)
+            .filter { !$0.frame.isEmpty && $0.frame.intersects(screen) && $0.frame.midY < screen.midY }
+            .map { bar in
+                let below = Self.all(in: bar, of: .staticText).map(\.frame)
+                    .filter { !$0.isEmpty && $0.maxY > bar.frame.maxY + 1 }.map(\.maxY)
+                return max(bar.frame.maxY, below.max() ?? 0)
+            }
+        return edges.max() ?? 0
     }
 
     /// The recipe page's Ingredients tab at a stop: the next row's name shows whole above the

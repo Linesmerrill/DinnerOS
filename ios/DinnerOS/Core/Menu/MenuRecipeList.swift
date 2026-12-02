@@ -33,6 +33,12 @@ final class MenuRecipeList {
 
     var hasMore: Bool { nextCursor != nil }
 
+    /// The household has no recipes at all: loaded, nothing found, and nothing searched for or
+    /// filtered out.
+    var isLibraryEmpty: Bool {
+        phase == .loaded && items.isEmpty && !query.isNarrowed
+    }
+
     @ObservationIgnored private let session: AuthSession
     @ObservationIgnored private let api: MenuAPI?
     @ObservationIgnored private let pageSize: Int

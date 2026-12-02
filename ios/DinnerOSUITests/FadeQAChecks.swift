@@ -81,7 +81,14 @@ enum FadeQAChecks {
         _ element: XCUIElement, what: String, in app: XCUIApplication, screen: String, image: QAShotImage? = nil
     ) -> [String] {
         guard element.exists else { return ["\(screen): \(what) isn’t on the screen"] }
-        let frame = element.frame
+        return checkClear(frame: element.frame, what: what, in: app, screen: screen, image: image)
+    }
+
+    /// `checkClear` for what's drawn at `frame`.
+    @MainActor
+    static func checkClear(
+        frame: CGRect, what: String, in app: XCUIApplication, screen: String, image: QAShotImage? = nil
+    ) -> [String] {
         guard !frame.isEmpty, app.frame.insetBy(dx: -slack, dy: -slack).contains(frame) else {
             return ["\(screen): \(what) is partly off the screen, at \(describe(frame))"]
         }
@@ -498,6 +505,128 @@ enum FadeQAChecks {
             if element.identifier == identifier, !element.frame.isEmpty { frames.append(element.frame) }
         }
         return frames
+    }
+
+    // MARK: Text lines at rest
+
+    /// The marker over a block of text the app reports to its bottom fade (`DSRestText`), labeled
+    /// with how it's read: "lines 22.0" (each line, 22 points apart), "head 22.0" (its first line)
+    /// or "whole".
+    static let restTextID = "rest.text"
+    /// The share of a line's height above its letters and below them (the app's
+    /// `DSRestText.inkTop`, `inkBottom`); a whole block is read to its edges.
+    static let inkTop: CGFloat = 0.05
+    static let inkBottom: CGFloat = 0.15
+    /// The tallest a fade's solid part may be (the app's `DSRestText.maxSolid`, and the recipe
+    /// page's cut row and the room under it).
+    static let maxSolid: CGFloat = 112
+
+    /// About how far apart an unmarked text's lines are: body text's 20 to 22 points.
+    static let usualPitch: CGFloat = 21
+
+    /// Where the letters of each line in `frame` are that must read whole, down the screen, as
+    /// the app reads its block (`label`, its marker's); an unmarked text (`label` nil) is lines
+    /// `usualPitch` apart.
+    static func heads(frame: CGRect, label: String?) -> [ClosedRange<CGFloat>] {
+        let height = frame.height
+        guard height > 0.5 else { return [] }
+        let parts = (label ?? "lines \(usualPitch)").split(separator: " ")
+        let kind = parts.first.map(String.init) ?? "lines"
+        if kind == "whole" { return [frame.minY...frame.maxY] }
+        guard parts.count > 1, let pitch = Double(parts[1]), pitch > 0.5 else { return [frame.minY...frame.maxY] }
+        let count = max(1, Int((height / CGFloat(pitch)).rounded()))
+        let line = height / CGFloat(count)
+        return (0..<(kind == "head" ? 1 : count)).map { index in
+            let top = frame.minY + CGFloat(index) * line
+            return (top + line * inkTop)...(top + line - line * inkBottom)
+        }
+    }
+
+    /// The lines (`lines`: a label, the span of its letters down the screen and its frame across)
+    /// that rest part way in a fade's ramp (`ramps`, the fades' frames): a line reads whole above
+    /// a fade or lies wholly under its solid part or the bar, never half faded (Hark's build 123
+    /// review, round 12: "Cooking Steps" half faded on an iPad, Shop's "Walmart opens here…"
+    /// ghosted above the bar).
+    static func halfFadedLines(
+        _ lines: [(label: String, span: ClosedRange<CGFloat>, across: ClosedRange<CGFloat>)], ramps: [CGRect]
+    ) -> [(label: String, span: ClosedRange<CGFloat>, ramp: CGRect)] {
+        lines.compactMap { line in
+            let ramp = ramps.first { ramp in
+                let down = min(line.span.upperBound, ramp.maxY) - max(line.span.lowerBound, ramp.minY)
+                let across = min(line.across.upperBound, ramp.maxX) - max(line.across.lowerBound, ramp.minX)
+                return down > slack && across > slack
+            }
+            return ramp.map { (line.label, line.span, $0) }
+        }
+    }
+
+    /// Problems on the screen as it rests: a line of text part way in a fade along `edges` (the
+    /// bottom bar's, by default). Marked blocks (`restTextID`) are read as the app reads them,
+    /// other text as lines `usualPitch` apart; text inside an element marked with one of
+    /// `skipInside` is left to its own checks (an ingredient row, whose amount goes on under the
+    /// fade by design).
+    @MainActor
+    static func checkTextLines(
+        _ app: XCUIApplication, screen: String, edges: Edges = .bottom, skipInside: Set<String> = []
+    ) -> [String] {
+        guard let covers = covers(app) else {
+            return ["\(screen): the app doesn’t report its fades (launch it with QA_MARKERS=1)"]
+        }
+        guard let root = try? app.snapshot() else { return [] }
+        let screenFrame = root.frame
+        // A fade wholly under a bar draws nothing on screen (the recipe page's picker, laid out
+        // under the bottom bar on the Duo, with its fade over Start Cooking's row).
+        let bars = covers.filter { !$0.isFade }.map { $0.frame.insetBy(dx: -slack, dy: -slack) }
+        let ramps = covers.filter { $0.isFade && edges.includes($0, screen: screenFrame) }.map(\.frame)
+            .filter { ramp in !bars.contains { $0.contains(ramp) } }
+        // A fade's solid part hides a line or a row at most, never the page: a solid part over
+        // most of Shop's list passed every line check while the shot showed a blank screen.
+        let tallSolids = covers.filter { $0.isSolid && $0.frame.height > maxSolid + slack }
+            .map {
+                "\(screen): a fade’s solid part is \(Int($0.frame.height)) pt tall (want \(Int(maxSolid)) or less), "
+                    + "hiding the page under it, at \(describe($0.frame))"
+            }
+        guard !ramps.isEmpty else { return tallSolids }
+        var marked: [(label: String, frame: CGRect)] = []
+        var skipped: [CGRect] = []
+        var texts: [(label: String, frame: CGRect)] = []
+        var stack = [root]
+        while let element = stack.popLast() {
+            stack.append(contentsOf: element.children)
+            let frame = element.frame
+            guard !frame.isEmpty, frame.intersects(screenFrame) else { continue }
+            if element.identifier == restTextID {
+                marked.append((element.label, frame))
+            } else if skipInside.contains(element.identifier) {
+                skipped.append(frame)
+            } else if element.elementType == .staticText, !element.label.trimmingCharacters(in: .whitespaces).isEmpty {
+                texts.append((element.label, frame))
+            }
+        }
+        func inside(_ frame: CGRect, _ frames: [CGRect]) -> Bool {
+            frames.contains { $0.insetBy(dx: -1, dy: -1).contains(frame) }
+        }
+        let markedFrames = marked.map(\.frame)
+        var lines: [(label: String, span: ClosedRange<CGFloat>, across: ClosedRange<CGFloat>)] = []
+        for block in marked where !inside(block.frame, skipped) {
+            for span in heads(frame: block.frame, label: block.label) {
+                lines.append(("a block of text (\(block.label))", span, block.frame.minX...block.frame.maxX))
+            }
+        }
+        for text in texts where !inside(text.frame, markedFrames) && !inside(text.frame, skipped) {
+            for span in heads(frame: text.frame, label: nil) {
+                lines.append(("“\(text.label.prefix(40))”", span, text.frame.minX...text.frame.maxX))
+            }
+        }
+        let found = halfFadedLines(lines, ramps: ramps)
+        log(
+            screen: screen, covers: covers,
+            what: found.map { ($0.label, CGRect(x: 0, y: $0.span.lowerBound, width: 1, height: $0.span.upperBound - $0.span.lowerBound)) })
+        return tallSolids + found.map {
+            "\(screen): a line of \($0.label) rests half in a fade, its letters at "
+                + "y \(Int($0.span.lowerBound.rounded()))–\(Int($0.span.upperBound.rounded())) "
+                + "(the fade \(describe($0.ramp)))"
+        }
     }
 
     /// The covers and the rows looked at, in the test's log, for a look at why a check failed.

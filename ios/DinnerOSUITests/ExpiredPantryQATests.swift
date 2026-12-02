@@ -28,9 +28,13 @@ final class ExpiredPantryQATests: XCTestCase {
             try await own.plan(enchiladas, weeksAhead: 0)
             try await own.addToPantry(
                 "Sour Cream", quantity: "3.5", unit: "oz", expiresOn: own.date(daysFromToday: -3))
-            try await own.addToPantry(
-                "Greek Yogurt", quantity: "16", unit: "oz", expiresOn: own.date(daysFromToday: -2), storage: "fridge",
-                storedOn: own.date(daysFromToday: -40))
+            // The rest of the pantry is the sweep's, so every Pantry shot shows one set of items:
+            // Greek Yogurt 32 oz and Whole Milk 64 fl oz, both past their date (Hark's build 124
+            // review: 16 oz here, 32 oz in the sweep's shots).
+            let stocked = try await own.stockSharedPantry()
+            for name in ["Greek Yogurt", "Whole Milk"] {
+                XCTAssertTrue(stocked.contains(name), "The shared pantry has no \(name): \(stocked)")
+            }
             // The grocery list buys sour cream and says why, from the API alone (what 1.0 reads).
             let items = try await own.groceryJSON(weeksAhead: 0)
             let sour = try XCTUnwrap(
@@ -75,6 +79,12 @@ final class ExpiredPantryQATests: XCTestCase {
         let shopBars = clearOfTheBars(line, in: app)
         XCTAssertNil(shopBars, "\(shop): Sour Cream’s row \(shopBars ?? "")")
         keep(shopShot, "\(shop) (\(mode))", showing: ["Sour Cream", Self.sourCreamNote])
+        // No row says its name twice: Ground Pork's product line repeated "Ground Pork" in the
+        // Walmart cart (Hark's build 124 review).
+        let repeated = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label MATCHES %@", "^(.+), \\1(,.*)?$")).allElementsBoundByIndex
+            .map(\.label)
+        XCTAssertTrue(repeated.isEmpty, "\(shop): a row repeats its name: \(repeated)")
 
         // Pantry: Expired, not In Stock, on both.
         app.buttons["Pantry"].firstMatch.tap()
@@ -90,11 +100,17 @@ final class ExpiredPantryQATests: XCTestCase {
         XCTAssertTrue(yogurtRow.waitForExistence(timeout: 5), "No Greek Yogurt in the Pantry")
         XCTAssertTrue(yogurtRow.label.contains("Expired"), "Greek Yogurt doesn’t say Expired: \(yogurtRow.label)")
         XCTAssertFalse(yogurtRow.label.contains("In Stock"), "Greek Yogurt still says In Stock: \(yogurtRow.label)")
+        let milkRow = row("Whole Milk", in: app)
+        reveal(milkRow, in: app)
+        XCTAssertTrue(milkRow.waitForExistence(timeout: 5), "No Whole Milk in the Pantry")
+        XCTAssertTrue(milkRow.label.contains("Expired"), "Whole Milk doesn’t say Expired: \(milkRow.label)")
         // One warning line for both, with its amount and no "~100% left" ring beside the Expired
         // pill (Hark's build 123 review, round 12: a full green ring, and "Past its best-by
         // date" on one row but "Expired" on the other).
         for (name, label, amount) in [
-            ("Sour Cream", sourRow.label, "3.5 oz"), ("Greek Yogurt", yogurtRow.label, "16 oz"),
+            ("Sour Cream", sourRow.label, "3.5 oz"), ("Greek Yogurt", yogurtRow.label, "32 oz"),
+            // An amount on every row: Whole Milk's said nothing (Hark's build 124 review).
+            ("Whole Milk", milkRow.label, "64 fl oz"),
         ] {
             XCTAssertTrue(label.contains("Past its date, "), "\(name) doesn’t say “Past its date”: \(label)")
             XCTAssertFalse(label.contains("best-by"), "\(name) still says best-by: \(label)")
@@ -120,17 +136,27 @@ final class ExpiredPantryQATests: XCTestCase {
 
         // Out has both; Low has neither.
         let out = app.segmentedControls.buttons["Out"].firstMatch
-        reveal(out, in: app)
+        scrollToFilter(out, in: app)
+        XCTAssertTrue(out.exists && out.isHittable, "The Pantry’s All, Low and Out filter is out of reach")
         out.tap()
         XCTAssertTrue(
             row("Sour Cream", in: app).waitForExistence(timeout: 5), "Out doesn’t show the expired Sour Cream")
         XCTAssertTrue(row("Greek Yogurt", in: app).exists, "Out doesn’t show the Greek Yogurt past its date")
-        keep(capture(app), "Pantry › Out has the expired items (\(mode))", showing: ["Sour Cream", "Greek Yogurt"])
+        // The expired Whole Milk too, in the shot (Hark's build 124 review).
+        let outMilk = row("Whole Milk", in: app)
+        reveal(outMilk, in: app)
+        XCTAssertTrue(outMilk.exists, "Out doesn’t show the Whole Milk past its date")
+        keep(
+            capture(app), "Pantry › Out has the expired items (\(mode))",
+            showing: ["Sour Cream", "Greek Yogurt", "Whole Milk"])
         app.segmentedControls.buttons["Low"].firstMatch.tap()
         XCTAssertTrue(
             row("Sour Cream", in: app).waitForNonExistence(timeout: 5), "Low shows the expired Sour Cream")
         app.segmentedControls.buttons["All"].firstMatch.tap()
-        XCTAssertTrue(row("Sour Cream", in: app).waitForExistence(timeout: 5), "All doesn’t show Sour Cream")
+        // The whole pantry is back, so Sour Cream may be further down the list.
+        let allSour = row("Sour Cream", in: app)
+        if !allSour.waitForExistence(timeout: 3) { reveal(allSour, in: app) }
+        XCTAssertTrue(allSour.waitForExistence(timeout: 5), "All doesn’t show Sour Cream")
 
         // A search hides the freeze card.
         let search = app.searchFields.firstMatch
@@ -199,6 +225,24 @@ final class ExpiredPantryQATests: XCTestCase {
         if frame.minY < top - 1 { return "is under the top bar: \(frame), bar ends at \(top)" }
         if frame.maxY > bottom + 1 { return "is under the bottom bar or its fade: \(frame), it starts at \(bottom)" }
         return nil
+    }
+
+    /// Scrolls the Pantry back to its top, where the All, Low and Out filter sits. The test's
+    /// pantry is the shared household's, long enough that `reveal`'s few swipes (half of them
+    /// spent looking down) ran out short of it on an SE. Stops once the filter can be tapped, or
+    /// when the page stops moving (it's at the top).
+    @MainActor
+    private func scrollToFilter(_ filter: XCUIElement, in app: XCUIApplication) {
+        let anchor = app.buttons.matching(NSPredicate(format: "label CONTAINS ','")).firstMatch
+        for _ in 0..<20 {
+            if filter.exists, filter.isHittable { return }
+            let before = anchor.exists ? anchor.label + "\(anchor.frame.minY)" : ""
+            scrollBack(app)
+            sleep(1)
+            let after = anchor.exists ? anchor.label + "\(anchor.frame.minY)" : ""
+            if !filter.exists, before == after, !before.isEmpty { break }
+        }
+        print("QA-INFO: filter at \(filter.exists ? filter.frame : .null), top edge \(topEdge(app))")
     }
 
     /// A Pantry row: a button whose label starts with the item's name.

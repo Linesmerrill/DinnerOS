@@ -16,7 +16,7 @@ final class AnyListGuideQATests: XCTestCase {
 
         // 1. The Grocery List's share icon is a menu: Send to AnyList first, Share List… second.
         openGroceryList(app)
-        app.navigationBars["Grocery List"].buttons["Share"].tap()
+        barButton("Share", in: app).tap()
         let send = app.buttons["Send to AnyList"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 3), "No Send to AnyList in the share menu")
         XCTAssertTrue(app.buttons["Share List…"].firstMatch.exists, "No Share List… in the share menu")
@@ -24,22 +24,22 @@ final class AnyListGuideQATests: XCTestCase {
         send.tap()
         checkGuide(app, from: "Grocery List › Share")
 
-        app.buttons["Done"].firstMatch.tap()
+        guideDone(app).tap()
 
         // 2. The Grocery List's ⋯ menu shows the same guide, every time.
-        app.navigationBars["Grocery List"].buttons["More"].tap()
+        barButton("More", in: app).tap()
         app.buttons["Send to AnyList"].firstMatch.tap()
         checkGuide(app, from: "Grocery List › More")
-        app.buttons["Done"].firstMatch.tap()
-        app.navigationBars["Grocery List"].buttons["More"].tap()
+        guideDone(app).tap()
+        barButton("More", in: app).tap()
         app.buttons["Send to AnyList"].firstMatch.tap()
         XCTAssertTrue(
             app.navigationBars["Add Your List to AnyList"].waitForExistence(timeout: 3),
             "The guide didn’t show a second time")
-        app.buttons["Done"].firstMatch.tap()
+        guideDone(app).tap()
 
         // Copy in the ⋯ menu says Copied too.
-        app.navigationBars["Grocery List"].buttons["More"].tap()
+        barButton("More", in: app).tap()
         let copyItem = app.buttons["Copy"].firstMatch
         if copyItem.waitForExistence(timeout: 3) {
             copyItem.tap()
@@ -70,7 +70,7 @@ final class AnyListGuideQATests: XCTestCase {
         // AnyList isn't on the simulator, so its App Store page opens. Come back.
         sleep(3)
         app.activate()
-        if app.buttons["Done"].firstMatch.waitForExistence(timeout: 5) { app.buttons["Done"].firstMatch.tap() }
+        if app.buttons["Done"].firstMatch.waitForExistence(timeout: 5) { guideDone(app).tap() }
     }
 
     /// A household of its own with a dinner planned this week and next, so both weeks have a
@@ -109,6 +109,22 @@ final class AnyListGuideQATests: XCTestCase {
         XCTAssertTrue(hud.waitForExistence(timeout: 3), "No Copied HUD after copying")
         snap(app, name)
         if checkGone { XCTAssertTrue(waitGone(hud, timeout: 10), "The Copied HUD didn’t go away") }
+    }
+
+    /// A button in the Grocery List's top bar that can be tapped. On the iPhone Duo's cover
+    /// screen (iOS 27) the bar's buttons sit in a column beside the page instead of in the
+    /// navigation bar, showing while the page is at its top (where it opens and where this test
+    /// stays); `StartCookingPlacement` has the details.
+    @MainActor
+    private func barButton(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        let inBar = app.navigationBars["Grocery List"].buttons[label].firstMatch
+        if inBar.waitForExistence(timeout: 3) { return inBar }
+        let beside = app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+            .first { $0.isHittable }
+        print("QA-INFO: \(label) isn't in the Grocery List's bar; beside the page at \(beside?.frame ?? .null)")
+        snap(app, "Grocery List › \(label) beside the page (\(mode))", unique: false)
+        XCTAssertNotNil(beside, "No \(label) button on the Grocery List")
+        return beside ?? inBar
     }
 
     @MainActor
@@ -151,6 +167,21 @@ final class AnyListGuideQATests: XCTestCase {
             app.images.matching(NSPredicate(format: "label BEGINSWITH 'AnyList' OR label BEGINSWITH 'The pasted'"))
                 .count > 0, true, "\(place): the step pictures have no VoiceOver labels")
         XCTAssertTrue(app.buttons["Copy List and Open AnyList"].exists)
-        XCTAssertTrue(app.buttons["Done"].firstMatch.exists)
+        XCTAssertTrue(guideDone(app).exists, "\(place): the guide’s Done can’t be reached")
+    }
+
+    /// The guide's Done, scrolled back to if need be. On the iPhone Duo's cover screen the sheet's
+    /// bar scrolls with the page (Done went off the top by step 5), so a person scrolls back up.
+    @MainActor
+    private func guideDone(_ app: XCUIApplication) -> XCUIElement {
+        let done = app.buttons["Done"].firstMatch
+        // Short drags, so the last one doesn't carry on into pulling the sheet down.
+        for _ in 0..<16 where !done.exists {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            sleep(1)
+        }
+        return done
     }
 }

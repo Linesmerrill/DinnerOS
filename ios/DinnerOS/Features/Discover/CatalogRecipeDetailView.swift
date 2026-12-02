@@ -33,7 +33,8 @@ struct CatalogRecipeDetailView: View {
     @State private var restScrolled: CGFloat = 0
     /// Whether the page is at rest or settling by itself, not moved by a finger or a fling.
     @State private var isScrollIdle = true
-    @State private var rowFrames: [String: CGRect] = [:]
+    @State private var rowTops: [String: CGFloat] = [:]
+    @State private var rowBottoms: [String: CGFloat] = [:]
     @State private var nameBottoms: [String: CGFloat] = [:]
     /// The bottom of the time and servings line under the name, in the page's content: the bar's
     /// fade starts under it where it can (`IngredientPeek.clearing`).
@@ -41,7 +42,12 @@ struct CatalogRecipeDetailView: View {
     /// The Ingredients heading in the page's content, where the top bar ends on the screen, and
     /// the page's place, for moving a stop to where the bar's fade needs no solid part
     /// (`IngredientPeek.freeShift`).
-    @State private var headingFrame: CGRect?
+    @State private var headingTop: CGFloat?
+    @State private var headingBottom: CGFloat?
+    private var headingFrame: CGRect? {
+        guard let headingTop, let headingBottom else { return nil }
+        return CGRect(x: 0, y: headingTop, width: 1, height: headingBottom - headingTop)
+    }
     @State private var topEdgeGlobal: CGFloat = 0
     @State private var scrollPosition = ScrollPosition(edge: .top)
     /// The space between the ingredient rows, and extra room above their heading, for this screen
@@ -56,7 +62,15 @@ struct CatalogRecipeDetailView: View {
     /// the gap's own move as a new place to space for, and the iPad in portrait settled on a
     /// 1-point gap and a 36-point blank band.
     @State private var firstRowBase: CGFloat?
+    /// The page's text in its content (`dsRestText`): at rest no line lies part way in Add to
+    /// Library's fade (`DSRestText.sparing`; Hark's build 123 review, round 12).
+    @State private var restTexts = DSRestTextFrames(space: CatalogRecipeDetailView.contentSpace)
+    /// Where the navigation bar really ends on the screen, title row and all (`DSTopBar`).
+    @State private var windowProbe = DSWindowProbe()
+    @State private var navigationBottom: CGFloat = 0
     private static let contentSpace = "CatalogRecipeContent"
+    /// An ingredient row's photo: the size of the recipe page's choices (`RecipeCustomizeSection`).
+    private static let photoSize: CGFloat = 40
 
     private var showsBarTitle: Bool {
         CatalogRecipeHeader.showsBarTitle(titleBottom: titleBottom, barBottom: scrollTop)
@@ -82,8 +96,14 @@ struct CatalogRecipeDetailView: View {
             VStack(alignment: .leading, spacing: DS.Space.l) {
                 if let recipe {
                     header(recipe)
-                    ingredients(recipe)
-                    steps(recipe)
+                    // Laid out afresh when the list's spacing changes: its rows and the text under
+                    // it moved with a changed gap above the heading but kept reporting where they
+                    // had been (the Duo's heading 29 points off, half under Add to Library's fade).
+                    VStack(alignment: .leading, spacing: DS.Space.l) {
+                        ingredients(recipe)
+                        steps(recipe)
+                    }
+                    .id(spacingKey)
                 } else if let loadError {
                     DiscoverErrorRow(message: loadError) {
                         Task { await load() }
@@ -100,6 +120,7 @@ struct CatalogRecipeDetailView: View {
             .padding(.bottom, IngredientPeek.tallestFade)
             .dsReadableWidth()
             .coordinateSpace(.named(Self.contentSpace))
+            .environment(\.dsRestTextFrames, restTexts)
             // Where the scroll view's own space starts on the screen, for the bar's place in it.
             .onGeometryChange(for: CGFloat.self) { proxy in
                 (proxy.frame(in: .global).minY - proxy.frame(in: .scrollView).minY).rounded()
@@ -115,6 +136,7 @@ struct CatalogRecipeDetailView: View {
             let followsPage = phase == .idle || phase == .animating
             if isScrollIdle != followsPage { isScrollIdle = followsPage }
             guard phase == .idle else { return }
+            measureNavigationBar()
             let geometry = context.geometry
             let scrolled = geometry.contentOffset.y + geometry.contentInsets.top
             if restScrolled != scrolled { withAnimation(.snappy) { restScrolled = scrolled } }
@@ -134,6 +156,17 @@ struct CatalogRecipeDetailView: View {
             proxy.frame(in: .global).minY + proxy.safeAreaInsets.top
         } action: { top in
             if topEdgeGlobal != top { topEdgeGlobal = top }
+        }
+        .background { DSWindowProbeView(probe: windowProbe).accessibilityHidden(true) }
+        .task {
+            await Task.yield()
+            measureNavigationBar()
+        }
+        .onChange(of: showsBarTitle) {
+            Task { @MainActor in
+                await Task.yield()
+                measureNavigationBar()
+            }
         }
         // The scroll bar shows for a moment on arrival: there's more below the bar.
         .scrollIndicatorsFlash(trigger: recipe != nil)
@@ -264,6 +297,7 @@ struct CatalogRecipeDetailView: View {
             Text(headline)
                 .font(DS.Typography.subtitle)
                 .foregroundStyle(DS.Colors.secondaryText)
+                .dsRestText(.lines, font: DS.Typography.subtitle)
         }
         // The design system's readable gray: the system's secondary gray was under 3:1 here on
         // white at this size (build 122 round 5).
@@ -276,9 +310,11 @@ struct CatalogRecipeDetailView: View {
                 if detailsBottom != bottom { detailsBottom = bottom }
             }
             .qaMarker(QAMarkers.metaLine, label: "details", isShown: true)
+            .dsRestText(.lines, font: .footnote)
         if let description = recipe.description, !description.isEmpty {
             Text(description)
                 .font(.body)
+                .dsRestText(.lines, font: .body)
         }
     }
 
@@ -319,10 +355,16 @@ struct CatalogRecipeDetailView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("catalogRecipe.ingredients")
-            .onGeometryChange(for: CGRect.self) { proxy in
-                proxy.frame(in: .named(Self.contentSpace))
-            } action: { frame in
-                if headingFrame != frame { headingFrame = frame }
+            .dsRestText(.whole)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.contentSpace)).minY
+            } action: { top in
+                if headingTop != top { headingTop = top }
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.contentSpace)).maxY
+            } action: { bottom in
+                if headingBottom != bottom { headingBottom = bottom }
             }
             .onGeometryChange(for: CGFloat.self) { [headingGap] proxy in
                 proxy.frame(in: .named(Self.contentSpace)).maxY - headingGap + DS.Space.l
@@ -341,30 +383,44 @@ struct CatalogRecipeDetailView: View {
     private func rows(_ recipe: CatalogRecipe) -> some View {
         Group {
             ForEach(recipe.ingredients) { line in
-                VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                    Text(line.name)
-                        .font(.body)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .named(Self.contentSpace)).maxY
-                        } action: { bottom in
-                            nameBottoms[line.id] = bottom
-                            reportRow(line.id)
+                // Each row's photo, as on the household's copy (Hark's build 124 review: a
+                // starter's rows had none). No taller than the name and amount beside it, so the
+                // rows keep the height the page's fade is set for (`IngredientPeek`).
+                HStack(alignment: .center, spacing: DS.Space.m) {
+                    IngredientPhoto(url: line.imageURL, name: line.name, size: Self.photoSize)
+                    VStack(alignment: .leading, spacing: DS.Space.hairline) {
+                        Text(line.name)
+                            .font(.body)
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                proxy.frame(in: .named(Self.contentSpace)).maxY
+                            } action: { bottom in
+                                nameBottoms[line.id] = bottom
+                                reportRow(line.id)
+                            }
+                            .qaMarker(QAMarkers.catalogIngredientName, label: line.name, isShown: true)
+                        if let amount = line.amounts.first, let text = RecipeFormat.amount(amount) {
+                            Text(text)
+                                .font(.subheadline)
+                                .foregroundStyle(DS.Colors.quietText)
+                                .qaMarker(QAMarkers.ingredientAmount, label: line.name, isShown: true)
                         }
-                        .qaMarker(QAMarkers.catalogIngredientName, label: line.name, isShown: true)
-                    if let amount = line.amounts.first, let text = RecipeFormat.amount(amount) {
-                        Text(text)
-                            .font(.subheadline)
-                            .foregroundStyle(DS.Colors.quietText)
-                            .qaMarker(QAMarkers.ingredientAmount, label: line.name, isShown: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("catalogRecipe.ingredient")
-                .onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .named(Self.contentSpace))
-                } action: { frame in
-                    rowFrames[line.id] = frame
+                // Top and bottom watched as plain numbers: watched as a frame, the rows kept a
+                // place 27 points off once the photos were in (the Duo, build 124).
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named(Self.contentSpace)).minY
+                } action: { top in
+                    rowTops[line.id] = top
+                    reportRow(line.id)
+                }
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named(Self.contentSpace)).maxY
+                } action: { bottom in
+                    rowBottoms[line.id] = bottom
                     reportRow(line.id)
                 }
             }
@@ -377,6 +433,7 @@ struct CatalogRecipeDetailView: View {
             Text("Steps")
                 .font(.title3.bold())
                 .accessibilityAddTraits(.isHeader)
+                .dsRestText(.lines, font: .title3.bold())
             ForEach(recipe.steps) { step in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Text("\(step.index).")
@@ -386,6 +443,7 @@ struct CatalogRecipeDetailView: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("catalogRecipe.step")
+                .dsRestText(.lines, font: .body)
             }
         }
     }
@@ -398,7 +456,28 @@ struct CatalogRecipeDetailView: View {
         guard barFrame.height > 1 else { return .usual(barTop: barTop) }
         let fit = IngredientPeek.fit(peekRows.values.map { $0.moved(by: -restScrolled) }, barTop: barTop)
         let lines = detailsBottom.map { [$0 - restScrolled] } ?? []
-        return IngredientPeek.clearing(fit, lineBottom: IngredientPeek.lineToClear(lines, in: fit))
+        return IngredientPeek.sparing(
+            IngredientPeek.clearing(fit, lineBottom: IngredientPeek.lineToClear(lines, in: fit)),
+            blocks: restTexts.blocks(scrolled: restScrolled))
+    }
+
+    /// Changes when the list's spacing does (`ingredients`).
+    private var spacingKey: String {
+        "\(rowGap)|\(headingGap)"
+    }
+
+    /// Where the top bar ends, in the scroll view's own space: read from the bar itself
+    /// (`DSTopBar`), else the scroll view's safe area. On an iPad the recipe's name sits in a row
+    /// under the bar's own frame, and the Ingredients heading rested half under it (Hark's build
+    /// 123 review, round 12, item 8); on an SE the safe area's top counted the bar twice, so rows
+    /// rested 74 points lower than they meant to and the row above sat half under the bar.
+    private var topEdge: CGFloat {
+        (navigationBottom > 0 ? navigationBottom : topEdgeGlobal) - scrollGlobalTop
+    }
+
+    private func measureNavigationBar() {
+        guard let window = windowProbe.window, let bottom = DSTopBar.bottom(in: window) else { return }
+        if abs(navigationBottom - bottom) > 0.5 { navigationBottom = bottom }
     }
 
     /// How far to move the page resting `scrolled` points down (`IngredientPeek.freeShift`).
@@ -411,7 +490,7 @@ struct CatalogRecipeDetailView: View {
         let offset = geometry.contentOffset.y
         let allowed =
             (-geometry.contentInsets.top - offset)...max(-geometry.contentInsets.top - offset, reachable - offset)
-        let topEdge = topEdgeGlobal - scrollGlobalTop
+        let topEdge = self.topEdge
         guard
             let shift = IngredientPeek.freeShift(
                 rows, blocks: blocks, barTop: barFrame.minY - scrollGlobalTop, topEdge: topEdge,
@@ -430,7 +509,7 @@ struct CatalogRecipeDetailView: View {
         let rows = peekRows.values.sorted { $0.top < $1.top }
         let shapes = IngredientPeek.Shape.settled(rows.map { IngredientPeek.Shape($0) })
         let barTop = barFrame.minY - scrollGlobalTop
-        let restLine = topEdgeGlobal - scrollGlobalTop + IngredientPeek.freeRestInset
+        let restLine = topEdge + IngredientPeek.freeRestInset
         let firstTop = firstRowBase ?? (rows[0].top - headingGap)
         return [half(barTop - restLine), half(barTop - firstTop)]
             + shapes.flatMap { [half($0.height), half($0.nameOffset)] }
@@ -439,7 +518,15 @@ struct CatalogRecipeDetailView: View {
     /// The spacing's inputs and result, for the UI tests' log.
     private var spacingNote: String {
         let first = peekRows.values.map(\.top).min() ?? -1
-        return "scrolled \(restScrolled) idle \(isScrollIdle) topEdge \(topEdgeGlobal - scrollGlobalTop) "
+        let fit = bottomFit
+        let heads = restTexts.blocks(scrolled: restScrolled).flatMap(DSRestText.heads)
+            .filter { $0.upperBound > -200 && $0.lowerBound < fit.barTop + 200 }
+            .sorted { $0.lowerBound < $1.lowerBound }
+            .map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" }
+        return "fade \(Int(fit.fadeTop))-\(Int(fit.solidFrom))-\(Int(fit.barTop)) nav \(navigationBottom) "
+            + "safe \(topEdgeGlobal) origin \(scrollGlobalTop) "
+            + "blocks \(restTexts.blocks.count) near \(heads.joined(separator: ",")) "
+            + "scrolled \(restScrolled) idle \(isScrollIdle) topEdge \(topEdge) inset \(scrollTop) "
             + "bar \(barFrame.minY - scrollGlobalTop) first \(first) gap \(rowGap) heading \(headingGap) "
             + "inputs \(spacingInputs.map { Array($0.prefix(2)) } ?? [])"
     }
@@ -459,8 +546,8 @@ struct CatalogRecipeDetailView: View {
     }
 
     private func reportRow(_ id: String) {
-        guard let frame = rowFrames[id], let nameBottom = nameBottoms[id] else { return }
-        let row = IngredientPeek.Row(top: frame.minY, nameBottom: nameBottom, bottom: frame.maxY)
+        guard let top = rowTops[id], let bottom = rowBottoms[id], let nameBottom = nameBottoms[id] else { return }
+        let row = IngredientPeek.Row(top: top, nameBottom: nameBottom, bottom: bottom)
         if peekRows[id] != row { peekRows[id] = row }
     }
 

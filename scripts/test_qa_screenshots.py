@@ -101,6 +101,22 @@ class CoverageTest(unittest.TestCase):
         for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
             self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
 
+    def test_every_config_needs_send_list_with_a_store_and_the_web_photo_screens(self):
+        # Build 124 (Merrill and Hark): Send List near the top of Shop with a store too, and both
+        # Google Images picker screens, in every config.
+        new = ["Shop › Send List with a store", "Web Photos 01 Search results",
+               "Web Photos 02 Recipe with the picked photo"]
+        for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
+            self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
+
+    def test_the_web_photo_names_match_the_ui_test(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "ios", "DinnerOSUITests")
+        picker = open(os.path.join(root, "GoogleImagesPickerQATests.swift")).read()
+        for name in ("Web Photos 01 Search results", "Web Photos 02 Recipe with the picked photo"):
+            self.assertIn(f'"{name}"', picker)
+        component = open(os.path.join(root, "ShopComponentQATests.swift")).read()
+        self.assertIn('"Shop › Send List with a store"', component)
+
     def test_the_freeze_card_shots_are_never_allowed_look_alikes(self):
         # Hark's build 123 review, round 10, item 7: a card shot that repeats the shot before it
         # is left out, not allowed as a look-alike.

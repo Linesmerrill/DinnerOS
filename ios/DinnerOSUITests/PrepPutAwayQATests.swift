@@ -171,6 +171,12 @@ final class PrepPutAwayQATests: XCTestCase {
         XCTAssertFalse(
             app.staticTexts["Everything’s put away."].exists,
             "The summary says “put away” twice, in the title and under it")
+        // Where it all went, in one line (Hark's build 124 review: the screen was nearly empty).
+        XCTAssertTrue(
+            app.staticTexts.matching(
+                NSPredicate(format: "label MATCHES %@", "^\\d+ (bag|bags|item|items) in the (freezer|fridge).*\\.$")
+            ).firstMatch.exists,
+            "The summary doesn’t say where things went (“3 bags in the freezer, …”)")
         assertOneWayOut(app, screen: "the summary")
         keep(capture(app), "Put away › all put away (\(mode))")
 
@@ -254,7 +260,9 @@ final class PrepPutAwayQATests: XCTestCase {
         XCTAssertFalse(
             listed.matching(NSPredicate(format: "label CONTAINS %@", recipeOf[putAway] ?? putAway)).firstMatch.exists,
             "The review lists \(putAway), which was put away")
-        XCTAssertTrue(app.buttons["Ordered All 1"].exists, "The review’s button doesn’t count one item")
+        // One item: "I Ordered It", not "Ordered All 1" (Hark's build 124 review).
+        XCTAssertTrue(app.buttons["I Ordered It"].exists, "The review’s button for one item isn’t “I Ordered It”")
+        XCTAssertFalse(app.buttons["Ordered All 1"].exists, "The review’s button says “Ordered All 1”")
         keep(capture(app), "Put away › Did You Order These? after one is put away (\(mode))")
         app.buttons["Not Yet"].firstMatch.tap()
         app.terminate()

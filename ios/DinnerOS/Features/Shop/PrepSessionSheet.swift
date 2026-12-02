@@ -144,13 +144,20 @@ struct PrepSessionSheet: View {
     /// only when something was skipped (Hark's build 123 review, round 12).
     @ViewBuilder
     private var summary: some View {
-        let text = PrepSummaryText(session: shopping.prepSession)
+        let text = PrepSummaryText(session: shopping.prepSession, answers: shopping.pendingPrepAnswers)
         VStack(spacing: 0) {
             // What was just bought that might not be worth keeping (build 124), above the end.
             KeepWhatsLeftSection()
                 .padding([.horizontal, .top], DS.Space.l)
             ContentUnavailableView {
-                Label(text.title, systemImage: text.systemImage)
+                // In the app's green, not the system's gray, which read as disabled (Hark's
+                // build 124 review).
+                Label {
+                    Text(text.title)
+                } icon: {
+                    Image(systemName: text.systemImage)
+                        .foregroundStyle(.tint)
+                }
             } description: {
                 if let detail = text.detail {
                     Text(detail)
@@ -667,11 +674,24 @@ struct PrepIngredientTile: View {
         // The design system's one thumbnail plate (`IngredientPhoto`'s white with a hairline):
         // on a gray fill, a photo cut out round showed gray corners beside a photo shot on white,
         // and Ground Pork and Ground Beef looked like two styles (Hark's build 122 round 5).
+        let fit = IngredientPhotoFit(url: url)
         RoundedRectangle(cornerRadius: size * 0.2, style: .continuous)
             .fill(DS.Colors.thumbnailFill)
             .frame(width: size, height: size)
             .overlay {
-                CachedImage(key: ImageKey(url: url, pointWidth: size, scale: displayScale)) {
+                // A photo with no dish of its own sits on a drawn one, like the rest (Hark's
+                // build 124 review: Ground Turkey filled its tile edge to edge).
+                if let plate = fit.plateScale {
+                    Circle()
+                        .fill(IngredientPhotoPlate.color)
+                        .frame(width: size * plate, height: size * plate)
+                }
+            }
+            .overlay {
+                CachedImage(
+                    key: ImageKey(url: url, pointWidth: size, scale: displayScale), contentMode: fit.contentMode,
+                    imageScale: fit.photoScale
+                ) {
                     glyph
                 } fallback: {
                     glyph

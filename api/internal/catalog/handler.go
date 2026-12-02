@@ -250,8 +250,11 @@ type CatalogRecipeResponse struct {
 // a household recipe's line it carries no category or image: those are read
 // from the global ingredient catalog when the recipe is in a library.
 type CatalogIngredientResponse struct {
-	IngredientID string                   `json:"ingredientId"`
-	Name         string                   `json:"name"`
+	IngredientID string `json:"ingredientId"`
+	Name         string `json:"name"`
+	// ImageURL is the catalog ingredient's photo, the one the household's
+	// copy shows on this row; omitted when it has none.
+	ImageURL     string                   `json:"imageUrl,omitempty"`
 	PantryStaple bool                     `json:"pantryStaple"`
 	Amounts      []recipes.AmountResponse `json:"amounts"`
 }
@@ -534,7 +537,7 @@ func recipeResponse(it Result) CatalogRecipeResponse {
 	for _, line := range c.Ingredients {
 		l := CatalogIngredientResponse{
 			IngredientID: line.IngredientID, Name: copytext.IngredientName(line.Name), PantryStaple: line.PantryStaple,
-			Amounts: make([]recipes.AmountResponse, 0, len(line.Amounts)),
+			ImageURL: line.ImageURL, Amounts: make([]recipes.AmountResponse, 0, len(line.Amounts)),
 		}
 		for _, a := range line.Amounts {
 			l.Amounts = append(l.Amounts, recipes.NewAmountResponse(a))

@@ -47,7 +47,7 @@ struct MealCardPairingRow<Beside: View>: View {
             if let beside {
                 MealCardPairingBesideLayout(
                     beside: beside, prompt: PairingFormat.shortAddPrompt(pairing),
-                    reason: PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary),
+                    reason: reason,
                     isBusy: isBusy, add: add, notThisWeek: notThisWeek,
                     label: accessibilityLabel, identifier: identifier
                 )
@@ -56,7 +56,7 @@ struct MealCardPairingRow<Beside: View>: View {
             } else {
                 MealCardPairingLayout(
                     prompt: PairingFormat.addPrompt(pairing),
-                    reason: PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary),
+                    reason: reason,
                     isBusy: isBusy, add: add, notThisWeek: notThisWeek
                 )
                 .modifier(SuggestionElement(label: accessibilityLabel, identifier: identifier))
@@ -68,6 +68,12 @@ struct MealCardPairingRow<Beside: View>: View {
         } message: {
             Text(actionError ?? "")
         }
+    }
+
+    /// Why it's suggested, unless that only names this card's own meal.
+    private var reason: String? {
+        MealCardPairing.reason(
+            PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary), onCardOf: entry.recipe.name)
     }
 
     private var accessibilityLabel: String {
@@ -155,7 +161,9 @@ private struct MealCardPairingBesideLayout<Beside: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            HStack(alignment: .center, spacing: DS.Space.s) {
+            // Top-aligned, so the servings control sits level with the neighbouring card's: centered
+            // on the question and its buttons it sat a few points lower (Hark's build 124 review).
+            HStack(alignment: .top, spacing: DS.Space.s) {
                 beside
                 VStack(alignment: .leading, spacing: 0) {
                     // A long name shrinks a little, then ends in "…": the full question is the
@@ -245,9 +253,13 @@ private struct MealCardPairingLayout: View {
 
 /// Which suggestion goes on which card, worked out from the plan and the week's pairings alone.
 enum MealCardPairing {
-    /// The suggestion a meal's card shows: the first one offered with it.
-    static func shown(_ suggestions: [Pairing]) -> Pairing? {
-        suggestions.first
+    /// The suggestion a meal's card shows: the first one offered with it that isn't the meal
+    /// itself (a meal is never suggested with itself, Hark's build 124 review).
+    static func shown(_ suggestions: [Pairing], mealName: String? = nil) -> Pairing? {
+        guard let mealName, !mealName.isEmpty else { return suggestions.first }
+        return suggestions.first {
+            $0.name.compare(mealName, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
+        }
     }
 
     /// Suggestions whose meal has no card on the Menu (its plan entry isn't among the cards
@@ -256,6 +268,18 @@ enum MealCardPairing {
         _ suggestions: [(meal: Meal, pairing: Pairing)], entryID: (Meal) -> String, cardEntryIDs: Set<String>
     ) -> [(meal: Meal, pairing: Pairing)] {
         suggestions.filter { !cardEntryIDs.contains(entryID($0.meal)) }
+    }
+
+    /// The reason a card shows under its suggestion. "Goes with Chicken Penne al Limone" on
+    /// Chicken Penne al Limone's own card says the meal goes with itself, so it's left off
+    /// there: the card already says which meal it's for (Hark's build 124 review).
+    static func reason(_ reason: String?, onCardOf mealName: String) -> String? {
+        guard let reason, !reason.isEmpty else { return nil }
+        let name = mealName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return reason }
+        let own = String(localized: "Goes with \(name)")
+        return reason.compare(own, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            ? nil : reason
     }
 
     /// "with Chicken Noodle Soup on Thursday", or without the day when it's unscheduled.

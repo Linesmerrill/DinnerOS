@@ -40,6 +40,9 @@ struct RecipePairingsSection: View {
                 Text("Tastes Even Better With")
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
+                    // At rest the bottom bar's fade lies between lines, never over one
+                    // (`DSRestText`).
+                    .dsRestText(.lines, font: .title3.weight(.semibold))
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: DS.Space.m) {
                         ForEach(items) { pairing in
@@ -54,6 +57,7 @@ struct RecipePairingsSection: View {
                     Label(ruleMessage, systemImage: "checkmark.circle")
                         .font(.footnote)
                         .foregroundStyle(.tint)
+                        .dsRestText(.lines, font: .footnote)
                         .transition(.opacity)
                 }
                 footnote
@@ -73,14 +77,17 @@ struct RecipePairingsSection: View {
             Text("Your role can see these but not add them.")
                 .font(.footnote)
                 .foregroundStyle(Color.secondary)
+                .dsRestText(.lines, font: .footnote)
         } else if pairings.entryID == nil {
             Text("Adding one of these also adds \(recipe.name) to your week.")
                 .font(.footnote)
                 .foregroundStyle(Color.secondary)
+                .dsRestText(.lines, font: .footnote)
         } else {
             Text("Added to your week with this meal.")
                 .font(.footnote)
                 .foregroundStyle(Color.secondary)
+                .dsRestText(.lines, font: .footnote)
         }
     }
 
@@ -99,10 +106,12 @@ struct RecipePairingsSection: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.primary)
                 .lineLimit(2)
+                .dsRestText(.lines, font: .subheadline.weight(.semibold))
             if let detail = detailText(pairing) {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(Color.secondary)
+                    .dsRestText(.lines, font: .caption)
             }
             if let reason = PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary) {
                 Text(reason)
@@ -110,12 +119,14 @@ struct RecipePairingsSection: View {
                     .foregroundStyle(Color.secondary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .dsRestText(.lines, font: .caption)
             }
             if canEdit, pairing.offersRule {
                 Button("Always Add This") { makeRule(pairing) }
                     .buttonStyle(.borderless)
                     .font(.caption.weight(.semibold))
                     .disabled(isBusy(pairing))
+                    .dsRestText(.whole)
                     .accessibilityHint("Makes this a household rule")
             }
         }

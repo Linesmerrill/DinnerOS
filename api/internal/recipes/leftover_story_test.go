@@ -140,7 +140,7 @@ func leftOverStory(in Instructions) []string {
 			Keys: []string{st.IngredientKey}, Name: st.Name, Use: total.Text(),
 			Save: "Save 1 for Later Dinner.", Text: "Use " + total.Text() + ". Save 1 for Later Dinner.",
 		}}, in)
-		want := "Use " + usedText(st) + ". "
+		want := "Use " + usedText(st) + ", with " + st.LeftOver.Text() + " left over. "
 		if len(note) != 1 || usedText(st) == "" || !strings.HasPrefix(note[0].Text, want) {
 			problems = append(problems, fmt.Sprintf("%s: the Save card says %+v, want it to start %q", st.Name, note, want))
 		}
@@ -177,8 +177,8 @@ func TestHalvedLimeTellsOneStory(t *testing.T) {
 		servings          int
 		step3, ready, use string
 	}{
-		{2, "and a squeeze of ½ lime.", "for steps 1 and 3, ½ left over", "Use ½ Lime. "},
-		{4, "and a squeeze of 1 lime.", "for steps 1 and 3, 1 left over", "Use 1 Lime. "},
+		{2, "and a squeeze of ½ lime.", "for steps 1 and 3, ½ left over", "Use ½ Lime, with ½ left over. "},
+		{4, "and a squeeze of 1 lime.", "for steps 1 and 3, 1 left over", "Use 1 Lime, with 1 left over. "},
 	} {
 		in := Annotate(r, tc.servings, nil, false)
 		if got := joined(in.Steps[2]); !strings.HasSuffix(got, tc.step3) {
@@ -197,7 +197,7 @@ func TestHalvedLimeTellsOneStory(t *testing.T) {
 		}
 		// Step 1 halves the whole lime and says where the halves go (Hark's
 		// review item 8: "1, halved" read as all of it used).
-		want1 := fmt.Sprintf("halved, %s for step 3, %s left over", strings.TrimPrefix(strings.TrimSuffix(tc.use, " Lime. "), "Use "),
+		want1 := fmt.Sprintf("halved, %s for step 3, %s left over", strings.TrimPrefix(strings.Split(tc.use, " Lime,")[0], "Use "),
 			strings.TrimSuffix(strings.TrimPrefix(tc.ready, "for steps 1 and 3, "), " left over"))
 		// Step 3's half comes from the lime halved in step 1.
 		for _, g := range in.Checklist.ByStep {

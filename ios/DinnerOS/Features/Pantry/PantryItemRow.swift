@@ -19,11 +19,10 @@ struct PantryItemRow: View {
                     }
                 }
                 let amount = PantryUsageFormat.rowAmount(item)
-                if let amount {
-                    Text(amount)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                // Always a line: the amount, or plain words when there's none.
+                Text(PantryUsageFormat.rowAmountLine(item))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 if let estimate = item.shownEstimate() {
                     PantryEstimateLabel(estimate: estimate, shownAmount: amount)
                 }

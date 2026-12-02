@@ -18,8 +18,13 @@ struct RecipePlaceholderArt: View {
             let compact = min(size.width, size.height) < 110
             ZStack {
                 LinearGradient(colors: palette.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                RecipePlaceholderPattern(symbols: RecipePlaceholderStyle.patternSymbols)
-                    .foregroundStyle(.white.opacity(0.10))
+                // Not on a thumbnail: at 48 points the pattern was a stray, cut-off shape in a
+                // corner that read as a broken picture (Hark's build 124 review, Did You Order
+                // These? on the iPad).
+                if RecipePlaceholderStyle.showsPattern(size: size) {
+                    RecipePlaceholderPattern(symbols: RecipePlaceholderStyle.patternSymbols)
+                        .foregroundStyle(.white.opacity(0.10))
+                }
                 VStack(spacing: compact ? 0 : 8) {
                     Image(systemName: RecipePlaceholderStyle.symbol(for: title ?? ""))
                         .font(.system(size: compact ? size.height * 0.34 : min(size.width, size.height) * 0.2))
@@ -99,6 +104,11 @@ enum RecipePlaceholderStyle {
     /// Fully shown 200 points below the top of the screen, gone by 100: the buttons sit above that.
     static func fade(top: CGFloat) -> Double {
         min(1, max(0, Double(top - 100) / 100))
+    }
+
+    /// The faint pattern needs room for a few whole shapes; a thumbnail is the gradient and icon.
+    static func showsPattern(size: CGSize) -> Bool {
+        min(size.width, size.height) >= 110
     }
 
     static let patternSymbols = ["fork.knife", "leaf", "flame", "carrot", "cup.and.saucer", "birthday.cake"]

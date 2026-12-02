@@ -93,7 +93,7 @@ struct OrderConfirmationSheet: View {
                     expanded.insert(meal.id)
                 }
             } label: {
-                MealHeader(meal: meal, checked: checked, isComplete: isComplete, isOpen: isOpen)
+                OrderMealHeader(meal: meal, checked: checked, isComplete: isComplete, isOpen: isOpen)
             }
             .buttonStyle(.plain)
             .accessibilityHint(isComplete ? (isOpen ? "Hides its items" : "Shows its items") : "")
@@ -172,7 +172,11 @@ struct OrderConfirmationSheet: View {
 }
 
 /// A meal's photo, name and day, and how many of its items are checked.
-private struct MealHeader: View {
+///
+/// The count goes under the name, so the name has the row's width: beside it, "Sesame Pork
+/// Bowls" wrapped after its first word on a large iPhone (Hark's build 124 review). With no
+/// photo the meal's own picture shows, its colors and icon from its name, as on the Menu.
+struct OrderMealHeader: View {
     let meal: OrderConfirmationGroups.Meal
     let checked: Int
     let isComplete: Bool
@@ -180,38 +184,57 @@ private struct MealHeader: View {
 
     var body: some View {
         HStack(spacing: DS.Space.m) {
-            RecipePhoto(url: meal.imageURL, aspectRatio: 1, pointWidth: 48, cornerRadius: DS.Radius.medium)
-                .frame(width: 48, height: 48)
-                .accessibilityHidden(true)
+            RecipePhoto(
+                url: meal.imageURL, aspectRatio: 1, pointWidth: 48, cornerRadius: DS.Radius.medium,
+                title: meal.name, showsTitle: false
+            )
+            .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 Text(meal.name)
                     .font(.headline)
-                if let day = meal.day {
-                    Text(day.name())
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: DS.Space.xxs) {
+                    if let day = meal.day {
+                        Text(day.name())
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: "·")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    if isComplete {
+                        Label(
+                            OrderMealHeaderText.count(checked: checked, of: meal.lines.count),
+                            systemImage: "checkmark.circle.fill"
+                        )
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.tint)
+                    } else {
+                        Text(OrderMealHeaderText.count(checked: checked, of: meal.lines.count))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .font(.subheadline)
             }
             Spacer(minLength: DS.Space.s)
             if isComplete {
-                Label("\(checked) of \(meal.lines.count) ordered", systemImage: "checkmark.circle.fill")
-                    .labelStyle(.titleAndIcon)
-                    .font(.footnote)
-                    .foregroundStyle(.tint)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .accessibilityHidden(true)
-            } else {
-                Text("\(checked) of \(meal.lines.count)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
         }
         .foregroundStyle(Color.primary)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// "1 of 1 ordered", under a meal's name in Did You Order These?
+nonisolated enum OrderMealHeaderText {
+    static func count(checked: Int, of total: Int) -> String {
+        String(localized: "\(checked) of \(total) ordered")
     }
 }
 
@@ -234,9 +257,13 @@ private struct OrderLineRow: View {
                         .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     VStack(alignment: .leading, spacing: DS.Space.hairline) {
                         Text(line.name)
-                        Text(line.product.displayName)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        if let product = ShoppingProductLine.text(
+                            product: line.product.displayName, itemName: line.name)
+                        {
+                            Text(product)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                         if let detail {
                             Text(detail)
                                 .font(.caption)

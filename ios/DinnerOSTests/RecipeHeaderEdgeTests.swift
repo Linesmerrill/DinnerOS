@@ -465,9 +465,31 @@ struct RecipeHeaderEdgeTests {
         #expect(cooked(householdCount: 2))
     }
 
-    /// The page's end keeps room for a row moved back at rest, so the last row stays clear of
-    /// the bottom bar's fade (build 121 round 4).
-    @MainActor @Test func thePageEndHasRoomForARowMovedBack() {
-        #expect(RecipeDetailView.bottomPadding >= DS.Size.edgeFade + DS.Size.rowEdgeFade)
+    /// The page's end room is the bottom bar's fade and a margin, so the last line ends just above
+    /// the fade (Hark's build 123 review, round 12: 230 px blank under Cooking Steps on an SE).
+    @MainActor @Test func thePageEndEndsJustAboveTheFade() {
+        #expect(RecipeDetailView.bottomPadding >= DS.Size.edgeFade)
+        #expect(RecipeDetailView.bottomPadding <= DS.Size.edgeFade + DS.Space.l)
+    }
+
+    /// A page stopped at its end with a row part way under the picker moves on to the next row
+    /// (the end making room for it) rather than back, so its last line never goes down into the
+    /// bottom bar's fade (build 121 round 4).
+    @Test func aPageAtItsEndMovesOnToTheNextRow() {
+        let barEdge: CGFloat = 100
+        let rest = barEdge + DS.Size.edgeFade
+        // Rows 48 tall, 62 apart; the first showing one 20 points above where it rests.
+        let rows = (0..<6).map { (top: rest - 20 + CGFloat($0) * 62, height: CGFloat(48)) }
+        let back = DSRowEdgeFade.restingShift(rows: rows, barEdge: barEdge, maxForward: 0)
+        #expect(back.map { $0 < 0 } == true)
+        let forward = DSRowEdgeFade.forwardShift(rows: rows, barEdge: barEdge)
+        #expect(forward.map { abs($0 - 42) < 0.01 } == true)
+        if let forward {
+            let moved = rows.map { (top: $0.top - forward, height: $0.height) }
+            let again = DSRowEdgeFade.restingShift(rows: moved, barEdge: barEdge)
+            #expect(again.map { abs($0) < 0.5 } ?? true)
+            #expect(forward <= DSRowEdgeFade.maxRowHeight)
+        }
+        #expect(DSRowEdgeFade.forwardShift(rows: rows, barEdge: nil) == nil)
     }
 }

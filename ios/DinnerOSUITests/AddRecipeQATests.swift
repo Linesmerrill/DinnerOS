@@ -135,7 +135,12 @@ final class AddRecipeQATests: XCTestCase {
             // Only these checks: anything else that fails on the Duo still fails the test.
             let options = XCTExpectedFailure.Options()
             options.isStrict = false
+            // With continueAfterFailure off, an expected failure would end the test here and
+            // report a pass without the steps below: carry on past it, then put it back.
+            let continued = continueAfterFailure
+            continueAfterFailure = true
             XCTExpectFailure(knownDuoIssue, options: options, failingBlock: reachNote)
+            continueAfterFailure = continued
         } else {
             reachNote()
         }
