@@ -293,6 +293,9 @@ final class CoverScreenConfirmQATests: XCTestCase {
             bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             if waitGone(keyboard, timeout: 2) { return }
         }
+        // No keyboard is already put away: its frame can't be asked for then (build 124: "No
+        // matches found for Keyboard" when it left the tree just after the wait gave up).
+        guard keyboard.exists else { return }
         print("QA-INFO: no keyboard Done bar that worked; keyboard top \(keyboard.frame.minY)")
         // A tap outside the field: the form's left margin, beside the rows (they start 16 to 20
         // points in), just under the sheet's bar, where nothing else takes the tap.
@@ -303,10 +306,10 @@ final class CoverScreenConfirmQATests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: 6, dy: barBottom + 40))
             .tap()
-        if waitGone(keyboard, timeout: 2) { return }
+        if waitGone(keyboard, timeout: 2) || !keyboard.exists { return }
         // Return, then the Done bar the next field may bring (Add to Pantry's Amount has one).
         app.typeText("\n")
-        if waitGone(keyboard, timeout: 2) { return }
+        if waitGone(keyboard, timeout: 2) || !keyboard.exists { return }
         doneBar()?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         _ = waitGone(keyboard, timeout: 2)
     }

@@ -35,8 +35,20 @@ final class MenusFitQATests: XCTestCase {
         let app = launchSignedIn()
         app.buttons["Menu"].firstMatch.tap()
         sleep(2)
-        checkEveryScreen(app, seeded: false)
+        checkEveryScreen(app, seeded: false, screens: [.menu, .recipe])
     }
+
+    /// The shared household's Shop, Pantry and Household menus: a test of their own, as all five
+    /// screens in one ran 540 to 600 s and past the matrix's 10-minute cap on four configs
+    /// (build 124).
+    @MainActor
+    func testEveryMenuFitsOnShopPantryAndHousehold() {
+        let app = launchSignedIn()
+        sleep(2)
+        checkEveryScreen(app, seeded: false, screens: [.shop, .pantry, .household])
+    }
+
+    enum Screen { case menu, recipe, shop, pantry, household }
 
     /// A household of the test's own with what the rest of the menus need: a meal with no day
     /// (Pick a Day), a typed recipe whose ingredients can be skipped, a second store (the Shop's
@@ -94,12 +106,14 @@ final class MenusFitQATests: XCTestCase {
     ]
 
     @MainActor
-    private func checkEveryScreen(_ app: XCUIApplication, seeded: Bool) {
-        menuTab(app, seeded: seeded)
-        recipePage(app, seeded: seeded)
-        shopTab(app, seeded: seeded)
-        pantryTab(app)
-        householdTab(app, seeded: seeded)
+    private func checkEveryScreen(
+        _ app: XCUIApplication, seeded: Bool, screens: Set<Screen> = [.menu, .recipe, .shop, .pantry, .household]
+    ) {
+        if screens.contains(.menu) { menuTab(app, seeded: seeded) }
+        if screens.contains(.recipe) { recipePage(app, seeded: seeded) }
+        if screens.contains(.shop) { shopTab(app, seeded: seeded) }
+        if screens.contains(.pantry) { pantryTab(app) }
+        if screens.contains(.household) { householdTab(app, seeded: seeded) }
 
         for line in report { print("QA-MENU: \(line)") }
         let summary = XCTAttachment(string: report.joined(separator: "\n"))
@@ -139,7 +153,7 @@ final class MenusFitQATests: XCTestCase {
                 card.swipeRight()
             }
         }
-        for _ in 0..<4 { scrollBack(app) }
+        scrollBack(app, upTo: 4) { cardOnScreen(app) }
 
         // All Meals' sort and filter chips, further down.
         let sort = app.buttons["Sort by"].firstMatch
@@ -149,7 +163,7 @@ final class MenusFitQATests: XCTestCase {
         let time = app.buttons["Time"].firstMatch
         if time.exists, !onScreen(time, in: app), sort.exists { sort.swipeLeft() }
         checkMenu("Menu › All Meals › Time", time, in: app)
-        for _ in 0..<8 { scrollBack(app) }
+        scrollBack(app, upTo: 8) { cardOnScreen(app) }
     }
 
     @MainActor
@@ -182,7 +196,23 @@ final class MenusFitQATests: XCTestCase {
         // the first off the screen's top 8%, and on the Duo's short cover screen a swipe left it
         // under the picker, where the tap picked the Nutrition tab and no menu opened (build 123
         // round 11). The rows under the picker are still in the tree.
-        let skip = clearOfBars(skips, in: app) ?? skips.firstMatch
+        // Build 124 (Duo, the shared household's recipe, its tab picker low under the photo): the
+        // swipe left every Skip under the plan bar or the picker, the tap on the first one landed
+        // on Start Cooking, and the cooking screen's own Skip read as the menu's row. Short drags,
+        // up and then down, until one rests clear; never a tap on one under a bar.
+        var clear = clearOfBars(skips, in: app)
+        for attempt in 0..<4 where clear == nil && skips.firstMatch.exists {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: attempt < 2 ? 0.42 : 0.85))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            sleep(1)
+            clear = clearOfBars(skips, in: app)
+        }
+        if clear == nil, skips.firstMatch.exists {
+            problems.append("Recipe › Skip an ingredient (\(mode)): no Skip button rests clear of the bars")
+            attachMenuShot(app, "Recipe › Skip an ingredient: none clear of the bars")
+        }
+        let skip = clear ?? app.buttons["No Skip button clear of the bars"]
         if skip.exists, let under = coveringTop(skip.frame, in: app) {
             problems.append("Recipe › Skip an ingredient (\(mode)): its button rests under the bar at \(Int(under))")
             attachMenuShot(app, "Recipe › Skip an ingredient: under the bar")
@@ -231,8 +261,8 @@ final class MenusFitQATests: XCTestCase {
             report.append("Shop › a line, low: not reached (no line in the lower half)")
             if seeded { problems.append("Shop › a line, low (\(mode)): no line in the lower half of the screen") }
         }
-        for _ in 0..<4 { scrollBack(app) }
         let removes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove '"))
+        scrollBack(app, upTo: 4) { removes.allElementsBoundByIndex.contains { onScreen($0, in: app) } }
         let remove = removes.allElementsBoundByIndex.first { onScreen($0, in: app) } ?? removes.firstMatch
         checkMenu("Shop › Remove a line", remove, in: app)
     }
@@ -265,9 +295,9 @@ final class MenusFitQATests: XCTestCase {
             .firstMatch
         reveal(invitation, in: app, maxSwipes: 6)
         checkMenu("Household › an invitation", invitation, in: app, required: seeded)
-        for _ in 0..<6 { scrollBack(app) }
         if onMembers {
             let back = backButton(app)
+            scrollBack(app, upTo: 6) { onScreen(back, in: app) }
             if onScreen(back, in: app) { back.tap() }
         }
     }
@@ -490,6 +520,27 @@ final class MenusFitQATests: XCTestCase {
             return !frame.isEmpty && frame.minY >= top && frame.maxY <= bottom
                 && screen.contains(CGPoint(x: frame.midX, y: frame.midY))
         }
+    }
+
+    /// Drags the page back toward its top, at most `times`, stopping as soon as `done` holds. Each
+    /// drag waits for the app to go idle (about 5 s on these big trees), and drags made only out
+    /// of habit ran the test with a week past its 10-minute allowance on a small iPhone and an
+    /// iPad (build 124, once the Shop line's Pantry row added its own check).
+    @MainActor
+    private func scrollBack(_ app: XCUIApplication, upTo times: Int, until done: () -> Bool) {
+        for _ in 0..<times where !done() { scrollBack(app) }
+    }
+
+    /// Whether Your Meals' first card shows whole, clear of the top: the Menu is back at its top.
+    /// Not just any button of a card: three drags left only a card's bottom on the screen, its
+    /// "Didn’t make" chip, and the recipe page check tapped that (build 124 matrix).
+    @MainActor
+    private func cardOnScreen(_ app: XCUIApplication) -> Bool {
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix)).buttons.firstMatch
+        guard onScreen(card, in: app) else { return false }
+        let frame = card.frame
+        return frame.minY > app.frame.minY + app.frame.height * 0.08 && frame.maxY <= pageBottom(in: app) + 8
     }
 
     /// Whether the card is out of the accessibility tree now, or within `seconds`.
