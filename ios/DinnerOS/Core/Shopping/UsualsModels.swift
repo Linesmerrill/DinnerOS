@@ -17,14 +17,31 @@ nonisolated struct AddedGroceryItemList: Decodable, Sendable {
     let items: [AddedGroceryItem]
 }
 
-/// One item to add, with how many.
+/// One item to add, with how many, or a recipe whose ingredients go on the list (Add to List).
 nonisolated struct NewGroceryItem: Codable, Hashable, Sendable {
     var name: String
     var count: Int
+    /// Set for Add to List: the recipe whose ingredients go on the list, at `servings`. The API
+    /// names it from the recipe; `name` is only what the Added Offline list shows meanwhile.
+    var recipeID: String?
+    var servings: Int?
 
     init(name: String, count: Int = 1) {
         self.name = name
         self.count = count
+    }
+
+    /// Add to List for one recipe.
+    init(recipeID: String, name: String, servings: Int?) {
+        self.name = name
+        count = 1
+        self.recipeID = recipeID
+        self.servings = servings
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, count, servings
+        case recipeID = "recipeId"
     }
 
     /// The name as it would be saved: spaces trimmed and runs of spaces joined.

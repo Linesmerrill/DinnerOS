@@ -130,11 +130,23 @@ struct IngredientPhoto: View {
     @State private var showsPlaceholder = false
 
     var body: some View {
+        let fit = IngredientPhotoFit(url: url)
         Circle()
             .fill(DS.Colors.thumbnailFill)
             .frame(width: size, height: size)
             .overlay {
-                CachedImage(key: ImageKey(url: url, pointWidth: size, scale: displayScale)) {
+                // A photo with no dish of its own sits on a drawn one, like the rest.
+                if let plate = fit.plateScale {
+                    Circle()
+                        .fill(IngredientPhotoPlate.color)
+                        .frame(width: size * plate, height: size * plate)
+                }
+            }
+            .overlay {
+                CachedImage(
+                    key: ImageKey(url: url, pointWidth: size, scale: displayScale), contentMode: fit.contentMode,
+                    imageScale: fit.photoScale
+                ) {
                     fallbackGlyph
                 } fallback: {
                     // Only the fallback counts: the same tile also waits behind a loading photo.
@@ -158,6 +170,11 @@ struct IngredientPhoto: View {
     private var fallbackGlyph: some View {
         IngredientFallbackGlyph(name: name, size: size)
     }
+}
+
+/// The plate drawn under a photo shot with no dish: the light gray of the catalog's own plates.
+enum IngredientPhotoPlate {
+    static let color = Color(red: 0.91, green: 0.92, blue: 0.93)
 }
 
 /// What every ingredient thumbnail shows without a photo (a recipe's ingredients, its choices,
@@ -532,6 +549,19 @@ struct PlannerToastView: View {
     /// Long enough to reach for Undo, short enough to stay out of the way.
     private static let duration = Duration.seconds(5)
 
+    /// Dismisses the toast once it has had its time, and never on a cancelled wait: the Menu keeps
+    /// a copy of the toast under a recipe page it opened, SwiftUI cancels that copy's task, and a
+    /// `try?` there dismissed the toast at once, before the recipe page drew it (build 124: Add to
+    /// Week and Add to List said nothing on the recipe page).
+    static func expire(after duration: Duration, dismiss: () -> Void) async {
+        do {
+            try await Task.sleep(for: duration)
+        } catch {
+            return
+        }
+        dismiss()
+    }
+
     var body: some View {
         HStack(spacing: DS.Space.m) {
             Text(toast.message)
@@ -553,8 +583,7 @@ struct PlannerToastView: View {
         .accessibilityAddTraits(.isSummaryElement)
         .task(id: toast.id) {
             AccessibilityNotification.Announcement(toast.message).post()
-            try? await Task.sleep(for: Self.duration)
-            dismiss()
+            await Self.expire(after: Self.duration, dismiss: dismiss)
         }
     }
 }

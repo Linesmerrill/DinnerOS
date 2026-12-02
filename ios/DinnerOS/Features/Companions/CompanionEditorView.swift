@@ -128,6 +128,10 @@ struct CompanionEditorView: View {
                     Text("Your recipe stays. It just won’t be suggested as a companion.")
                 }
             }
+            // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
+            .dsCoverScreenConfirm(
+                "Save", isBusy: isSaving, isEnabled: draft.canSave, identifier: CoverScreenConfirmID.save
+            ) { save() }
             .interactiveDismissDisabled(isSaving)
             .task {
                 if autopilot?.vocabulary == nil {

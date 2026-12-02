@@ -491,7 +491,12 @@ struct GroceryListContent: View {
                 }
             }
             ForEach(removableExtras(item)) { extra in
-                Button("Remove from This Week", systemImage: "trash", role: .destructive) {
+                // A recipe put on the list goes as a whole: every item it added comes off.
+                Button(
+                    extra.origin == .listedRecipe
+                        ? String(localized: "Remove This Recipe’s Items") : String(localized: "Remove from This Week"),
+                    systemImage: "trash", role: .destructive
+                ) {
                     remove(extra)
                 }
             }
@@ -505,7 +510,7 @@ struct GroceryListContent: View {
             out += item.pairingExtras
         }
         if canAddItems {
-            out += item.addedExtras
+            out += item.addedExtras + item.listedRecipeExtras
         }
         return out
     }
@@ -513,7 +518,7 @@ struct GroceryListContent: View {
     private func remove(_ extra: GroceryExtra) {
         Task {
             do {
-                if extra.origin == .added {
+                if extra.origin == .added || extra.origin == .listedRecipe {
                     guard let usuals, let householdID = households.current?.household.id else { return }
                     try await usuals.remove(itemID: extra.id, week: model.week, householdID: householdID)
                 } else {

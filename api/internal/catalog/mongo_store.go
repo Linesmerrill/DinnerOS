@@ -180,6 +180,9 @@ type entryDoc struct {
 	Completeness       int       `bson:"completeness"`
 	FirstPublishedAt   time.Time `bson:"firstPublishedAt"`
 	UpdatedAt          time.Time `bson:"updatedAt"`
+	// PhotoCheck is the explicit-image check of ImageURL (photocheck.go).
+	// Upsert decides it, never the marshalled document.
+	PhotoCheck *photoCheckDoc `bson:"photoCheck,omitempty"`
 }
 
 type nutrientDoc struct {
@@ -272,7 +275,7 @@ func (d entryDoc) toRecipe() Recipe {
 	}
 	return Recipe{
 		ID: d.ID.Hex(), CatalogKey: d.CatalogKey, Origin: d.Origin, Publisher: d.Publisher, Content: c, Fingerprint: d.Fingerprint,
-		FirstPublishedAt: d.FirstPublishedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
+		FirstPublishedAt: d.FirstPublishedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), PhotoCheck: d.PhotoCheck.toCheck(),
 	}
 }
 
@@ -314,17 +317,19 @@ func (s *MongoStore) Upsert(ctx context.Context, entries []Recipe, now time.Time
 		if err := bson.Unmarshal(set, &fields); err != nil {
 			return 0, fmt.Errorf("catalog: marshal entry: %w", err)
 		}
-		// _id, firstPublishedAt, and updatedAt are decided by the pipeline,
+		// _id, firstPublishedAt, updatedAt, and photoCheck are decided by the pipeline,
 		// not by the marshalled document.
 		stage := bson.D{}
 		for _, f := range fields {
 			switch f.Key {
-			case "_id", "firstPublishedAt", "updatedAt":
+			case "_id", "firstPublishedAt", "updatedAt", "photoCheck":
 			default:
 				stage = append(stage, f)
 			}
 		}
 		stage = append(stage,
+			// A new or changed photo waits for the explicit-image check.
+			bson.E{Key: "photoCheck", Value: photoCheckOnWrite(d.ImageURL)},
 			bson.E{Key: "firstPublishedAt", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$firstPublishedAt", now}}}},
 			bson.E{Key: "updatedAt", Value: bson.D{{Key: "$cond", Value: bson.A{
 				bson.D{{Key: "$eq", Value: bson.A{"$contentHash", d.ContentHash}}}, "$updatedAt", now,

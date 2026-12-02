@@ -12,7 +12,6 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/cuisine"
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
 	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/planning"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 	"github.com/Linesmerrill/DinnerOS/api/internal/users"
@@ -59,7 +58,7 @@ func TestSeedIsEightOfOurOwnRecipesWithPhotos(t *testing.T) {
 			}
 		}
 		// A free Unsplash photo of the dish, hotlinked, with its photographer.
-		if !photosearch.IsUnsplashImageURL(r.Photo.ImageURL) || r.Photo.Photographer == "" ||
+		if !recipes.IsUnsplashImageURL(r.Photo.ImageURL) || r.Photo.Photographer == "" ||
 			!strings.HasPrefix(r.Photo.ProfileURL, "https://unsplash.com/@") ||
 			!strings.HasPrefix(r.Photo.Page, "https://unsplash.com/photos/") || photos[r.Photo.ImageURL] {
 			t.Errorf("%s: photo %+v; want its own credited Unsplash photo", r.Name, r.Photo)
@@ -118,7 +117,7 @@ type fakeRecipes struct {
 	failAt  int
 }
 
-func (f *fakeRecipes) KeepPhotoCredit(_ context.Context, imageURL string, c photosearch.Credit) error {
+func (f *fakeRecipes) KeepPhotoCredit(_ context.Context, imageURL string, c recipes.ImageCredit) error {
 	if f.credits == nil {
 		f.credits = map[string]string{}
 	}

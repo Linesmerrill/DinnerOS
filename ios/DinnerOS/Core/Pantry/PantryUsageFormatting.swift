@@ -47,6 +47,13 @@ nonisolated enum PantryUsageFormat {
         return "\(number) \(label)"
     }
 
+    /// The line under a pantry row's name: its amount, or plain words when it has none, so no
+    /// row is a bare name (Hark's build 124 review: Whole Milk said only Expired).
+    static func rowAmountLine(_ item: PantryItem, locale: Locale = .autoupdatingCurrent) -> String {
+        if let amount = rowAmount(item, locale: locale) { return amount }
+        return item.status == .out ? String(localized: "None left") : String(localized: "No amount set")
+    }
+
     /// The amount a pantry row shows under the name: what's left by the estimate when there is
     /// one in the item's own unit, so it's the one amount on the row ("7 cloves", "~88% left";
     /// Hark's build 121 review: "8 cloves" sat above "~88% left (7 cloves)"). Otherwise the

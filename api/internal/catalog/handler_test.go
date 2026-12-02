@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
+	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 )
 
 const (
@@ -208,9 +208,9 @@ func TestAddRequiresRecipesEdit(t *testing.T) {
 
 type fakeCredits struct{ asked []string }
 
-func (f *fakeCredits) PhotoCredit(_ context.Context, imageURL string) *photosearch.Credit {
+func (f *fakeCredits) PhotoCredit(_ context.Context, imageURL string) *recipes.ImageCredit {
 	f.asked = append(f.asked, imageURL)
-	return &photosearch.Credit{Name: "Ana Lima", ProfileURL: "https://unsplash.com/@ana?utm_medium=referral&utm_source=dinneros"}
+	return &recipes.ImageCredit{Name: "Ana Lima", ProfileURL: "https://unsplash.com/@ana?utm_medium=referral&utm_source=dinneros"}
 }
 
 func TestCatalogDetailCreditsAPickedPhoto(t *testing.T) {

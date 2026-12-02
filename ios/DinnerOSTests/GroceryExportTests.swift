@@ -25,11 +25,14 @@ struct GroceryExportTests {
         var access: GroceryRemindersAccess
         /// What `requestAccess` answers.
         var accessAnswer: GroceryRemindersAccess
-        /// Reminder titles by list name.
+        /// Reminders by list name, in the order they were added.
         var lists: [String: [GroceryReminderDraft]] = [:]
+        /// The member's lists in Reminders' order.
+        var order: [String] = []
+        /// Titles in each list that are already done, so they don't count as waiting.
+        var done: [String: Set<String>] = [:]
         private(set) var accessRequests = 0
         private(set) var createdLists: [String] = []
-        private(set) var clearedLists: [String] = []
 
         init(access: GroceryRemindersAccess = .notDetermined, answers: GroceryRemindersAccess = .granted) {
             self.access = access
@@ -42,6 +45,8 @@ struct GroceryExportTests {
             return accessAnswer
         }
 
+        func listTitles() throws -> [String] { order }
+
         func listID(titled title: String) throws -> String? {
             lists[title] != nil ? title : nil
         }
@@ -49,16 +54,22 @@ struct GroceryExportTests {
         func makeList(titled title: String) throws -> String {
             createdLists.append(title)
             lists[title] = []
+            order.append(title)
             return title
         }
 
-        func clearList(withID id: String) async throws {
-            clearedLists.append(id)
-            lists[id] = []
+        func openTitles(inListWithID id: String) async throws -> Set<String> {
+            Set((lists[id] ?? []).map(\.title)).subtracting(done[id] ?? [])
         }
 
         func addReminders(_ drafts: [GroceryReminderDraft], toListWithID id: String) throws {
             lists[id, default: []] += drafts
+        }
+
+        /// A list the member already has.
+        func has(_ name: String, _ titles: [String] = []) {
+            lists[name] = titles.map { GroceryReminderDraft(title: $0, notes: nil) }
+            order.append(name)
         }
     }
 
@@ -97,13 +108,31 @@ struct GroceryExportTests {
         #expect(drafts.isEmpty)
     }
 
-    @Test func theListIsNamedForTheAppAndTheWeek() throws {
-        let week = try week()
+    @Test func groceriesIsOfferedFirstThenTheMembersOwnListsOnce() {
+        #expect(GroceryReminderPlan.defaultListName == "Groceries")
+        #expect(GroceryReminderPlan.listChoices(existing: []) == ["Groceries"])
+        #expect(
+            GroceryReminderPlan.listChoices(existing: ["Reminders", "Groceries", "Costco", "Reminders", ""])
+                == ["Groceries", "Reminders", "Costco"])
+    }
 
-        let name = GroceryReminderPlan.listName(appName: "DinnerOS", week: week, weekStartsOn: .mon, locale: locale)
+    @Test func theListUsedLastIsPickedAgainWhileItsStillThere() {
+        let choices = ["Groceries", "Costco"]
+        #expect(GroceryReminderPlan.initialChoice(in: choices, last: "Costco") == "Costco")
+        #expect(GroceryReminderPlan.initialChoice(in: choices, last: "Gone") == "Groceries")
+        #expect(GroceryReminderPlan.initialChoice(in: choices, last: nil) == "Groceries")
+    }
 
-        #expect(name == "DinnerOS · \(week.rangeLabel(weekStartsOn: .mon, locale: locale))")
-        #expect(name.hasPrefix("DinnerOS · "))
+    @Test func itemsAlreadyWaitingInTheListAreLeftOutAsAPersonReadsThem() {
+        let drafts = [
+            GroceryReminderDraft(title: "1 lb Ground Beef", notes: "Meat"),
+            GroceryReminderDraft(title: "Salt", notes: "Spices"),
+            GroceryReminderDraft(title: "salt", notes: "Spices"),
+        ]
+
+        let fresh = GroceryReminderPlan.newDrafts(drafts, skipping: ["1  lb ground beef"])
+
+        #expect(fresh.map(\.title) == ["Salt"])
     }
 
     // MARK: Writing to Reminders
@@ -114,56 +143,55 @@ struct GroceryExportTests {
         let drafts = GroceryReminderPlan.drafts(for: try list(), checked: [])
 
         await #expect(throws: GroceryRemindersError.accessDenied) {
-            try await export.export(drafts, to: "DinnerOS · Sep 14 – 20", merge: .add)
+            try await export.export(drafts, to: "Groceries")
         }
 
         #expect(store.accessRequests == 1)
         #expect(store.lists.isEmpty)
     }
 
-    @Test func aNewListIsCreatedAndFilled() async throws {
+    @Test func groceriesIsMadeTheFirstTimeAndFilled() async throws {
         let store = FakeRemindersStore()
         let export = GroceryRemindersExport(store: store)
         let drafts = GroceryReminderPlan.drafts(for: try list(), checked: ["i-salt"])
-        let name = "DinnerOS · Sep 14 – 20"
 
-        let count = try await export.export(drafts, to: name, merge: .add)
+        let count = try await export.export(drafts, to: "Groceries")
 
         #expect(count == 1)
-        #expect(store.createdLists == [name])
-        #expect(store.clearedLists.isEmpty)
-        #expect(store.lists[name]?.map(\.title) == ["1 ½ + 8 oz Yellow Onion"])
+        #expect(store.createdLists == ["Groceries"])
+        #expect(store.lists["Groceries"]?.map(\.title) == ["1 ½ + 8 oz Yellow Onion"])
+        #expect(store.lists["Groceries"]?.map(\.notes) == ["Produce"])
     }
 
-    @Test func anExistingListIsEmptiedFirstWhenReplacing() async throws {
-        let name = "DinnerOS · Sep 14 – 20"
+    @Test func aListTheMemberHasKeepsItsItemsAndGetsOnlyWhatsNew() async throws {
         let store = FakeRemindersStore(access: .granted)
-        store.lists[name] = [GroceryReminderDraft(title: "Old item", notes: nil)]
+        store.has("Costco", ["Paper Towels", "Salt"])
         let export = GroceryRemindersExport(store: store)
-        let drafts = GroceryReminderPlan.drafts(for: try list(), checked: ["i-salt"])
+        let drafts = GroceryReminderPlan.drafts(for: try list(), checked: [])
 
-        #expect(try export.hasExistingList(named: name))
-        let count = try await export.export(drafts, to: name, merge: .replace)
+        let count = try await export.export(drafts, to: "Costco")
 
+        // Salt is already waiting there; the onion is new. Nothing is removed or made.
         #expect(count == 1)
-        // No second list with the same name, and the hand-added reminder is gone.
         #expect(store.createdLists.isEmpty)
-        #expect(store.clearedLists == [name])
-        #expect(store.lists[name]?.map(\.title) == ["1 ½ + 8 oz Yellow Onion"])
+        #expect(store.lists["Costco"]?.map(\.title) == ["Paper Towels", "Salt", "1 ½ + 8 oz Yellow Onion"])
+
+        // Sending the same week again adds nothing.
+        #expect(try await export.export(drafts, to: "Costco") == 0)
+        #expect(store.lists["Costco"]?.count == 3)
     }
 
-    @Test func anExistingListKeepsItsItemsWhenAdding() async throws {
-        let name = "DinnerOS · Sep 14 – 20"
+    @Test func aDoneReminderDoesntStopTheItemBeingAddedAgain() async throws {
         let store = FakeRemindersStore(access: .granted)
-        store.lists[name] = [GroceryReminderDraft(title: "Old item", notes: nil)]
+        store.has("Groceries", ["Salt"])
+        store.done["Groceries"] = ["Salt"]
         let export = GroceryRemindersExport(store: store)
-        let drafts = GroceryReminderPlan.drafts(for: try list(), checked: ["i-salt"])
+        let drafts = GroceryReminderPlan.drafts(for: try list(), checked: [])
 
-        _ = try await export.export(drafts, to: name, merge: .add)
+        let count = try await export.export(drafts, to: "Groceries")
 
-        #expect(store.clearedLists.isEmpty)
-        #expect(store.lists[name]?.first?.title == "Old item")
-        #expect(store.lists[name]?.count == 2)
+        // Last week's salt was bought: this week's goes on as something to buy again.
+        #expect(count == 2)
     }
 
     @Test func alreadyGrantedAccessIsNotAskedForAgain() async throws {
@@ -171,7 +199,7 @@ struct GroceryExportTests {
         let export = GroceryRemindersExport(store: store)
         let drafts = GroceryReminderPlan.drafts(for: try list(), checked: [])
 
-        _ = try await export.export(drafts, to: "DinnerOS · Sep 14 – 20", merge: .add)
+        _ = try await export.export(drafts, to: "Groceries")
 
         #expect(store.accessRequests == 0)
     }
@@ -181,71 +209,81 @@ struct GroceryExportTests {
         let export = GroceryRemindersExport(store: store)
 
         await #expect(throws: GroceryRemindersError.nothingToAdd) {
-            try await export.export([], to: "DinnerOS · Sep 14 – 20", merge: .add)
+            try await export.export([], to: "Groceries")
         }
 
         #expect(store.accessRequests == 0)
     }
 
-    @Test func existingListsAreNotLookedForWithoutAccess() throws {
+    @Test func listsAreNotReadWithoutAccess() throws {
         let store = FakeRemindersStore(access: .notDetermined)
-        store.lists["DinnerOS · Sep 14 – 20"] = []
+        store.has("Costco")
         let export = GroceryRemindersExport(store: store)
 
-        // Answering this needs access, so it reports "no" rather than prompting behind the scenes.
-        #expect(try export.hasExistingList(named: "DinnerOS · Sep 14 – 20") == false)
+        #expect(throws: GroceryRemindersError.accessDenied) {
+            try export.listChoices()
+        }
     }
 
-    // MARK: First-time explainer
+    // MARK: Add to Reminders, from the button
 
-    /// A `UserDefaults` suite no other test shares, so the explainer starts unseen.
+    /// A `UserDefaults` suite no other test shares, so no list was used last.
     private func freshDefaults() -> String {
         "GroceryExportTests.\(UUID().uuidString)"
     }
 
-    @Test func theExplainerShowsBeforeTheFirstExportOnlyAndBeforeAccessIsAsked() async throws {
+    @Test func addToRemindersAsksForAccessThenWhichList() async throws {
         let store = FakeRemindersStore()
+        store.has("Costco")
         let controller = GroceryExportController(remindersStore: store, defaultsSuite: freshDefaults())
-        let week = try week()
-        let expectedName = GroceryReminderPlan.listName(appName: "DinnerOS", week: week, weekStartsOn: .mon)
 
-        await controller.addToReminders(
-            list: try list(), week: week, weekStartsOn: .mon, checked: [], appName: "DinnerOS")
+        await controller.addToReminders(list: try list(), checked: [])
 
-        // Nothing is written, and the system's access prompt waits for the explainer.
-        let explainer = try #require(controller.explainer)
-        #expect(explainer.name == expectedName)
-        #expect(explainer.preview.map(\.title) == ["1 ½ + 8 oz Yellow Onion", "Salt"])
-        #expect(explainer.moreCount == 0)
-        #expect(store.accessRequests == 0)
-        #expect(store.lists.isEmpty)
+        // Access first, then the picker: Groceries first and picked, then the member's own list.
+        #expect(store.accessRequests == 1)
+        let picker = try #require(controller.listPicker)
+        #expect(picker.lists == ["Groceries", "Costco"])
+        #expect(picker.selected == "Groceries")
+        #expect(picker.preview.map(\.title) == ["1 ½ + 8 oz Yellow Onion", "Salt"])
+        #expect(store.lists["Groceries"] == nil)
 
-        await controller.confirmExplainer(explainer)
+        var chosen = picker
+        chosen.selected = "Costco"
+        await controller.finish(chosen)
 
-        #expect(controller.explainer == nil)
-        #expect(store.createdLists == [expectedName])
-        #expect(controller.hasExplained)
+        #expect(controller.listPicker == nil)
+        #expect(controller.message == "Added 2 items to Costco")
+        #expect(controller.lastList == "Costco")
 
-        // Later taps go straight through.
-        await controller.addToReminders(
-            list: try list(), week: week, weekStartsOn: .mon, checked: [], appName: "DinnerOS")
-        #expect(controller.explainer == nil)
-        #expect(controller.existingList?.name == expectedName)
+        // Next time the list used last is picked to start with, and nothing is added twice.
+        await controller.addToReminders(list: try list(), checked: [])
+        let again = try #require(controller.listPicker)
+        #expect(again.selected == "Costco")
+        await controller.finish(again)
+        #expect(controller.message == "Costco already has everything")
     }
 
-    @Test func cancellingTheExplainerDoesntCountAsSeen() async throws {
+    @Test func deniedAccessShowsTheSettingsMessageAndNoPicker() async throws {
+        let store = FakeRemindersStore(answers: .denied)
+        let controller = GroceryExportController(remindersStore: store, defaultsSuite: freshDefaults())
+
+        await controller.addToReminders(list: try list(), checked: [])
+
+        #expect(controller.showsAccessDenied)
+        #expect(controller.errorMessage == "Reminders is off for this app. Turn it on in Settings.")
+        #expect(controller.listPicker == nil)
+        #expect(store.lists.isEmpty)
+    }
+
+    @Test func everythingCheckedOffSaysSoWithoutAskingForAccess() async throws {
         let store = FakeRemindersStore()
         let controller = GroceryExportController(remindersStore: store, defaultsSuite: freshDefaults())
 
-        await controller.addToReminders(
-            list: try list(), week: try week(), weekStartsOn: .mon, checked: [], appName: "DinnerOS")
-        controller.explainer = nil
-        await controller.addToReminders(
-            list: try list(), week: try week(), weekStartsOn: .mon, checked: [], appName: "DinnerOS")
+        await controller.addToReminders(list: try list(), checked: ["i-onion", "i-salt", "i-pepper"])
 
-        #expect(controller.explainer != nil)
-        #expect(!controller.hasExplained)
+        #expect(controller.errorMessage == "Nothing to add: every item is checked off.")
         #expect(store.accessRequests == 0)
+        #expect(controller.listPicker == nil)
     }
 
     @Test func remindersFollowTheStoreAisleOrder() throws {
@@ -388,16 +426,15 @@ struct GroceryExportTests {
         #expect(app.appStoreURL?.absoluteString == "https://apps.apple.com/app/id522167641")
     }
 
-    @Test func copyingForAListAppDoesntCountAsRemindersExplained() throws {
+    @Test func copyingForAListAppDoesntChooseARemindersList() throws {
         let controller = GroceryExportController(
             remindersStore: FakeRemindersStore(), defaultsSuite: freshDefaults())
 
         controller.send(list: try list(), checked: [], to: .anyList)
         controller.copyForListApp(try #require(controller.listAppGuide))
 
-        // Reminders asks for a system permission and writes to the member's database; copying
-        // does neither, so one says nothing about the other.
-        #expect(!controller.hasExplained)
+        // Copying for AnyList writes nothing to Reminders, so it says nothing about its lists.
+        #expect(controller.lastList == nil)
     }
 
     // MARK: Share and copy text

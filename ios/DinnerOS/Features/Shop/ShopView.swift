@@ -54,10 +54,12 @@ struct ShopView: View {
                             ShopTripStorePicker()
                         }
                     }
-                    .background(.bar)
+                    // Solid: the bar material let the list show through (Hark's build 124 review).
+                    .background(DS.Colors.header)
                     .qaCover(.bar)
                 }
             }
+            .dsSolidHeader()
             .dsMenuPopover(isPresented: $showsOptions, anchor: optionsAnchor, items: optionItems)
             // A line's menu, over the list, the week bar and the Open in Walmart bar, as a system
             // menu would be: under the week bar a small iPhone had room for part of Change
@@ -168,7 +170,7 @@ struct ShopView: View {
                     openWeekCost: { weekCostSheet = $0 }, openPrep: { isShowingPrep = true })
             } else {
                 ShopSetupView()
-                    .tabBarEdge(DS.Colors.groupedBackground)
+                    .dsRestingTabBarEdge(DS.Colors.groupedBackground)
             }
         }
     }
@@ -253,16 +255,20 @@ private struct ShopWeekList: View {
     @State private var leaveOutError: String?
     /// The skip revision this list already re-matched for, so its own changes don't match twice.
     @State private var handledSkipRevision: Int?
+    /// The list's rows on the screen, where the Walmart bar starts, and the bar's fade set for
+    /// where the list last came to rest: between rows, never over one, so nothing meant to be
+    /// read rests half under it (`DSRestText`; Hark's build 123 review, round 12).
+    @State private var listRows = DSListRows()
+    @State private var barTop: CGFloat?
+    @State private var barFade = DSRestText.Fade(height: DS.Size.rowEdgeFade)
+    /// How the bar's fade was last set, for the UI tests' log.
+    @State private var barFadeNote = ""
 
     /// Leaving something out changes what the week buys, so it needs `plan.edit`, as on the
     /// grocery list. Everyone else sees what's left out, read-only.
     private var canLeaveOut: Bool {
         households.access?.can(.planEdit) == true && !grocerySkips.isForbidden
     }
-    /// The shown week's grocery list, only so the export section has the same text the
-    /// Grocery List screen shares.
-    @State private var groceryModel: GroceryListModel?
-    @State private var exportController = GroceryExportController(remindersStore: EventKitRemindersStore())
 
     var body: some View {
         List {
@@ -283,6 +289,10 @@ private struct ShopWeekList: View {
                 }
             }
             WeekCostSection(open: openWeekCost)
+            // Send List near the top for every household, as for one with no store
+            // (`ShopSetupView`): under the list, Merrill couldn't find it (build 123). A plain row
+            // here, so it doesn't compete with the store's own button.
+            SendListSection(week: shopping.week, isRow: true)
             switch shopping.proposalPhase {
             case .idle, .loading:
                 HStack(spacing: DS.Space.s) {
@@ -302,9 +312,6 @@ private struct ShopWeekList: View {
                 if let proposal = shopping.proposal {
                     sections(proposal)
                 }
-            }
-            if let groceryModel {
-                GroceryExportSection(controller: exportController, model: groceryModel)
             }
             Section {
                 RequestStoreRow { isRequestingStore = true }
@@ -365,33 +372,63 @@ private struct ShopWeekList: View {
             handledSkipRevision = revision
             Task { await shopping.groceryDidChange() }
         }
-        .groceryExportPrompts(exportController)
-        // The week, and the plan behind it: a serving size changed on the Menu changes every
-        // quantity the export writes, and the week alone can't see that.
-        .task(id: ShopListKey(week: shopping.week, planRevision: shopping.planRevision)) {
-            guard
-                let model = plans.makeGroceryList(
-                    week: shopping.week, purchases: pantry, specialties: specialties,
-                    canAddToPantry: households.access?.can(.pantryEdit) == true)
-            else {
-                groceryModel = nil
-                return
-            }
-            groceryModel = model
-            await model.load()
-        }
         // The tab bar's scrim on the list itself, inside the Walmart bar below, so the bar draws
         // over it: on the whole Shop screen its fade lay across the bar's note ("What you picked
         // is in your Walmart cart"), washing out its last line on every phone (Hark's review,
         // build 121 round 2).
-        .tabBarEdge(DS.Colors.groupedBackground)
+        // With the Walmart bar up, the bar's own fade is the one over the list (`barFade`); the
+        // scrim's fade on top of it ghosted rows above the bar (Hark's build 123 review, round 12).
+        .dsRestingTabBarEdge(DS.Colors.groupedBackground, showsFade: !showsHandoffBar)
+        .overlay(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .qaMarker("qa.shopBarFade", label: barFadeNote, isShown: true)
+                .allowsHitTesting(false)
+        }
+        // The bar's fade is set for where the list rests, and holds while it moves.
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle { settleBarFade() }
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentSize.height
+        } action: { _, _ in
+            settleBarFade()
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // Also while a notice is up: "nothing to add" arrives exactly when there are no
             // lines left to show, and would otherwise never be seen.
-            if shopping.proposalPhase == .loaded, let proposal = shopping.proposal,
-                !proposal.lines.isEmpty || !proposal.needsDecision.isEmpty || shopping.linkNotice != nil
-            {
-                ShopHandoffBar(proposal: proposal)
+            if showsHandoffBar, let proposal = shopping.proposal {
+                ShopHandoffBar(proposal: proposal, fade: barFade, listRows: listRows)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.frame(in: .global).minY
+                    } action: { top in
+                        barTop = top
+                        settleBarFade()
+                    }
+                    .onDisappear { barTop = nil }
+            }
+        }
+    }
+
+    /// Whether the Walmart bar shows under the list. Also while a notice is up: "nothing to add"
+    /// arrives exactly when there are no lines left to show.
+    private var showsHandoffBar: Bool {
+        guard shopping.proposalPhase == .loaded, let proposal = shopping.proposal else { return false }
+        return !proposal.lines.isEmpty || !proposal.needsDecision.isEmpty || shopping.linkNotice != nil
+    }
+
+    /// Sets the Walmart bar's fade for the list as it rests now (`DSRestText.fade`), once the
+    /// list has laid out.
+    private func settleBarFade() {
+        Task { @MainActor in
+            for delay in DSListRows.settleDelays {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard let barTop else { return }
+                let blocks = listRows.blocks()
+                let fade = DSRestText.fade(barTop: barTop, usual: DS.Size.rowEdgeFade, blocks: blocks)
+                if QAMarkers.isOn {
+                    barFadeNote = "bar \(Int(barTop)) rows \(blocks.count) fade \(Int(fade.height))/\(Int(fade.solid))"
+                }
+                if fade != barFade { withAnimation(.snappy) { barFade = fade } }
             }
         }
     }
@@ -472,14 +509,18 @@ private struct ShopWeekList: View {
                 }
             }
         }
-        if !proposal.leftOut.isEmpty || !grocerySkips.items.isEmpty {
+        // One name for what isn't bought, "Skipped Items" (Hark's build 124 review: "Not Added
+        // to Your Cart" and "Skipped Items" were two names for it). With items already at home
+        // it's the list under the cart, and the household's skips are a tap away inside it.
+        let hasSkips = !proposal.leftOut.isEmpty || !grocerySkips.items.isEmpty
+        if hasSkips, notIncluded.isEmpty {
             Section {
                 Button {
                     showsLeftOut = true
                 } label: {
                     Label {
                         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                            Text("Skipped Items")
+                            Text(ShopSkippedText.title(count: nil))
                             Text("Things you already have or chose not to buy")
                                 .font(.footnote)
                         }
@@ -501,8 +542,11 @@ private struct ShopWeekList: View {
                     ForEach(notIncluded) { line in
                         ExcludedLineRow(line: line)
                     }
+                    if hasSkips {
+                        Button("Change What You Skip") { showsLeftOut = true }
+                    }
                 } label: {
-                    Text("Not Added to Your Cart (\(notIncluded.count))")
+                    Text(ShopSkippedText.title(count: notIncluded.count))
                         .foregroundStyle(Color.primary)
                 }
             } footer: {
@@ -769,10 +813,6 @@ private struct ShopWeekList: View {
     }
 
     /// The week the export section's list is built for, and the plan it was built from.
-    private struct ShopListKey: Equatable {
-        let week: ISOWeek
-        let planRevision: Int
-    }
 
     private func packagesBinding(for line: ShoppingHandoffLine) -> Binding<Int> {
         Binding(
@@ -852,14 +892,18 @@ struct NeedsProductRow: View {
             // other rows (Hark's review, build 123, iPad). Only a row too narrow for that puts
             // the buttons under the text, so the note never wraps into a narrow column (build
             // 122 round 4, iPhone SE).
+            //
+            // In every layout the buttons start level with the top of the name, so Choose Product
+            // sits at the same place in each row of a card: centered beside a two-line row it sat
+            // lower than beside a wrapped name (Hark's build 124 review, iPhone SE).
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: DS.Space.m) {
+                HStack(alignment: .top, spacing: DS.Space.m) {
                     details
                         .fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: DS.Space.s)
                     buttons(pushesRemove: false)
                 }
-                HStack(spacing: DS.Space.m) {
+                HStack(alignment: .top, spacing: DS.Space.m) {
                     details
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(
@@ -893,12 +937,16 @@ struct NeedsProductRow: View {
         }
     }
 
+    /// The buttons under the text, at the row's trailing edge: Choose Product stays in the same
+    /// column as in the rows beside it, not at the leading edge (Hark's build 124 review, iPhone
+    /// SE: "Ground Beef" had it on the left under its amount, the rows above on the right).
     private var stacked: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             details
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: DS.Space.m) {
-                buttons(pushesRemove: true)
+                Spacer(minLength: 0)
+                buttons(pushesRemove: false)
             }
         }
     }
@@ -1067,6 +1115,9 @@ private struct ReadyLineRow: View {
 
     /// Where the menu button is, in the window, for the card to open from.
     @State private var menuAnchor: CGRect = .zero
+    /// What happens to what's left of it (build 124): the menu's Leftovers row.
+    @Environment(LeftoversStore.self) private var leftovers: LeftoversStore?
+    @Environment(HouseholdStore.self) private var households
 
     /// The warning's fix, when this member can make it.
     private var fix: ShoppingPackageSizeFix? {
@@ -1121,6 +1172,9 @@ private struct ReadyLineRow: View {
                 more[0].group = ""
             }
             items += more
+        }
+        if let leftovers, households.access?.can(.pantryEdit) == true {
+            items = LeftoverMenu.joined(items, leftovers: LeftoverMenu.item(for: line.name, store: leftovers))
         }
         return items
     }
@@ -1207,6 +1261,9 @@ private struct ReadyLineRow: View {
             }
         }
         .padding(.vertical, DS.Space.hairline)
+        .task(id: households.current?.household.id) {
+            if let id = households.current?.household.id { await leftovers?.loadIfNeeded(householdID: id) }
+        }
     }
 
     /// The name, product and count. With a fixable warning, tapping them fixes it too.
@@ -1326,10 +1383,16 @@ private struct LeftOutShopRow: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Label(text, systemImage: "minus.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                // The icon in the name's column, not a list label's own icon column: indented
+                // that way it sat out of line with the name above it (Hark's build 124 review).
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxs) {
+                    Image(systemName: "minus.circle")
+                    Text(text)
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(row.name), skipped. \(text)")
             Spacer(minLength: 0)
@@ -1475,6 +1538,9 @@ struct ShopRemoveOptions {
     var alsoCalled: [SameItemName] = []
     var notTheSame: ((SameItemName) -> Void)? = nil
 
+    /// The "Always Have It" row's id, so the Leftovers row can join it (`LeftoverMenu.joined`).
+    static let alwaysHaveIdentity = "have|always"
+
     /// The menu row that opens the Same As picker; the picker's title says the same.
     static let sameAsTitle = String(localized: "Same As Another Item…")
 
@@ -1508,7 +1574,9 @@ struct ShopRemoveOptions {
         ]
         if let alwaysHave {
             have.append(
-                DSMenuItem(title: String(localized: "Always Have It"), systemImage: "cabinet", action: alwaysHave))
+                DSMenuItem(
+                    title: String(localized: "Always Have It"), systemImage: "cabinet",
+                    identity: Self.alwaysHaveIdentity, action: alwaysHave))
         }
         var skip: [DSMenuItem] = []
         if let skipForMeal, lineMeals.count > 1 {
@@ -1686,9 +1754,15 @@ private struct InCartLineRow: View {
                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
                     Text(RecipeFormat.displayName(line.name))
                         .font(.headline)
-                    Text(listPage ? line.quantityText : line.product.displayName)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if let detail = listPage
+                        ? line.quantityText
+                        : ShoppingProductLine.text(
+                            product: line.product.displayName, itemName: RecipeFormat.displayName(line.name))
+                    {
+                        Text(detail)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     Label(
                         listPage
                             ? String(localized: "On your \(store) list")
@@ -1736,10 +1810,13 @@ private struct OtherInCartRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
-            Text(line.name.isEmpty ? line.product.displayName : RecipeFormat.displayName(line.name))
-            Text(line.product.displayName)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            let name = line.name.isEmpty ? line.product.displayName : RecipeFormat.displayName(line.name)
+            Text(name)
+            if let product = ShoppingProductLine.text(product: line.product.displayName, itemName: name) {
+                Text(product)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             Label(line.text, systemImage: line.removePackages > 0 ? "minus.circle" : "cart.fill")
                 .font(.footnote)
                 .foregroundStyle(line.removePackages > 0 ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
@@ -1941,6 +2018,10 @@ private struct OpenHandoffBanner: View {
 /// "Open in Walmart", then one button per remaining cart link, then the order question.
 private struct ShopHandoffBar: View {
     let proposal: ShoppingProposal
+    /// Its fade over the list, set for where the list rests (`ShopWeekList.settleBarFade`), and
+    /// the list's rows, found from the bar.
+    var fade = DSRestText.Fade(height: DS.Size.rowEdgeFade)
+    var listRows: DSListRows?
 
     @Environment(ShoppingStore.self) private var shopping
     @Environment(HouseholdStore.self) private var households
@@ -2060,7 +2141,12 @@ private struct ShopHandoffBar: View {
         .qaCover(.bar)
         // A row passing under the bar fades away whole instead of being cut by a hard line;
         // the list keeps the same height clear at its end (Hark's review, build 122 round 4).
-        .dsEdgeFade(.top, color: DS.Colors.groupedBackground, height: DS.Size.rowEdgeFade)
+        // Between the rows where the list rests (`DSRestText`): a row's text is whole above it or
+        // hidden under its solid part, never ghosted (Hark's build 123 review, round 12).
+        .dsEdgeFade(.top, color: DS.Colors.groupedBackground, height: fade.height, solid: fade.solid)
+        .background {
+            if let listRows { DSListRowsProbe(rows: listRows) }
+        }
         .onChange(of: usuals?.prompt == nil) { _, closed in
             guard closed, sendsAfterUsuals else { return }
             sendsAfterUsuals = false
@@ -2388,6 +2474,10 @@ private struct SameItemSheet: View {
             // under the bar: at rest its "Search" showed at about 1.1:1 (Hark's build 123 review,
             // round 10, item 4). Always shown, it's drawn in the system's own colors.
             .searchable(text: $query, placement: Self.searchPlacement, prompt: "Search")
+            // The list starts just under the field: the list's own top margin left about 50
+            // empty points under it on the iPad (Hark's build 124 review).
+            .contentMargins(.top, Self.listTopMargin, for: .scrollContent)
+            .environment(\.defaultMinListHeaderHeight, Self.listTopMargin == nil ? nil : 0)
             .navigationTitle(SameItemChoice.pickerTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2400,9 +2490,24 @@ private struct SameItemSheet: View {
         .presentationDetents([.large])
     }
 
+    /// The space over the first row: small under the iPad's field, the system's own on iPhone,
+    /// where the field is at the bottom.
+    @MainActor static var listTopMargin: CGFloat? {
+        UIDevice.current.userInterfaceIdiom == .pad ? DS.Space.s : nil
+    }
+
     /// Under the title, always shown, on iPad; where iOS puts it (the bottom) on iPhone.
     @MainActor private static var searchPlacement: SearchFieldPlacement {
         UIDevice.current.userInterfaceIdiom == .pad ? .navigationBarDrawer(displayMode: .always) : .automatic
+    }
+}
+
+/// The one name for what the household isn't buying this week, on Shop and the grocery list.
+nonisolated enum ShopSkippedText {
+    /// "Skipped Items", or "Skipped Items (6)" over a list of them.
+    static func title(count: Int?) -> String {
+        guard let count, count > 0 else { return String(localized: "Skipped Items") }
+        return String(localized: "Skipped Items (\(count))")
     }
 }
 

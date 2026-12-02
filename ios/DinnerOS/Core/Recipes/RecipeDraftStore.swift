@@ -136,6 +136,31 @@ final class RecipeDraftStore {
         return try await api.parseRecipe(householdID: householdID, url: link, html: rendered, accessToken: token)
     }
 
+    /// Type Several: ingredient lines typed one per line ("2 Tbsp garlic, minced"), read by the
+    /// same parser as pasted text and added under the draft's ingredients for review. Offline,
+    /// or if reading fails, each line is added as it was typed, so nothing typed is lost.
+    /// Returns how many were added.
+    @discardableResult
+    func addIngredientLines(_ text: String) async -> Int {
+        let lines = IngredientLines.lines(in: text)
+        guard !lines.isEmpty else { return 0 }
+        var added: [RecipeDraftIngredient] = []
+        if let api {
+            let householdID = householdID
+            let parsed = try? await session.authorized { token in
+                try await api.parseRecipe(
+                    householdID: householdID, text: IngredientLines.parserText(lines), accessToken: token)
+            }
+            added = parsed?.ingredients.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty } ?? []
+        }
+        if added.isEmpty {
+            added = lines.map { RecipeDraftIngredient(name: $0, rawText: $0) }
+        }
+        draft.ingredients.removeAll { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        draft.ingredients += added
+        return added.count
+    }
+
     /// The member picked the cuisine, even None. No guess replaces it after this.
     func pickCuisines(_ values: [String]) {
         draft.cuisines = values
@@ -181,24 +206,6 @@ final class RecipeDraftStore {
         let householdID = householdID
         return try await session.authorized { token in
             try await api.uploadPhoto(householdID: householdID, jpeg: jpeg, accessToken: token)
-        }
-    }
-
-    /// Photos on the web for a search, a page at a time.
-    func searchPhotos(_ query: String, page: Int) async throws -> RecipePhotoSearchPage {
-        guard let api else { throw AuthSessionError.notConfigured }
-        let householdID = householdID
-        return try await session.authorized { token in
-            try await api.searchPhotos(householdID: householdID, query: query, page: page, accessToken: token)
-        }
-    }
-
-    /// Picks a photo found with photo search: where to show it from and who to credit.
-    func useFoundPhoto(_ photoID: String) async throws -> RecipePhotoPick {
-        guard let api else { throw AuthSessionError.notConfigured }
-        let householdID = householdID
-        return try await session.authorized { token in
-            try await api.useFoundPhoto(householdID: householdID, photoID: photoID, accessToken: token)
         }
     }
 
@@ -278,5 +285,26 @@ enum RecipeImportError: LocalizedError {
 
     var errorDescription: String? {
         String(localized: "That page didn’t load. Check the link and try again.")
+    }
+}
+
+/// Ingredient lines typed one per line, for Type Several.
+nonisolated enum IngredientLines {
+    /// The lines with something on them, bullets and extra spaces dropped.
+    static func lines(in text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).compactMap { raw in
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            while let first = line.first, "-•*·".contains(first) {
+                line.removeFirst()
+                line = line.trimmingCharacters(in: .whitespaces)
+            }
+            let joined = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return joined.isEmpty ? nil : joined
+        }
+    }
+
+    /// What the parser is sent: an Ingredients heading, so every line is read as one.
+    static func parserText(_ lines: [String]) -> String {
+        (["Ingredients"] + lines).joined(separator: "\n")
     }
 }

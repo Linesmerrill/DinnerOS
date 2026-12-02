@@ -226,3 +226,10 @@ func groceryLines(r recipes.Recipe, servings int) []grocery.Line {
 	}
 	return lines
 }
+
+// GroceryLines is a recipe's ingredient lines for one serving size, keyed and
+// measured exactly as a planned meal's are, so a recipe put on a week's list
+// without planning it (shopping's Add to List) merges with the same items.
+func GroceryLines(r recipes.Recipe, servings int) []grocery.Line {
+	return groceryLines(r, servings)
+}

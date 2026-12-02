@@ -94,6 +94,7 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | POST | `/api/v1/auth/dev/email-account` `{email, password, displayName}` → `204` (development only, [authentication](authentication.md#development-login)) | rate limited | 2 | ✅ |
 | GET | `/api/v1/me` → `{user, identities}` | bearer | 2 | ✅ |
 | DELETE | `/api/v1/me` → `204` ([delete account](#delete-account)) | bearer | 7 | ✅ |
+| GET | `/api/v1/app-config` → `{testFlightUrl?}`: the public beta's join link (`TESTFLIGHT_PUBLIC_URL`), left out when unset; the app's Household tab shows **Join the Beta** only when it's there, and offline from the saved answer | bearer | 9 | ✅ |
 | PUT | `/api/v1/me/device-tokens` `{token, environment, platform?}` → device token | bearer | 7 | ✅ |
 | DELETE | `/api/v1/me/device-tokens` `{token}` → `204` | bearer | 7 | ✅ |
 | POST | `/api/v1/households` `{name, timeZone, defaultServings?, deviceCheck?}` → `201 {household, membership}`. When `STARTER_RECIPES_HOUSEHOLD_ID` is set, the new household's recipes are copied from that household; the response waits up to 3 s for the copy (typically under a second), and a slower copy finishes in the background | bearer | 3 | ✅ |
@@ -127,6 +128,9 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | PUT, DELETE | `/api/v1/admin/discover/collections/{collectionId}` → the row / `204` | operators (`OPERATOR_USER_IDS`) | 114 | ✅ |
 | GET | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}` → catalog recipe | `household.view` | 4a | ✅ |
 | POST | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/add` → `201 {recipeId, created}` (`200` when it was already there) | `recipes.edit` | 4a | ✅ |
+| POST | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/report` `{reason, note?}` → `{hidden, message}`: Report and Hide; reasons `inappropriate_photo`, `inappropriate_text`, `spam`, `other` (the recipe's `reportReasons`), and it hides the recipe like `.../hide` | `household.view` | 9 | ✅ |
+| POST / DELETE | `/api/v1/households/{householdId}/catalog/recipes/{catalogRecipeId}/hide` → `{hidden, message}` / `204`: hides one recipe from the household's Shared Recipes on every device, or shows it again | `household.view` | 9 | ✅ |
+| GET | `/api/v1/households/{householdId}/catalog/hidden` → `{recipes: [{catalogRecipeId, name, imageUrl?, hiddenAt}], title, footer, emptyTitle, emptyText}`: Household > Hidden Recipes, newest first | `household.view` | 9 | ✅ |
 | GET | `/api/v1/households/{householdId}/plans` `?from&to` → `{items: [{week, startDate, status, entryCount, updatedAt}]}` | `household.view` | 6 | ✅ |
 | GET | `/api/v1/households/{householdId}/plans/{week}` → plan (an empty draft if unplanned) | `household.view` | 6 | ✅ |
 | POST | `/api/v1/households/{householdId}/plans/{week}/entries` `{recipeId, day?, servings, note?}` → `201 {entry, plan}` | `plan.edit` | 6 | ✅ |
@@ -568,30 +572,15 @@ phone called. Put that in a draft's `imageUrl` on save, or in an edit.
 `GET /api/v1/recipe-photos/{id}` needs no sign-in (the ID is 128 random bits)
 and serves the image, cached for a year. Photos are deleted with the household.
 
-Photo search (decisions 692, 705), both `recipes.edit`, from Unsplash:
-`GET /api/v1/households/{householdId}/recipe-photos/search?q=brownies&page=1`
-answers `{"photos": [{"id", "thumbnailUrl", "width", "height", "credit",
-"creditUrl"}], "nextPage": 2, "sourceName": "Unsplash", "sourceUrl"}` (30 a
-page; `nextPage` 0 when there are no more, and past page 50 the list is empty;
-family-safe results only). `credit` is the photographer's name and `creditUrl`
-their Unsplash page; both links carry `utm_source=dinneros&utm_medium=referral`.
-Thumbnails load straight from Unsplash. A blank `q` is 400 "Type what to search
-for."; a provider failure is 502 `photo_search_failed`; with no
-`UNSPLASH_ACCESS_KEY` both routes answer 503 `photo_search_off` "Photo search
-isn't available right now."
-`GET /api/v1/households/{householdId}/recipe-photos/search-status` answers
-`{"available": true}` (false with no key) without asking the provider, so the
-app offers Search the Web only when it will work.
-`POST /api/v1/households/{householdId}/recipe-photos/from-search` `{"id":
-"Dwu85P9SOIk"}` looks the result up on Unsplash by its ID (never trusting an
-address from the phone), calls its `download_location` as Unsplash's
-guidelines ask, keeps the photographer's credit by the photo's address, and
-answers 201 `{"imageUrl", "credit": {"name", "profileUrl", "sourceName",
-"sourceUrl"}}`. The photo is hotlinked, not copied: `imageUrl` is Unsplash's
-own `urls.regular` address on images.unsplash.com, which a recipe save or
-edit accepts as its `imageUrl`. Every recipe response (and a shared recipe's
-detail) with such a photo carries `imageCredit` in the same shape. A result that's gone is 404
-"That photo isn't there anymore. Pick another one."
+Search the Web (build 124) runs in the app: it shows Google Images in a web view
+and uploads the photo a member taps through `POST .../recipe-photos` like any
+other, so the API has no photo search routes (the Unsplash ones, decisions 692
+and 705, are gone). Recipes that already show an Unsplash photo keep it: a save
+or edit still accepts an `imageUrl` on images.unsplash.com, and every recipe
+response (and a shared recipe's detail) with a credited one carries
+`imageCredit` `{"name", "profileUrl", "sourceName", "sourceUrl"}`. A
+development server with developer sign-in also serves a stand-in Google Images
+page for the UI tests at `GET /api/v1/dev/image-search?q=` (no sign-in).
 
 `POST /api/v1/households/{householdId}/recipes/swap-preview` (`recipes.edit`)
 stores nothing: `{oldName, newName, steps, minutes?}` returns the steps with
@@ -1228,7 +1217,10 @@ the pantry. The change is recorded as a `meal.customized`
   `toBuy` or `pantryHint`.
 - `extras` on an item lists what put it on the list besides a recipe: an
   accepted Autopilot [pairing](#add-on-pairings) shows
-  `{"id": "…", "origin": "pairing", "text": "Club crackers for Chicken Noodle Soup"}`.
+  `{"id": "…", "origin": "pairing", "text": "Club crackers for Chicken Noodle Soup"}`,
+  an item a member added shows origin `added`, and a recipe put on the list
+  with Add to List shows `{"id": "…", "origin": "listedRecipe", "text": "For Shepherd's Pie"}`
+  on each of its lines (its `id` is the one added item that holds the recipe).
   It is empty for ordinary items, and the item is aggregated, checked off, and
   handed to a store like any other line.
 - `skipped` lists entries that couldn't contribute: `recipeUnavailable` (the
@@ -2923,6 +2915,24 @@ prompt.
 ```json
 {"items": [{"id": "…", "week": "2026-W45", "ingredientKey": "name:eggs", "name": "Eggs", "count": 2,
             "fromUsuals": true, "addedBy": "…", "addedAt": "2026-11-01T12:00:00Z"}]}
+```
+
+Add to List puts a recipe's ingredients on the week's list without planning
+the meal (decision 769): an item with `recipeId` (and optionally `servings`;
+the recipe's nearest size is used, its smallest when left out) instead of a
+name. It's stored as one added item with `ingredientKey` `recipe:<recipeId>`,
+the recipe's name, and `recipeId` and `servings` in the response; adding it
+again only sets its size, so a retried offline add is safe. On the list its
+lines are the recipe's own, measured and keyed as a planned meal's, so an
+ingredient already on the list merges into one line; each names the recipe in
+`recipes` and carries an extra of origin `listedRecipe`. Pantry and skips
+apply as for a meal. Removing the item by `id` takes all of its lines off. A
+recipe on the list never counts toward usuals, and one deleted since simply
+leaves the list. An unknown or deleted recipe, or one with no ingredients, is
+`400 validation_failed`.
+
+```json
+{"items": [{"recipeId": "…", "servings": 4}]}
 ```
 
 At most 50 items a request and 100 a week; `count` is 1–20 (default 1);

@@ -114,10 +114,12 @@ func (s *Service) BulkPacks(ctx context.Context, householdID, handoffID string) 
 	if err != nil {
 		return BulkPacks{}, err
 	}
+	// No freeze offer for what the household doesn't keep.
+	dontKeep := s.dontKeepNames(ctx, householdID)
 	var sources []LineSource
 	for _, l := range h.Lines {
 		pack, ok := bulkPackOf(l)
-		if !ok {
+		if !ok || dontKeep(l.Name) {
 			continue
 		}
 		pack.Frozen = frozen[h.ID][l.ID]

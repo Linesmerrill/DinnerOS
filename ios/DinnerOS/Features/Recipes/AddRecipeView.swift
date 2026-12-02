@@ -50,6 +50,9 @@ struct AddRecipeForm: View {
 
     @State private var store: RecipeDraftStore?
     @State private var mode: EntryMode = .link
+    /// For the iPhone Duo's cover screen, whose top bar is a column beside the page.
+    @State private var safeArea = EdgeInsets()
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var text = ""
     @State private var link = ""
 
@@ -101,6 +104,33 @@ struct AddRecipeForm: View {
         case .review, .saving:
             RecipeDraftReviewForm(store: store)
                 .disabled(store.step == .saving)
+                // On the Duo's cover screen the bar's buttons sit in a column beside the page and
+                // only show at its top, so Save went out of reach once the form was scrolled
+                // (build 124). A Save pinned under the form is always there, as Start Cooking is.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if verticalSizeClass == .regular, StartCookingPlacement.hasSideColumn(safeArea) {
+                        Button("Save") { save(store) }
+                            .buttonStyle(.dsPrimary(fullWidth: true))
+                            .disabled(!store.canSave)
+                            .padding(DS.Space.l)
+                            .background(DS.Colors.barBackground)
+                            .accessibilityIdentifier("DraftSaveBottom")
+                    }
+                }
+                .onGeometryChange(for: EdgeInsets.self) {
+                    $0.safeAreaInsets
+                } action: {
+                    safeArea = $0
+                }
+        }
+    }
+
+    private func save(_ store: RecipeDraftStore) {
+        Task {
+            if let recipe = await store.save() {
+                onSaved(recipe)
+                close()
+            }
         }
     }
 
@@ -133,8 +163,12 @@ struct AddRecipeForm: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    // Paste reads the link right away: no Next to find after pasting.
                     PasteButton(payloadType: String.self) { strings in
-                        if let first = strings.first { link = RecipePageLoader.link(in: first) }
+                        guard let first = strings.first else { return }
+                        link = RecipePageLoader.link(in: first)
+                        Keyboard.dismiss()
+                        Task { await store.parse(url: link) }
                     }
                 } header: {
                     Text("Paste a Link")
@@ -207,15 +241,8 @@ struct AddRecipeForm: View {
                     }
                     .disabled(store.isBusy || currentInput.isEmpty)
                 case .review, .saving:
-                    Button("Save") {
-                        Task {
-                            if let recipe = await store.save() {
-                                onSaved(recipe)
-                                close()
-                            }
-                        }
-                    }
-                    .disabled(!store.canSave)
+                    Button("Save") { save(store) }
+                        .disabled(!store.canSave)
                 }
             }
         }
@@ -235,6 +262,8 @@ struct RecipeDraftReviewForm: View {
     @Environment(RecipeLibrary.self) private var library
     @State private var photo = RecipePhotoModel()
     @State private var ingredientSheet: IngredientSheetTarget<UUID>?
+    /// Type Several: ingredient lines typed one per line, while its sheet is open.
+    @State private var isTypingSeveral = false
     @State private var reorder: ReorderTarget?
     @State private var openTime: TimeField?
     @FocusState private var focus: Field?
@@ -264,18 +293,7 @@ struct RecipeDraftReviewForm: View {
         .keyboardDismissal()
         .recipePhotoPickers(
             photo, imageURL: $store.draft.imageURL, searchText: store.draft.name,
-            source: RecipePhotoSource(
-                upload: { try await store.uploadPhoto($0) },
-                search: { query, page in
-                    do {
-                        return try await store.searchPhotos(query, page: page)
-                    } catch {
-                        library.notePhotoSearchError(error)
-                        throw error
-                    }
-                },
-                useFound: { try await store.useFoundPhoto($0) },
-                searchAvailable: library.photoSearchAvailable)
+            source: RecipePhotoSource(upload: { try await store.uploadPhoto($0) })
         )
         .dsSheet(item: $ingredientSheet) { target in
             ingredientEditor(target)
@@ -283,8 +301,10 @@ struct RecipeDraftReviewForm: View {
         .dsSheet(item: $reorder) { target in
             reorderSheet(target)
         }
+        .dsSheet(isPresented: $isTypingSeveral) {
+            IngredientLinesSheet { text in await store.addIngredientLines(text) }
+        }
         .task { await library.loadIngredientNames() }
-        .task { await library.loadPhotoSearchStatus() }
     }
 
     private var form: some View {
@@ -422,6 +442,14 @@ struct RecipeDraftReviewForm: View {
                 Label("Add Ingredient", systemImage: "plus")
                     .frame(minHeight: DS.Size.tapTarget)
             }
+            // The fast way for a recipe typed from a card or a note: every line at once.
+            Button {
+                Keyboard.dismiss()
+                isTypingSeveral = true
+            } label: {
+                Label("Type Several", systemImage: "text.badge.plus")
+                    .frame(minHeight: DS.Size.tapTarget)
+            }
         } header: {
             SectionHeaderWithMenu(title: "Ingredients") {
                 Button("Reorder & Delete Ingredients", systemImage: "arrow.up.arrow.down") {
@@ -523,6 +551,56 @@ struct RecipeDraftReviewForm: View {
 
     private func units(for unit: String) -> [String] {
         RecipeUnit.codes.contains(unit) ? RecipeUnit.codes : [unit] + RecipeUnit.codes
+    }
+}
+
+/// Type Several: a box for ingredient lines, one per line, added all at once.
+struct IngredientLinesSheet: View {
+    /// Adds the lines and returns how many were added.
+    let add: (String) async -> Int
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var isAdding = false
+    @FocusState private var focused: Bool
+
+    private var lineCount: Int { IngredientLines.lines(in: text).count }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $text)
+                        .frame(minHeight: 180)
+                        .focused($focused)
+                        .accessibilityLabel("Ingredients, one per line")
+                        .accessibilityIdentifier("IngredientLines")
+                } footer: {
+                    Text("One per line, like “2 Tbsp garlic, minced”. You can check each one after.")
+                }
+            }
+            .dsReadableForm()
+            .navigationTitle("Type Several")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(lineCount > 1 ? "Add \(lineCount)" : "Add") {
+                        isAdding = true
+                        Task {
+                            _ = await add(text)
+                            isAdding = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(lineCount == 0 || isAdding)
+                }
+            }
+            .onAppear { focused = true }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

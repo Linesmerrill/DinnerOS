@@ -84,6 +84,10 @@ type Config struct {
 	// (REPORT_ALERT_EMAIL, decision 744). Empty sends none; reports are
 	// still logged and listed at GET /api/v1/admin/catalog/reports.
 	ReportAlertEmail string
+	// GoogleVisionAPIKey keys the explicit-image check of photos in Shared
+	// Recipes (GOOGLE_VISION_API_KEY, build 124). Empty checks nothing, so
+	// every shared photo shows as placeholder art until it is set.
+	GoogleVisionAPIKey string
 	// InviteURLBase is the invitation link in emails, before the token. The
 	// token is appended as a "#token=" fragment, or directly when the base ends
 	// in "=" (the legacy "dinneros://invite?token=" form).
@@ -114,17 +118,16 @@ type Config struct {
 	// Instacart makes Instacart shopping list pages from a week's list when
 	// INSTACART_ENABLED is true and INSTACART_API_KEY is set.
 	Instacart Instacart
-	// UnsplashAccessKey turns on photo search for recipes (decisions 692, 705). Empty
-	// (the default) leaves it off. The key is a secret: never log it.
-	UnsplashAccessKey string
-	// UnsplashAPIBase points photo search at a stand-in Unsplash for local QA
-	// (cmd/fakeunsplash). Ignored in production.
-	UnsplashAPIBase string
 
 	// StarterRecipesHouseholdID is the household whose recipes are copied
 	// into every new household as a starter library. Empty (the default)
 	// disables it.
 	StarterRecipesHouseholdID string
+
+	// TestFlightPublicURL is the public beta's join link
+	// (TESTFLIGHT_PUBLIC_URL, https://testflight.apple.com/join/...), served at
+	// GET /api/v1/app-config for the app's "Join the Beta" row. Empty hides it.
+	TestFlightPublicURL string
 
 	// ReviewAccount is the App Review account's email and password
 	// (REVIEW_ACCOUNT_*). Off unless both are set.
@@ -289,6 +292,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("emailProvider", c.EmailProvider),
 		slog.String("emailFrom", c.EmailFrom),
 		slog.Bool("reportAlerts", c.ReportAlertEmail != ""),
+		slog.Bool("photoCheck", c.GoogleVisionAPIKey != ""),
 		slog.String("inviteURLBase", c.InviteURLBase),
 		slog.String("appName", c.AppName),
 		slog.String("env", string(c.Env)),
@@ -404,6 +408,8 @@ func Load(getenv func(string) string) (Config, error) {
 	errs = append(errs, loadAPNs(&cfg, get)...)
 	errs = append(errs, loadSIWA(&cfg, get)...)
 	errs = append(errs, loadReferrals(&cfg, get)...)
+	errs = append(errs, loadBeta(&cfg, get)...)
+	cfg.GoogleVisionAPIKey = strings.TrimSpace(get("GOOGLE_VISION_API_KEY", ""))
 	loadReviewAccount(&cfg, get)
 
 	if err := errors.Join(errs...); err != nil {
@@ -513,10 +519,6 @@ func loadShopping(cfg *Config, get func(key, fallback string) string) []error {
 		errs = append(errs, errors.New("KROGER_API_BASE must be an https origin"))
 	}
 
-	cfg.UnsplashAccessKey = strings.TrimSpace(get("UNSPLASH_ACCESS_KEY", ""))
-	if !cfg.IsProduction() {
-		cfg.UnsplashAPIBase = strings.TrimSpace(get("UNSPLASH_API_BASE", ""))
-	}
 	cfg.Instacart = Instacart{
 		APIKey:  strings.TrimSpace(get("INSTACART_API_KEY", "")),
 		APIBase: strings.TrimRight(strings.TrimSpace(get("INSTACART_API_BASE", DefaultInstacartAPIBase)), "/"),

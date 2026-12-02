@@ -51,10 +51,11 @@ final class ReportRecipeQATests: XCTestCase {
         // 1. Report one recipe: it says thanks, and the recipe is gone from search.
         open(reported, in: app)
         app.buttons["catalogRecipe.more"].firstMatch.tap()
-        app.buttons["Report Recipe"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["It’s spam or an ad"].firstMatch.waitForExistence(timeout: 5), "No report reasons")
+        // Report and Hide since build 124, with its four reasons.
+        app.buttons["Report and Hide"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Spam"].firstMatch.waitForExistence(timeout: 5), "No report reasons")
         snap(app, "Report 01 reasons")
-        app.buttons["It’s spam or an ad"].firstMatch.tap()
+        app.buttons["Spam"].firstMatch.tap()
         XCTAssertTrue(app.alerts["Reported"].waitForExistence(timeout: 10), "No thank-you after reporting")
         snap(app, "Report 02 thanks")
         app.alerts["Reported"].buttons["OK"].tap()

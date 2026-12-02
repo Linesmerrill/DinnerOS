@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"unicode"
@@ -89,11 +90,13 @@ func (s *Service) Edit(ctx context.Context, householdID, recipeID string, in Edi
 	if err != nil {
 		return Recipe{}, err
 	}
+	photoChanged := false
 	if in.ImageURL != nil {
 		photo, err := editedPhoto(r, *in.ImageURL)
 		if err != nil {
 			return Recipe{}, err
 		}
+		photoChanged = photo != r.ImageURL
 		r.ImageURL = photo
 	}
 	if in.Name != nil {
@@ -169,6 +172,14 @@ func (s *Service) Edit(ctx context.Context, householdID, recipeID string, in Edi
 	}
 	if err := s.store.SaveRecipes(ctx, householdID, []Recipe{r}); err != nil {
 		return Recipe{}, fmt.Errorf("save edited recipe: %w", err)
+	}
+	// A shared recipe's new photo goes to Shared Recipes, where it waits
+	// for the explicit-image check (build 124). The edit is saved either
+	// way.
+	if photoChanged {
+		if _, err := s.PublishToCatalog(ctx, []Recipe{r}); err != nil {
+			slog.WarnContext(ctx, "publishing a shared recipe's new photo failed", "recipeId", recipeID, "error", err)
+		}
 	}
 	return s.Get(ctx, householdID, recipeID)
 }

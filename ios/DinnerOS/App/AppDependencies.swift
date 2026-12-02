@@ -27,9 +27,13 @@ final class AppDependencies {
     let discover: DiscoverStore
     /// What the household should do next, as red dots on the Household tab and its rows.
     let nextSteps: NextStepsStore
+    /// Settings the server holds, such as Join the Beta's link.
+    let appSettings: AppSettingsStore
     let plans: PlanStore
     let widgets: WidgetSync
     let pantry: PantryStore
+    /// Whether the household keeps what's left of each ingredient (build 124).
+    let leftovers: LeftoversStore
     let thaw: ThawStore
     let specialties: SpecialtyStore
     /// Ingredients the household leaves off its grocery list on purpose.
@@ -115,6 +119,7 @@ final class AppDependencies {
         importReviews = ImportReviewStore(session: session, api: client.map { RecipesAPI(client: $0) })
         discover = DiscoverStore(session: session, api: client.map { CatalogAPI(client: $0) })
         nextSteps = NextStepsStore(session: session, api: client.map { NextStepsAPI(client: $0) })
+        appSettings = AppSettingsStore(session: session, api: client.map { AppSettingsAPI(client: $0) })
         // A recipe added from the catalog is the household's from then on, so
         // the library refreshes rather than guessing at the new row.
         discover.recipeWasAdded = { [recipes] _ in
@@ -132,6 +137,7 @@ final class AppDependencies {
             api: client.map { PantryAPI(client: $0) },
             ingredientsAPI: client.map { IngredientsAPI(client: $0) })
         self.pantry = pantry
+        leftovers = LeftoversStore(session: session, api: client.map { PantryAPI(client: $0) })
         let thaw = ThawStore(session: session, api: client.map { PantryAPI(client: $0) })
         self.thaw = thaw
         prefetch = OfflinePrefetch(plans: plans, library: recipes, pantry: pantry, thaw: thaw, offline: offline)
@@ -229,6 +235,8 @@ final class AppDependencies {
             productCheck: WalmartProductCheck())
         self.shopping = shopping
         usuals = UsualsStore(session: session, api: client.map { ShoppingAPI(client: $0) })
+        // Add to List on the recipe page and Menu cards writes the week's added items.
+        planner.usuals = usuals
         // Every plan the server returns patches the Menu screen's cards and week counts, and
         // re-matches the Shop tab when it changes what the week's grocery list asks for.
         let widgets = WidgetSync(plans: plans, library: recipes)

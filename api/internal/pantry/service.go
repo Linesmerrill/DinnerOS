@@ -52,8 +52,12 @@ type Service struct {
 	shelfLife ShelfLife
 	// specialties is set by SetCookSpecialties; it's optional.
 	specialties CookSpecialties
-	logger      *slog.Logger
-	now         func() time.Time
+	// leftovers and leftoverRecipes are set by SetLeftovers; optional
+	// (leftovers.go).
+	leftovers       LeftoverStore
+	leftoverRecipes LeftoverRecipes
+	logger          *slog.Logger
+	now             func() time.Time
 	// newID generates purchase and cycle IDs.
 	newID func() string
 }

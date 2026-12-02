@@ -27,8 +27,9 @@ REPO = "Linesmerrill/DinnerOS"
 TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "StartCookingQATests",
          "testComingBackFromTheBackgroundNeverAsksForFaceID", "ShopComponentQATests", "ShopPrepQATests",
          "MenuCardsQATests", "ShopSameAsQATests",
-         "ChangeProductQATests", "MealCardSuggestionQATests", "ExpiredPantryQATests",
-         "PrepPutAwayQATests")
+          "ChangeProductQATests", "MealCardSuggestionQATests", "GoogleImagesPickerQATests",
+          "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests", "LeftoversQATests",
+          "QuickActionQATests", "ExpiredPantryQATests", "PrepPutAwayQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",
@@ -80,6 +81,37 @@ REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop",
             # The starter's Ingredients end, in every config where the list doesn't fit under its
             # heading (Hark's build 123 review, round 9, item 10, and round 10, item 7: SHOWN_IN).
             "Recipe page › starter (Shared Recipes) › Ingredients › end",
+            # The version line copied, and Join the Beta, in every config (Merrill, Nov 30). The
+            # version's number changes each build; nothing compares it.
+            "Household › Version copied", "Household › Account › Join the Beta",
+            # A household with no store (Merrill, Nov 30): Send List at the top of Shop and its
+            # ways to send, Add to List from a Menu card and a recipe page, and the faster ways to
+            # add a recipe, in every config (NoStoreListQATests).
+            "Shop › Send List with no store", "Send List", "Send List › Share sheet",
+            # And with a store: Send List near the top of Shop for every household, in view as Shop
+            # opens (Merrill and Hark, build 124: under a store household's list it was hard to find).
+            "Shop › Send List with a store",
+            # Picking a recipe's photo from the web, both screens (GoogleImagesPickerQATests).
+            "Web Photos 01 Search results", "Web Photos 02 Recipe with the picked photo",
+            "Send List › Reminders is off", "Send List › Reminders › Pick a list",
+            "Menu › card › Add to List", "Menu › Added to the list",
+            "Add a Recipe › Copied link", "Add a Recipe › Pasted link read", "Write Your Own › Type Several",
+            "Write Your Own › Typed ingredients", "Recipe page › More › Add to List",
+            "Recipe page › Added to the list",
+            # Hide and Report and Hide in Shared Recipes, Household > Hidden Recipes with Unhide
+            # and empty, and a photo the explicit-image check held back, in every config
+            # (SharedRecipeHideQATests, Merrill, Nov 30).
+            "Shared Recipes › photo held back", "Shared Recipes › More › Hide", "Shared Recipes › Hidden",
+            "Shared Recipes › Report and Hide reasons", "Shared Recipes › Reported", "Household › Hidden Recipes",
+            "Household › Hidden Recipes › empty",
+            # Keep leftovers or not, from each place it's set (LeftoversQATests, Merrill, Nov 30).
+            "Household › Leftovers",
+            "Household › Leftovers › one removed", "Shop › Leftovers",
+            "Put the Groceries Away › Keep what’s left?", "Pantry › Keep what’s left?",
+            "Pantry › item › Leftovers", "Made › Some is left",
+            # Where each Home Screen quick action lands (QuickActionQATests, Merrill, Nov 30).
+            "Quick action › Tonight’s Dinner", "Quick action › Tonight’s Dinner › nothing planned",
+            "Quick action › Add a Recipe", "Quick action › Search Meals",
             # Household's version line in view, in every config, so a shot can be matched to a
             # phone (Hark's build 123 review, round 12: the SE had none). Where Household fits,
             # its own shot shows the line (SHOWN_IN; the sweep checks it's there).
@@ -114,6 +146,8 @@ SHOWN_IN = {
     "Shop › Freeze card › this week’s cost": ("Shop › Freeze card › order", "Shop › Freeze card"),
     "Recipe page › starter (Shared Recipes) › Ingredients › end": (
         "Recipe page › starter (Shared Recipes) › Ingredients",),
+    # Where Join the Beta only comes up at Account's end (VersionAndBetaQATests).
+    "Household › Account › Join the Beta": ("Face ID › Back from the background › end",),
     "Household › Version": ("Household",),
 }
 
@@ -377,7 +411,12 @@ def main():
         "--title", f"QA screenshots for build {build}, commit {commit[:7]} (temporary)",
         "--notes", "Temporary: the QA screenshots workflow publishes this as an artifact and deletes it.")
     started = time.time()
-    run("gh", "workflow", "run", "qa-screenshots.yml", "--repo", REPO, "--ref", "main",
+    # The run is dispatched on the build's own branch when it's pushed, so GitHub shows the
+    # build's commit (Hark, Dec 1: a run on main read as the wrong build); main otherwise.
+    branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
+    pushed = branch and subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch],
+                                       capture_output=True).returncode == 0
+    run("gh", "workflow", "run", "qa-screenshots.yml", "--repo", REPO, "--ref", branch if pushed else "main",
         "-f", f"build={build}", "-f", f"release={tag}")
     run_id = None
     for _ in range(30):

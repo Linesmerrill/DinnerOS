@@ -101,6 +101,22 @@ class CoverageTest(unittest.TestCase):
         for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
             self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
 
+    def test_every_config_needs_send_list_with_a_store_and_the_web_photo_screens(self):
+        # Build 124 (Merrill and Hark): Send List near the top of Shop with a store too, and both
+        # Google Images picker screens, in every config.
+        new = ["Shop › Send List with a store", "Web Photos 01 Search results",
+               "Web Photos 02 Recipe with the picked photo"]
+        for config in ("small-light", "duo-dark", "large-light", "ipadL-light", "ipadP-dark"):
+            self.assertEqual(qa.missing_screens(config, set(qa.REQUIRED) - set(new)), new)
+
+    def test_the_web_photo_names_match_the_ui_test(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "ios", "DinnerOSUITests")
+        picker = open(os.path.join(root, "GoogleImagesPickerQATests.swift")).read()
+        for name in ("Web Photos 01 Search results", "Web Photos 02 Recipe with the picked photo"):
+            self.assertIn(f'"{name}"', picker)
+        component = open(os.path.join(root, "ShopComponentQATests.swift")).read()
+        self.assertIn('"Shop › Send List with a store"', component)
+
     def test_the_freeze_card_shots_are_never_allowed_look_alikes(self):
         # Hark's build 123 review, round 10, item 7: a card shot that repeats the shot before it
         # is left out, not allowed as a look-alike.
@@ -182,7 +198,53 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(qa.shown_elsewhere(set(qa.REQUIRED)), [])
         # Only these may be left out this way.
         self.assertEqual(set(qa.SHOWN_IN), {order, cost, "Recipe page › starter (Shared Recipes) › Ingredients › end",
+                                            "Household › Account › Join the Beta",
                                             "Household › Version"})
+
+    def test_the_no_store_screens_are_required_everywhere(self):
+        # NoStoreListQATests (Merrill, Nov 30): published, and none of its screens may be left out.
+        self.assertIn("NoStoreListQATests", qa.TESTS)
+        for screen in ("Shop › Send List with no store", "Send List", "Send List › Reminders is off",
+                       "Menu › card › Add to List", "Recipe page › Added to the list",
+                       "Add a Recipe › Copied link", "Write Your Own › Type Several"):
+            self.assertIn(screen, qa.REQUIRED)
+            self.assertNotIn(screen, qa.SHOWN_IN)
+            self.assertEqual(qa.missing_screens("duo-dark", set(qa.REQUIRED) - {screen}), [screen])
+
+    def test_the_leftover_screens_are_required_everywhere(self):
+        # LeftoversQATests (Merrill, Nov 30): published, and none of its screens may be left out.
+        self.assertIn("LeftoversQATests", qa.TESTS)
+        for screen in ("Household › Leftovers",
+                       "Household › Leftovers › one removed", "Shop › Leftovers",
+                       "Put the Groceries Away › Keep what’s left?", "Pantry › Keep what’s left?",
+                       "Pantry › item › Leftovers", "Made › Some is left"):
+            self.assertIn(screen, qa.REQUIRED)
+            self.assertNotIn(screen, qa.SHOWN_IN)
+            self.assertEqual(qa.missing_screens("small-light", set(qa.REQUIRED) - {screen}), [screen])
+
+    def test_the_hide_screens_are_required_everywhere(self):
+        # SharedRecipeHideQATests (Merrill, Nov 30): published, and none of its screens may be left out.
+        self.assertIn("SharedRecipeHideQATests", qa.TESTS)
+        for screen in ("Shared Recipes › photo held back", "Shared Recipes › More › Hide", "Shared Recipes › Hidden",
+                       "Shared Recipes › Report and Hide reasons", "Shared Recipes › Reported",
+                       "Household › Hidden Recipes", "Household › Hidden Recipes › empty"):
+            self.assertIn(screen, qa.REQUIRED)
+            self.assertNotIn(screen, qa.SHOWN_IN)
+            self.assertEqual(qa.missing_screens("ipadL-light", set(qa.REQUIRED) - {screen}), [screen])
+
+    def test_join_the_beta_is_left_out_only_where_an_account_shot_shows_it(self):
+        # VersionAndBetaQATests (Merrill, Nov 30): kept where it rests whole as Account opens or
+        # scrolled up; left out where it only comes up at Account's end.
+        beta, version = "Household › Account › Join the Beta", "Household › Version copied"
+        self.assertIn(beta, qa.REQUIRED)
+        self.assertIn(version, qa.REQUIRED)
+        self.assertIn("VersionAndBetaQATests", qa.TESTS)
+        have = set(qa.REQUIRED) - {beta}
+        self.assertEqual(qa.missing_screens("small-light", have), [])
+        self.assertEqual(qa.shown_elsewhere(have), [(beta, "Face ID › Back from the background › end")])
+        end = "Face ID › Back from the background › end"
+        self.assertEqual(qa.missing_screens("small-light", have - {end}), [end, beta])
+        self.assertEqual(qa.missing_screens("small-light", set(qa.REQUIRED) - {version}), [version])
 
     def test_every_config_shows_the_version_line(self):
         # Hark's build 123 review, round 12: the SE had no shot with "Version 1.0.1 (123)". A

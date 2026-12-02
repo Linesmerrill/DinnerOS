@@ -136,6 +136,38 @@ struct QAOwnHousehold {
         _ = try await Self.call("POST", "households/\(householdID)/pantry", token: token, body: body)
     }
 
+    /// Stocks this pantry with the shared test household's, item for item: amount, status,
+    /// where it's kept, when it was put away and its date. That pantry is the one
+    /// scripts/qa-starter-library.sh stocks for the sweep's Pantry shots, so every Pantry shot,
+    /// in every config, shows one set of items (Hark's build 124 review: Greek Yogurt was 32 oz
+    /// in the sweep's shots and 16 oz in the expired item's). Returns the names added.
+    @discardableResult
+    func stockSharedPantry() async throws -> [String] {
+        let login = try await Self.call("POST", "auth/dev", token: nil, body: ["subject": "dev-simulator"])
+        let shared = try XCTUnwrap(login["accessToken"] as? String, "The development sign-in gave no token")
+        let households = try await Self.call("GET", "households", token: shared)
+        let first = (households["items"] as? [[String: Any]])?.first?["household"] as? [String: Any]
+        let sharedID = try XCTUnwrap(first?["id"] as? String, "The shared test household isn’t set up")
+        let pantry = try await Self.call("GET", "households/\(sharedID)/pantry", token: shared)
+        let items = pantry["items"] as? [[String: Any]] ?? []
+        XCTAssertFalse(items.isEmpty, "The shared test household’s pantry is empty: run qa-starter-library.sh pantry")
+        var added: [String] = []
+        for item in items {
+            guard let name = item["displayName"] as? String else { continue }
+            var body: [String: Any] = ["name": name, "status": item["status"] as? String ?? "in_stock"]
+            for (from, to) in [
+                ("quantity", "quantity"), ("unit", "unit"), ("expiresOn", "expiresOn"), ("storage", "storage"),
+                ("storedOn", "storedOn"), ("category", "category"),
+            ] {
+                if let value = item[from] as? String, !value.isEmpty { body[to] = value }
+            }
+            if let staple = item["isStaple"] as? Bool { body["isStaple"] = staple }
+            _ = try await Self.call("POST", "households/\(householdID)/pantry", token: token, body: body)
+            added.append(name)
+        }
+        return added
+    }
+
     /// The calendar date `days` from today in the household's time zone, as `YYYY-MM-DD`.
     func date(daysFromToday days: Int, now: Date = .now) -> String {
         var calendar = Calendar(identifier: .gregorian)
@@ -395,7 +427,7 @@ struct QAOwnHousehold {
 }
 
 /// Carries a result out of a detached task.
-private final class QABox<T>: @unchecked Sendable {
+final class QABox<T>: @unchecked Sendable {
     var value: Result<T, Error>?
 }
 

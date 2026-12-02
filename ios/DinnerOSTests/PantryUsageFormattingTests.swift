@@ -110,6 +110,20 @@ struct PantryUsageFormattingTests {
         #expect(PantryUsageFormat.rowAmount(PantryFixtures.item(quantity: "2", quantityValue: 2, unit: "lb")) == "2 lb")
     }
 
+    /// Every row has a line under its name: the amount when there is one, plain words when
+    /// there's none (Hark's build 124 review: an expired Whole Milk with no amount said only
+    /// Expired).
+    @Test func everyRowHasAnAmountLine() {
+        let milk = PantryFixtures.item(
+            name: "Whole Milk", quantity: "64", quantityValue: 64, unit: "floz", expiresOn: "2026-11-28")
+        #expect(PantryUsageFormat.rowAmountLine(milk, locale: locale) == "64 fl oz")
+        let noAmount = PantryFixtures.item(name: "Whole Milk", status: .low, expiresOn: "2026-11-28")
+        #expect(PantryUsageFormat.rowAmount(noAmount, locale: locale) == nil)
+        #expect(PantryUsageFormat.rowAmountLine(noAmount, locale: locale) == "No amount set")
+        let out = PantryFixtures.item(name: "Whole Milk", status: .out)
+        #expect(PantryUsageFormat.rowAmountLine(out, locale: locale) == "None left")
+    }
+
     @Test func levelFollowsTheThreshold() {
         #expect(PantryUsageFormat.level(PantryFixtures.estimate()) == .plenty)
         #expect(PantryUsageFormat.level(PantryFixtures.estimate(percentRemaining: 15, belowThreshold: true)) == .low)

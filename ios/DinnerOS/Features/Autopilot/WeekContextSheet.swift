@@ -73,6 +73,11 @@ struct WeekContextSheet: View {
                         }
                     }
                 }
+                // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
+                .dsCoverScreenConfirm(
+                    "Save", isBusy: isSaving, isEnabled: hasChanges && !noteTooLong, isShown: canEdit,
+                    identifier: CoverScreenConfirmID.save
+                ) { save() }
                 .confirmationDialog(
                     "Clear this week’s plans?", isPresented: $isConfirmingClear, titleVisibility: .visible
                 ) {
@@ -82,6 +87,8 @@ struct WeekContextSheet: View {
                 }
         }
         .interactiveDismissDisabled(isSaving || hasChanges)
+        // A quick action leaves unsaved changes open too.
+        .holdsDestinations(isSaving || hasChanges)
         .task { await load() }
     }
 

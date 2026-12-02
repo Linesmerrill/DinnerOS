@@ -321,7 +321,7 @@ func (s *Service) loadPrep(ctx context.Context, householdID, week string) (prepD
 	if err != nil {
 		return prepData{}, err
 	}
-	d.packs = weekPacks(list, frozen)
+	d.packs = weekPacks(list, frozen, s.dontKeepNames(ctx, householdID))
 	if d.states, err = s.prepStates(ctx, householdID, week); err != nil {
 		return prepData{}, err
 	}
@@ -468,14 +468,15 @@ type weekPack struct {
 // first, one per ingredient. A week that sent twice has the same pork loin
 // on two handoffs; the newest one is the one whose packages were actually
 // counted, and two cards for one loin would be two chances to freeze it.
-// frozen is frozenLines' answer.
-func weekPacks(list []Handoff, frozen map[string]map[string]bool) []weekPack {
+// frozen is frozenLines' answer. dontKeep is dontKeepNames' answer: no
+// freeze card for what the household doesn't keep.
+func weekPacks(list []Handoff, frozen map[string]map[string]bool, dontKeep func(name string) bool) []weekPack {
 	seen := map[string]bool{}
 	var out []weekPack
 	for _, h := range list {
 		for _, l := range h.Lines {
 			pack, ok := bulkPackOf(l)
-			if !ok || seen[l.IngredientKey] {
+			if !ok || seen[l.IngredientKey] || dontKeep(l.Name) {
 				continue
 			}
 			seen[l.IngredientKey] = true

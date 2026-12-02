@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/account"
+	"github.com/Linesmerrill/DinnerOS/api/internal/appconfig"
 	"github.com/Linesmerrill/DinnerOS/api/internal/applinks"
 	"github.com/Linesmerrill/DinnerOS/api/internal/auth"
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot/baseline"
@@ -33,7 +34,6 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/nextsteps"
 	"github.com/Linesmerrill/DinnerOS/api/internal/notifications"
 	"github.com/Linesmerrill/DinnerOS/api/internal/pantry"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/planning"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/logging"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/mongodb"
@@ -41,6 +41,7 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/plus"
 	"github.com/Linesmerrill/DinnerOS/api/internal/providers"
 	"github.com/Linesmerrill/DinnerOS/api/internal/push"
+	"github.com/Linesmerrill/DinnerOS/api/internal/qaimagesearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recommendations"
 	"github.com/Linesmerrill/DinnerOS/api/internal/reviewaccount"
@@ -183,20 +184,17 @@ func run() error {
 		// The rows at the top of Shared Recipes (decisions 710 and 711).
 		WithSaves(catalog.NewMongoSaves(db.Database())).
 		WithRatings(catalog.NewMongoRatings(db.Database())).
-		WithCollections(catalog.NewMongoCollections(db.Database()))
+		WithCollections(catalog.NewMongoCollections(db.Database())).
+		// Hiding one recipe and Household > Hidden Recipes (build 124).
+		WithHides(catalog.NewMongoHides(db.Database())).
+		// Every shared photo passes the explicit-image check before it shows.
+		WithPhotoChecks(photoCheckOptions(cfg, logger))
+	go catalogService.RunPhotoChecks(ctx)
 	recipeService := recipes.NewService(recipes.NewMongoStore(db.Database())).WithCatalog(catalogService).
 		WithPhotos(recipes.NewMongoStore(db.Database()))
-	// Photo search for recipes runs here so the Unsplash key never ships in
-	// the app; it stays off until UNSPLASH_ACCESS_KEY is set. Credits are read
-	// either way, so photos picked earlier keep theirs.
+	// Recipes that show an Unsplash photo picked before build 124, and the
+	// App Review account's, keep its photographer's credit.
 	recipeService.WithPhotoCredits(recipes.NewMongoStore(db.Database()))
-	if cfg.UnsplashAccessKey != "" {
-		recipeService.WithPhotoSearch(photosearch.NewUnsplash(photosearch.UnsplashOptions{
-			AccessKey: cfg.UnsplashAccessKey, APIBase: cfg.UnsplashAPIBase,
-		}))
-	} else {
-		logger.Info("UNSPLASH_ACCESS_KEY is not set; recipe photo search is off")
-	}
 	catalogService.SetLibrary(recipeService)
 	// New households get a copy of STARTER_RECIPES_HOUSEHOLD_ID's recipes in
 	// the background, so friends who sign up don't start with an empty menu.
@@ -245,6 +243,9 @@ func run() error {
 		Logger:  logger,
 	})
 	pantryService.SetKeyResolver(substitutesService).SetCookSpecialties(substitutesService)
+	// Whether the household keeps what's left of each ingredient: its own
+	// choices, its default, and suggestions that read its recipes.
+	pantryService.SetLeftovers(pantry.NewLeftoverMongoStore(db.Database()), recipeService)
 	behavior := newBehavior(db, recipeService, userService, householdService, tokens, logger, pantryService.CookedListener())
 	// A strategy change is a household preference signal, like an Autopilot
 	// one, so it is recorded server-side.
@@ -472,6 +473,7 @@ func run() error {
 		Providers:  shoppingProviders(cfg, logger),
 		Grocery:    planService,
 		Catalog:    recipeService,
+		Recipes:    recipeService,
 		Pantry:     pantryService,
 		Frozen:     pantryService,
 		Freezer:    pantryService,
@@ -590,11 +592,15 @@ func run() error {
 				shelflife.NewHandler(shelfLifeService, householdService, tokens, logger).Mount(r)
 				behavior.eventHandler.Mount(r)
 				nextStepsHandler.Mount(r)
+				// The app's server-side settings: the public beta link.
+				appconfig.NewHandler(appconfig.Options{Tokens: tokens, TestFlightURL: cfg.TestFlightPublicURL}).Mount(r)
 				// UI tests give their own new household Plus (decision 738).
 				if cfg.DevLoginEnabled() {
 					plus.NewDevCompHandler(plus.NewMongoComps(db.Database()), householdService, tokens, logger).Mount(r)
 					// And made-up free month codes for the local pool (decision 755).
 					plus.NewDevOfferCodesHandler(plusService, tokens, logger).Mount(r)
+					// A stand-in Google Images page for Search the Web's UI test (build 124).
+					qaimagesearch.NewHandler().Mount(r)
 				}
 			},
 		}),
@@ -653,6 +659,8 @@ func indexSets() []mongodb.IndexSet {
 		catalog.Indexes(),
 		catalog.ReportIndexes(),
 		catalog.ModerationIndexes(),
+		catalog.HideIndexes(),
+		catalog.PhotoCheckIndexes(),
 		catalog.SaveIndexes(),
 		planning.Indexes(),
 		pantry.Indexes(),
@@ -849,6 +857,32 @@ func reportAlerter(cfg config.Config) catalog.ReportAlerter {
 	return invitations.NewResendProvider(invitations.ResendOptions{
 		APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom, AppName: cfg.AppName,
 	})
+}
+
+// photoCheckOptions picks the explicit-image check for Shared Recipes photos
+// (build 124): Google Cloud Vision with GOOGLE_VISION_API_KEY, else the QA
+// fake on a local API with development login (it flags addresses containing
+// "qa-explicit"), else none. With none, no photo is checked and every shared
+// photo shows as placeholder art.
+func photoCheckOptions(cfg config.Config, logger *slog.Logger) catalog.PhotoCheckOptions {
+	opts := catalog.PhotoCheckOptions{Logger: logger, AlertTo: cfg.ReportAlertEmail}
+	if a := reportAlerter(cfg); a != nil {
+		opts.Alerts = a
+	}
+	switch {
+	case cfg.GoogleVisionAPIKey != "":
+		opts.Checker = &catalog.VisionChecker{APIKey: cfg.GoogleVisionAPIKey}
+		// Well under Vision's default 1,800 a minute, so the backfill of
+		// recipes shared before the check can't use up the quota.
+		opts.Every = 200 * time.Millisecond
+	case cfg.DevLoginEnabled():
+		logger.Warn("GOOGLE_VISION_API_KEY is not set; shared recipe photos are checked by the QA fake (flags \"qa-explicit\")")
+		opts.Checker = catalog.FakePhotoChecker{}
+		opts.Tick = 5 * time.Second
+	default:
+		logger.Warn("GOOGLE_VISION_API_KEY is not set; shared recipe photos are not checked, so Shared Recipes shows placeholder art for every photo")
+	}
+	return opts
 }
 
 // alertMailer is reportAlerter for the plus package, or nil. A nil

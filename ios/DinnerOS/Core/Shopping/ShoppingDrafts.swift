@@ -240,10 +240,13 @@ nonisolated struct OrderConfirmationDraft: Equatable, Sendable {
     var isAllSelected: Bool { !lines.isEmpty && selected.count == lines.count }
 
     /// The one confirm button: "Ordered All 43", or "Ordered 42 of 43" when some are unchecked.
+    /// A single item reads "I Ordered It", not "Ordered All 1" (Hark's build 124 review).
     var confirmTitle: String {
-        isAllSelected
-            ? String(localized: "Ordered All \(lines.count)")
-            : String(localized: "Ordered \(selectedCount) of \(lines.count)")
+        if isAllSelected {
+            return lines.count == 1
+                ? String(localized: "I Ordered It") : String(localized: "Ordered All \(lines.count)")
+        }
+        return String(localized: "Ordered \(selectedCount) of \(lines.count)")
     }
 
     /// What the confirm button sends: everything when all are checked, otherwise the checked
@@ -339,5 +342,17 @@ nonisolated struct OrderConfirmationGroups: Equatable, Sendable {
                 mealNames: order.filter { shared.mealIDs.contains($0) }.compactMap { info[$0]?.name })
         }
         self.extras = extras
+    }
+}
+
+/// The product line under an item's name. Left off when it only repeats the name: "Ground Pork"
+/// over "Ground Pork" (Hark's build 124 review).
+nonisolated enum ShoppingProductLine {
+    static func text(product: String, itemName: String) -> String? {
+        let shown = product.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !shown.isEmpty else { return nil }
+        let name = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return shown.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            ? nil : shown
     }
 }

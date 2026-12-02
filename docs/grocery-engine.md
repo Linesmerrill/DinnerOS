@@ -151,6 +151,11 @@ that `Aggregate` takes:
   no meal, so it has no sources or shares, and it is `toBuy` whatever the
   pantry says, because the member just said they're out. A skip still wins.
   Its amount is a count, which the Shop tab sends as packages.
+- **A recipe put on the list with Add to List counts like a planned meal**
+  (decision 769). Its lines are the recipe's own at its serving size, name it
+  as their source, and carry an extra of origin `listedRecipe`, so they merge
+  with the same items from planned meals, and the pantry and skips apply to
+  them as to any meal's lines.
 - **A member's status beats the recipe's staple hint.** Only `in_stock` keeps
   a line off the list; `low` and `out` always put it on, and `pantryHint`
   ("Usually on hand" on the Shop tab) is only for staples the pantry doesn't

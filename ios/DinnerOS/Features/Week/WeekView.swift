@@ -20,6 +20,8 @@ struct WeekView: View {
     @State private var editingEntry: PlanEntry?
     @State private var isAddingRecipes = false
     @State private var actionError: String?
+    /// The meal being marked made, while what it leaves some of is asked about.
+    @State private var makingEntry: PlanEntry?
 
     /// Whether the role may change plans. Hiding controls is a convenience; the API
     /// enforces `plan.edit`.
@@ -36,6 +38,7 @@ struct WeekView: View {
             .dsSheet(item: $editingEntry) { entry in
                 PlanEntryEditor(entry: entry, week: plans.week)
             }
+            .markMadeWithLeftovers($makingEntry, week: plans.week, recorded: sendNow)
             .dsSheet(isPresented: $isAddingRecipes) {
                 AddRecipesSheet(week: plans.week)
             }
@@ -293,10 +296,10 @@ struct WeekView: View {
 
     /// Records the cooked event and sends it right away: the API deducts the recipe from the
     /// pantry when the event is stored, so the pantry's estimates and the unread count are
-    /// refreshed after the send instead of waiting for the next batch.
+    /// refreshed after the send instead of waiting for the next batch. When the meal leaves
+    /// some of something to decide about, "Save the rest" or "Toss it" is asked first.
     private func markCooked(_ entry: PlanEntry) {
-        events.recipeCooked(entry, week: plans.week)
-        sendNow()
+        makingEntry = entry
     }
 
     /// The API gives back what a meal took from the pantry when it's marked not made.

@@ -165,6 +165,9 @@ nonisolated struct APIClient: Sendable {
     /// A `GET`'s answer is saved; when the network can't be reached, the saved answer is returned
     /// instead of an error (`ResponseCache`), without waiting on retries.
     private func perform(_ request: APIRequest) async throws -> Data {
+        #if DEBUG
+            if QAFailOnce.shared.shouldFail(method: request.method, path: request.path) { throw QAFailOnce.error }
+        #endif
         let requestID = UUID().uuidString
         let cacheable = request.method == .get ? cache : nil
         let key = makeURLRequest(for: request, requestID: "")

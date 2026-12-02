@@ -66,6 +66,10 @@ nonisolated enum DS {
         static let cardStroke = Color(.separator)
         /// The background under a pinned footer or bottom bar: the same as the sheet or screen.
         static let barBackground = Color(.systemBackground)
+        /// A tab's pinned header (Shop's week, Pantry's title and search): solid, in light and
+        /// dark. The system's bar material let the list's text and photos show through it, blurred
+        /// (Hark's build 124 review, large iPhone).
+        static let header = Color(.systemBackground)
         /// The light accent wash behind a tinted control that isn't a system button, like the
         /// recipe bar's servings stepper, matching `.dsSecondary` (build 121).
         static let accentFill = Color.accentColor.opacity(0.15)
@@ -720,6 +724,25 @@ nonisolated enum DSRowEdgeFade {
     }
 }
 
+nonisolated extension DSRowEdgeFade {
+    /// The shortest move on (positive, the content up) that brings a row to where a list's first
+    /// row rests under the bar, with nothing then left part way in the fade (`restingShift` finds
+    /// nothing to move): for a list stopped at its end, where a move back would carry its last
+    /// line down into a bottom bar's fade. `nil` when no row within reach does.
+    static func forwardShift(
+        rows: [(top: CGFloat, height: CGFloat)], barEdge: CGFloat?, headings: [CGFloat] = []
+    ) -> CGFloat? {
+        guard let barEdge else { return nil }
+        let rest = barEdge + DS.Size.edgeFade
+        let candidates = Set(rows.map { $0.top - rest }.filter { $0 > 0.5 && $0 <= maxRowHeight }).sorted()
+        return candidates.first { shift in
+            let moved = rows.map { (top: $0.top - shift, height: $0.height) }
+            let again = restingShift(rows: moved, barEdge: barEdge, headings: headings.map { $0 - shift })
+            return again.map { abs($0) < 0.5 } ?? true
+        }
+    }
+}
+
 /// Where a list's fading rows sit in its content (the coordinate space `space`, on the scroll
 /// view's content), for `restingShift`. Places in the content don't move as the list scrolls, so
 /// they're measured once; a plain class, so measuring never redraws anything.
@@ -867,6 +890,13 @@ extension View {
                 .background { color.ignoresSafeArea(edges: .top) }
                 .dsEdgeFade(.bottom, color: color, height: height)
         }
+    }
+
+    /// A tab's navigation bar, search field included, drawn solid `DS.Colors.header`: under the
+    /// system's see-through edge the rows' text showed behind the title (Hark's build 124 review).
+    func dsSolidHeader() -> some View {
+        toolbarBackground(DS.Colors.header, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 
     /// A form under a navigation bar: the bar itself turns solid `color` (drawn by the system,

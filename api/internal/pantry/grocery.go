@@ -35,6 +35,10 @@ const UnresolvedKeyPrefix = "name:"
 // fromFreezer: still on the list, so somebody remembers to take it out, but
 // not bought again (freezer.go).
 //
+// An item the household doesn't keep (leftovers.go: Don't keep, and not held
+// for this week's meals by a one-time answer) counts as none at home, like a
+// low or out item.
+//
 // An item whose date (ExpiresOn) is before today, in UTC, counts as none at
 // home; GroceryPantryOn takes the household's own today.
 func (s *Service) GroceryPantry(ctx context.Context, householdID string) (grocery.PantryStock, error) {
@@ -84,6 +88,12 @@ func (s *Service) GroceryPantryOn(ctx context.Context, householdID, today string
 	if err != nil {
 		return grocery.PantryStock{}, err
 	}
+	// An item the household doesn't keep counts as none at home
+	// (leftovers.go).
+	leftovers, err := s.LeftoverRulesFor(ctx, householdID, false)
+	if err != nil {
+		return grocery.PantryStock{}, err
+	}
 	// How much of each in-stock ingredient is at home, summed across its
 	// items; a key with any item of unknown amount has none, so the list
 	// never calls it short on a guess.
@@ -96,8 +106,9 @@ func (s *Service) GroceryPantryOn(ctx context.Context, householdID, today string
 	for _, item := range items {
 		var set map[string]bool
 		expired := item.Status != StatusOut && Expired(item, today)
+		noneAtHome := leftovers.countsAsNone(item)
 		switch {
-		case expired:
+		case expired || noneAtHome:
 			set = stock.OutOfStock
 		case item.Status == StatusInStock:
 			if item.Storage == StorageFreezer {
@@ -134,7 +145,7 @@ func (s *Service) GroceryPantryOn(ctx context.Context, householdID, today string
 				}
 				continue
 			}
-			if item.Status != StatusInStock {
+			if noneAtHome || item.Status != StatusInStock {
 				continue
 			}
 			addOnHand(onHand, unknown, key, amount, known)

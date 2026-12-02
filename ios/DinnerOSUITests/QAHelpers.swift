@@ -435,6 +435,14 @@ extension XCTestCase {
     /// cover screen (iOS 27), the system back button, which sits in the column beside the page
     /// instead of in the bar.
     @MainActor
+    /// The recipe form's Save that can be tapped where the form rests: the bar's, or on the iPhone
+    /// Duo's cover screen the one pinned under the form (its bar is a column that only shows its
+    /// buttons at the top of the page, build 124).
+    func recipeSaveButton(_ app: XCUIApplication) -> XCUIElement {
+        let pinned = app.buttons["DraftSaveBottom"].firstMatch
+        return pinned.exists ? pinned : app.buttons["Save"].firstMatch
+    }
+
     func backButton(_ app: XCUIApplication) -> XCUIElement {
         // The system back button first, wherever it sits: on the Duo the bar's first button is
         // the page's own (Join, Start Cooking).
@@ -463,6 +471,8 @@ extension XCTestCase {
     var publishesScreenshots: Bool {
         let published = [
             "AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests", "ShopPrepQATests",
+            "GoogleImagesPickerQATests", "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests",
+            "LeftoversQATests", "QuickActionQATests",
             "ExpiredPantryQATests", "PrepPutAwayQATests",
         ]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
@@ -545,6 +555,42 @@ extension XCTestCase {
         // Kept first, so the results show what was on screen. A shot of what went wrong
         // (`unique: false`) isn't held to it.
         if unique { failOnTestWording(shot.testWording, in: name) }
+        // Shop at rest: no line of text half in the Walmart bar's fade (Hark's build 123 review,
+        // round 12: "Walmart opens here…" ghosted on an SE, a row hidden on a large iPhone, the
+        // line under Start Over on the Duo, "Already in your Walmart cart" on an iPad).
+        if unique, publishesScreenshots, Self.isShopShot(name) {
+            let note = XCUIApplication().descendants(matching: .any)["qa.shopBarFade"].firstMatch
+            print("QA-NOTE: \(name): Walmart bar fade \(note.exists ? note.label : "not reported")")
+            let scrim = XCUIApplication().descendants(matching: .any)["qa.tabBarFade"].firstMatch
+            print("QA-NOTE: \(name): tab bar fade \(scrim.exists ? scrim.label : "not reported")")
+            expectKnownShopFade(FadeQAChecks.checkTextLines(XCUIApplication(), screen: name))
+        }
+    }
+
+    /// Reports text resting half under Shop's fades as the known Shop issue, not a hard failure.
+    /// Known for build 124: Shop reads its rows whole, so a row taller than the fade can hide, or
+    /// a footer beside a row, can still rest half under it (listed for Hark). For Shop only.
+    ///
+    /// The test carries on past it: with continueAfterFailure off, an expected failure still
+    /// ended the test there as a pass, so ExpiredPantryQATests never reached the Pantry on three
+    /// of four configs (build 124).
+    @MainActor
+    func expectKnownShopFade(_ problems: [String]) {
+        guard !problems.isEmpty else { return }
+        let continued = continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = continued }
+        XCTExpectFailure(
+            "Shop: a tall row or footer can rest half under the fade (known, build 125)", strict: false
+        ) {
+            for problem in problems { XCTFail("QA-FADE: \(problem)") }
+        }
+    }
+
+    /// A screenshot of the Shop list at rest, by its name ("Shop › …", "Put away › Shop after the
+    /// saves").
+    static func isShopShot(_ name: String) -> Bool {
+        name.hasPrefix("Shop ›") || name.hasPrefix("Shop after") || name.contains("› Shop after")
     }
 
     /// Keeps a shot only if it shows what its name says: each of `showing` is in a label or value

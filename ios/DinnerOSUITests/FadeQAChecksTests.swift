@@ -275,4 +275,29 @@ final class FadeQAChecksTests: XCTestCase {
             names(list)[8])
         XCTAssertNil(FadeQAChecks.cutName(rows: rows(4), names: names(rows(4)), fadeTop: 600, barTop: 640))
     }
+
+    /// A marked block is read as the app reads it; an unmarked text as lines about 21 points apart.
+    func testTextIsReadLineByLine() {
+        let paragraph = CGRect(x: 16, y: 100, width: 300, height: 66)
+        let heads = FadeQAChecks.heads(frame: paragraph, label: "lines 22.0")
+        XCTAssertEqual(heads.count, 3)
+        XCTAssertEqual(heads[1].lowerBound, 122 + 22 * FadeQAChecks.inkTop, accuracy: 0.01)
+        XCTAssertEqual(FadeQAChecks.heads(frame: paragraph, label: "head 22.0").count, 1)
+        XCTAssertEqual(FadeQAChecks.heads(frame: paragraph, label: "whole"), [100...166])
+        XCTAssertEqual(FadeQAChecks.heads(frame: CGRect(x: 0, y: 0, width: 100, height: 42), label: nil).count, 2)
+    }
+
+    /// A line whose letters lie part way in a fade's ramp is half faded; one wholly above it or
+    /// wholly under it (in its solid part or the bar) isn't, nor one beside it.
+    func testALineHalfInAFadeIsFound() {
+        let ramp = CGRect(x: 0, y: 600, width: 400, height: 20)
+        let across: ClosedRange<CGFloat> = 16...300
+        let lines: [(label: String, span: ClosedRange<CGFloat>, across: ClosedRange<CGFloat>)] = [
+            ("above", 570...598, across),
+            ("half", 590...612, across),
+            ("under", 621...640, across),
+            ("beside", 590...612, 500...600),
+        ]
+        XCTAssertEqual(FadeQAChecks.halfFadedLines(lines, ramps: [ramp]).map(\.label), ["half"])
+    }
 }

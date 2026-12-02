@@ -524,6 +524,8 @@ type mention struct {
 	note string
 	// leftOut is set when the household leaves the ingredient out.
 	leftOut bool
+	// leftOutOnce is set when the skip is for this time only.
+	leftOutOnce bool
 	// swapped is set when the meal cooks another protein in its place; display
 	// is that protein.
 	swapped bool
@@ -620,6 +622,7 @@ func AnnotateMeal(r Recipe, servings int, specs grocery.Specialties, applied boo
 		state.Amount = kitchenMeasure(ing.Name, m.amount)
 		if lo, ok := leftOut.Lookup(key, "name:"+ingredients.NormalizeName(ing.Name)); ok {
 			m.leftOut = true
+			m.leftOutOnce = lo.Once || lo.Scope == grocery.SkipThisWeek
 			state.LeftOut = &lo
 		}
 		spec := specs[key]

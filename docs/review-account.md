@@ -40,10 +40,10 @@ with each one's servings, times and cuisine checked on the review step and its p
 Choose Photo, Search the Web, the same way a person adds a recipe:
 
 - `docs/review-account/recipes.txt`: the text that was pasted, one recipe per `===` block.
-- `docs/review-account/photos.json`: each recipe's photo and photographer.
-- `ios/DinnerOSUITests/ReviewAccountRecipesQATests.swift` does the typing, against a local API
-  whose fake Unsplash (`api/cmd/fakeunsplash -photos docs/review-account/photos.json`) answers
-  with these photos.
+- Each recipe's photo and photographer are in the table above. The test that typed them in, and
+  the stand-in Unsplash it picked the photos from, were removed with Unsplash photo search in
+  build 124; the photos are still hotlinked and credited, like any recipe whose Unsplash photo
+  was picked before then.
 
 What the app saved was copied into `api/internal/reviewaccount/recipes.json`, the seed the
 production API gives the review account. The production account is filled by the server from

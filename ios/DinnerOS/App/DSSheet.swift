@@ -61,12 +61,18 @@ private struct DSSheetModifier<Item: Identifiable, Sheet: View>: ViewModifier {
     let onDismiss: (() -> Void)?
     let sheet: (Item) -> Sheet
     @Environment(\.dsSheetStyle) private var style
+    /// Optional so previews needn't supply one.
+    @Environment(AppIntentRouter.self) private var router: AppIntentRouter?
 
     func body(content: Content) -> some View {
         content
             .sheet(item: binding(for: .sheet), onDismiss: onDismiss, content: sheet)
             .fullScreenCover(item: binding(for: .cover), onDismiss: onDismiss) { item in
                 sheet(item).environment(\.dsSheetStyle, .cover)
+            }
+            // A quick action or link is opening somewhere else: close, as a swipe down would.
+            .onChange(of: router?.sheetDismissal ?? 0) { _, _ in
+                if item != nil { item = nil }
             }
     }
 

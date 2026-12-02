@@ -28,6 +28,27 @@ final class MenuCardsQATests: XCTestCase {
         return (0..<3).map { names[min(today + $0, 6)] }
     }
 
+    /// The first card's Serves control rests whole above the tab bar and takes a tap: on an
+    /// iPhone SE it sat under the tab bar with the Menu at rest (Hark's build 124 review).
+    @MainActor
+    static func servingsClearOfTabBar(_ app: XCUIApplication, cards: XCUIElementQuery, screen: String) -> [String] {
+        let first = cards.allElementsBoundByIndex.filter { !$0.frame.isEmpty }.min { $0.frame.minX < $1.frame.minX }
+        guard let first else { return ["\(screen): no meal card to check"] }
+        let servings = first.descendants(matching: .any).matching(NSPredicate(format: "label == 'Servings'")).firstMatch
+        guard servings.exists else { return ["\(screen): the first meal card has no Serves control"] }
+        var problems: [String] = []
+        let bottom = MenuFitQAChecks.bottom(in: app)
+        if servings.frame.maxY > bottom - 1 {
+            problems.append(
+                "\(screen): the first card’s Serves control ends at \(Int(servings.frame.maxY)), "
+                    + "under the tab bar at \(Int(bottom))")
+        }
+        if !servings.isHittable {
+            problems.append("\(screen): the first card’s Serves control can’t be tapped at rest")
+        }
+        return problems
+    }
+
     @MainActor
     func testYourMealsRatingAndAddOnRowsWithNoBlankBand() throws {
         let photos = "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/image/"
@@ -80,6 +101,7 @@ final class MenuCardsQATests: XCTestCase {
         problems += MenuQAChecks.checkMealCardsLineUp(app, screen: screen)
         problems += MenuQAChecks.checkLoaded(app, screen: screen)
         problems += MenuQAChecks.checkMealCountMatchesCards(app, screen: screen)
+        problems += Self.servingsClearOfTabBar(app, cards: cards, screen: screen)
         snap(app, "Menu › Your Meals at rest (\(mode))")
 
         // Made already: the card asks how it was, and the week still has no band under it.

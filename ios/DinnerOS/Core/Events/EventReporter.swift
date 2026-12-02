@@ -176,9 +176,12 @@ final class EventReporter {
         record(.recipeViewed(RecipeViewedPayload(surface: surface)), recipeID: recipeID, week: nil)
     }
 
-    func recipeCooked(_ entry: PlanEntry, week: ISOWeek) {
+    /// `leftovers` are the answers to "Save the rest" or "Toss it", by pantry item key.
+    func recipeCooked(_ entry: PlanEntry, week: ISOWeek, leftovers: [String: LeftoverOnce] = [:]) {
         guard isActive, canMarkMade(entry) else { return }
-        record(.recipeCooked(RecipeCookedPayload(entry: entry)), recipeID: entry.recipe.id, week: week)
+        record(
+            .recipeCooked(RecipeCookedPayload(entry: entry, leftovers: leftovers)), recipeID: entry.recipe.id,
+            week: week)
         setOutcome(.cooked, for: entry.id)
     }
 

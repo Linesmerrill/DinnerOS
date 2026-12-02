@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 )
 
 // Service implements recipe import and queries.
@@ -29,10 +28,8 @@ type Service struct {
 	sharing SharingSource
 	// photos keeps uploaded recipe photos (photos.go). Nil until WithPhotos.
 	photos PhotoStore
-	// photoSearch finds photos by a recipe's name (photo_search.go). Nil
-	// until WithPhotoSearch.
-	photoSearch photosearch.Searcher
-	// photoCredits keeps who took each picked photo. Nil until WithPhotoCredits.
+	// photoCredits keeps who took each Unsplash photo (photo_credits.go). Nil
+	// until WithPhotoCredits.
 	photoCredits PhotoCreditStore
 	// plans takes a deleted recipe off upcoming weeks and puts it back on a
 	// restore (delete.go). Nil until WithPlans.
@@ -778,6 +775,15 @@ func (s *Service) MenuCatalog(ctx context.Context, householdID string) ([]Recipe
 		return nil, errHouseholdRequired
 	}
 	return s.store.ListMenuCatalog(ctx, householdID, MaxCatalogRecipes)
+}
+
+// FillIngredients sets each of r's ingredient lines' category and photo from
+// the ingredient catalog, the way a library recipe reads. Shared Recipes uses
+// it for a recipe that isn't in a library yet, so its rows show the same
+// photos the household's copy will (Hark's build 124 review: a starter
+// recipe's rows had none).
+func (s *Service) FillIngredients(ctx context.Context, r *Recipe) error {
+	return s.fillCategories(ctx, []Recipe{*r})
 }
 
 // fillCategories sets each ingredient line's category and image from the

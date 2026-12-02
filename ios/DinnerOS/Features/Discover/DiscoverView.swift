@@ -74,14 +74,14 @@ struct DiscoverView: View {
             "Why Are You Reporting This Recipe?", isPresented: Binding(presenting: $reporting),
             titleVisibility: .visible, presenting: reporting
         ) { item in
-            ForEach(CatalogReportReason.allCases) { reason in
-                Button(reason.title) {
-                    Task { await discover.report(id: item.id, reason: reason) }
+            ForEach(CatalogReportChoice.fallback) { reason in
+                Button(reason.label) {
+                    Task { await discover.reportAndHide(item.hideTarget, reason: reason) }
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("You won’t see it again. We’ll take a look.")
+            Text("We’ll hide it and take a look.")
         }
         .alert(
             discover.reportTitle, isPresented: Binding(presenting: Bindable(discover).reportMessage),
@@ -494,7 +494,10 @@ struct DiscoverCard: View {
                 .padding(DS.Space.s)
         }
         .contextMenu {
-            Button("Report Recipe", systemImage: "flag") { report(summary) }
+            Button("Hide", systemImage: "eye.slash") {
+                Task { await discover.hide(summary.hideTarget) }
+            }
+            Button("Report and Hide", systemImage: "flag") { report(summary) }
         }
     }
 
@@ -661,4 +664,11 @@ struct DiscoverErrorRow: View {
     }
     .environment(DiscoverStore.preview(session: session, items: CatalogPreviewData.summaries, home: home))
     .environment(HouseholdPreviewData.store(session: session))
+}
+
+extension CatalogSummary {
+    /// This recipe as Household > Hidden Recipes lists it.
+    var hideTarget: HiddenCatalogRecipe {
+        HiddenCatalogRecipe(catalogRecipeID: id, name: name, imageURLString: imageURL?.absoluteString)
+    }
 }

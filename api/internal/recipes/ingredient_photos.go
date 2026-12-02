@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -37,6 +38,42 @@ func loadDishPhotos(file string) map[string]bool {
 var photoSwaps = map[string]string{
 	"64e58fc941604e0cb91563c1": "59c2b202c288007f56514711-4f7e3ff4.png", // chopped chicken breast
 	"5ab2a22030006c610e61b892": "59c2b202c288007f56514711-4f7e3ff4.png", // chicken breast strips
+}
+
+// ownPhotoKeys are ingredients that keep their own catalog photo where
+// photoSwaps would show another: the chopped chicken photo reads as ground
+// meat beside "Chicken Breasts", but it is the right picture of chopped
+// chicken and of strips. Swapping it for them too made Chopped Chicken
+// Breast, Chicken Breast Strips, Chicken Breasts and Chicken Cutlets one
+// photo (Hark's build 124 review: several chicken items shared a photo).
+var ownPhotoKeys = map[string][]string{
+	"64e58fc941604e0cb91563c1": {"chopped chicken breast", "chopped chicken breasts", "diced chicken breast", "diced chicken breasts"},
+	"5ab2a22030006c610e61b892": {"chicken breast strips", "chicken strips"},
+}
+
+// photoFits are catalog photos that don't sit on the thumbnail's plate like
+// the rest, each with how the app frames it, carried in the URL's fragment
+// (never sent to the photo server): "plate" for one shot with no dish,
+// filling its square edge to edge, shown smaller on a drawn plate (Ground
+// Turkey); "zoom" for one on a square card, shown closer so the card's
+// edges fall outside the circle (Black Pepper). Hark's build 124 review.
+var photoFits = map[string]string{
+	"5613edecf8b25e003c8b4567": "plate",
+	"5566dc00f8b25e5b298b4568": "zoom",
+}
+
+// PhotoFitFragment is the URL fragment that carries a photo's framing.
+const PhotoFitFragment = "fit="
+
+// fitted is photo with its framing in the fragment, when it has one.
+func fitted(photo string) string {
+	if photo == "" || strings.Contains(photo, "#") {
+		return photo
+	}
+	if fit, ok := photoFits[photoID(photo)]; ok {
+		return photo + "#" + PhotoFitFragment + fit
+	}
+	return photo
 }
 
 // wrongFoodPhotos are catalog photos of another food than the ingredient
@@ -77,14 +114,15 @@ var keyPhotos = map[string]string{
 	// photo). Production's catalog photos; the catalog has none of sirloin or cod and none stored
 	// for salmon fillets, so those show the same food under the catalog's name (Ranch Steak,
 	// Tilapia, Salmon, Italian Chicken Sausage Mix).
-	"ground beef":             "554a35754dab71d76f8b4568-701b4bc8.png",
-	"ground pork":             "64b6744ba7c1f8a1e13bab68-2ee8d35b.png",
-	"ground turkey":           "5613edecf8b25e003c8b4567-98a80922.png",
-	"ground chicken":          "64b67450d4684302b8753ec4-0fea2ffd.png",
-	"chopped chicken breast":  "64aee763bf53a3eb58aab739-0eed08c8.png",
-	"chicken breast strips":   "5ab2a22030006c610e61b892-5690f4a0.png",
-	"chicken cutlets":         "59c2b202c288007f56514711-4f7e3ff4.png",
-	"chicken breasts":         "554a2efafd2cb9ce488b4567.png",
+	"ground beef":            "554a35754dab71d76f8b4568-701b4bc8.png",
+	"ground pork":            "64b6744ba7c1f8a1e13bab68-2ee8d35b.png",
+	"ground turkey":          "5613edecf8b25e003c8b4567-98a80922.png",
+	"ground chicken":         "64b67450d4684302b8753ec4-0fea2ffd.png",
+	"chopped chicken breast": "64aee763bf53a3eb58aab739-0eed08c8.png",
+	"chicken breast strips":  "5ab2a22030006c610e61b892-5690f4a0.png",
+	"chicken cutlets":        "59c2b202c288007f56514711-4f7e3ff4.png",
+	// The catalog's raw chicken breasts (its "554a2efa…" file is gone: the server answers 404).
+	"chicken breasts":         "59c2b202c288007f56514711-4f7e3ff4.png",
 	"diced chicken thighs":    "642c39c6a0dc9f0d1209205f-0ffca9bc.png",
 	"pork tenderloin":         "5567235df8b25e472f8b4567-07475c37.png",
 	"pork cutlets":            "5a562d47c2880076fb73e771-04ac922b.jpg",
@@ -128,6 +166,9 @@ func photoID(raw string) string {
 func IngredientPhotoFor(key, raw string) string {
 	key = strings.ToLower(strings.TrimSpace(key))
 	photo := IngredientPhoto(raw)
+	if raw = strings.TrimSpace(raw); photo != "" && slices.Contains(ownPhotoKeys[photoID(raw)], key) {
+		photo = raw
+	}
 	for _, k := range wrongFoodPhotos[photoID(photo)] {
 		if k == key {
 			photo = ""
@@ -136,12 +177,12 @@ func IngredientPhotoFor(key, raw string) string {
 	if photo == "" {
 		if file, ok := keyPhotos[key]; ok {
 			if strings.HasPrefix(file, "https://") {
-				return file
+				return fitted(file)
 			}
-			return catalogPhotoBase + file
+			return fitted(catalogPhotoBase + file)
 		}
 	}
-	return photo
+	return fitted(photo)
 }
 
 // IngredientPhoto returns raw, "" when it is a photo of a cooked dish rather

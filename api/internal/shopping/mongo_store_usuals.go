@@ -69,14 +69,19 @@ type addedItemDoc struct {
 	Name          string        `bson:"name"`
 	Count         int           `bson:"count"`
 	FromUsuals    bool          `bson:"fromUsuals,omitempty"`
-	AddedBy       bson.ObjectID `bson:"addedBy"`
-	AddedAt       time.Time     `bson:"addedAt"`
+	// RecipeID and Servings are set on a recipe put on the list (Add to
+	// List).
+	RecipeID string        `bson:"recipeId,omitempty"`
+	Servings int           `bson:"servings,omitempty"`
+	AddedBy  bson.ObjectID `bson:"addedBy"`
+	AddedAt  time.Time     `bson:"addedAt"`
 }
 
 func (d addedItemDoc) item() AddedItem {
 	return AddedItem{
 		ID: d.ID.Hex(), HouseholdID: d.HouseholdID.Hex(), Week: d.Week, IngredientKey: d.IngredientKey, Name: d.Name,
-		Count: d.Count, FromUsuals: d.FromUsuals, AddedBy: hexOrEmpty(d.AddedBy), AddedAt: d.AddedAt.UTC(),
+		Count: d.Count, FromUsuals: d.FromUsuals, RecipeID: d.RecipeID, Servings: d.Servings,
+		AddedBy: hexOrEmpty(d.AddedBy), AddedAt: d.AddedAt.UTC(),
 	}
 }
 
@@ -117,12 +122,17 @@ func (s *MongoStore) UpsertAddedItem(ctx context.Context, a AddedItem) (AddedIte
 		return AddedItem{}, false, err
 	}
 	filter := bson.D{{Key: "householdId", Value: hid}, {Key: "week", Value: a.Week}, {Key: "ingredientKey", Value: a.IngredientKey}}
+	set := bson.D{{Key: "count", Value: a.Count}, {Key: "addedAt", Value: a.AddedAt}}
+	if a.RecipeID != "" {
+		// A recipe added again takes the new size; its key already names it.
+		set = append(set, bson.E{Key: "recipeId", Value: a.RecipeID}, bson.E{Key: "servings", Value: a.Servings})
+	}
 	update := bson.D{
 		{Key: "$setOnInsert", Value: bson.D{
 			{Key: "_id", Value: bson.NewObjectID()}, {Key: "addedBy", Value: uid}, {Key: "fromUsuals", Value: a.FromUsuals},
 			{Key: "name", Value: a.Name},
 		}},
-		{Key: "$set", Value: bson.D{{Key: "count", Value: a.Count}, {Key: "addedAt", Value: a.AddedAt}}},
+		{Key: "$set", Value: set},
 	}
 	res, err := s.addedItems.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true))
 	if err != nil {

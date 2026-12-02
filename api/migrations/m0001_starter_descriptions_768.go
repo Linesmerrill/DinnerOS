@@ -21,7 +21,10 @@ const StarterDescriptionsID = "starter-descriptions-768"
 
 // All is every migration, in the order they run.
 func All(starterHouseholdID string, now func() time.Time) []Migration {
-	return []Migration{StarterDescriptions(starterHouseholdID, now), StreetCartTurmeric(), StarterRegionCuisines()}
+	return []Migration{
+		StarterDescriptions(starterHouseholdID, now), StreetCartTurmeric(), StarterRegionCuisines(),
+		SharedPhotoChecks(), ReportHides(),
+	}
 }
 
 // StarterDescriptions gives every starter its description in DinnerOS's own

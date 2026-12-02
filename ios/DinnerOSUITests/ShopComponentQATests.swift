@@ -39,6 +39,13 @@ final class ShopComponentQATests: XCTestCase {
 
         let header = app.descendants(matching: .any)["shop.component.\(sauce)"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 30), "No \(sauce) on Shop")
+        // A household with a store: Send List near the top, in view with no scrolling (Merrill
+        // looked for it in build 123 and couldn't find it under the list).
+        let withStore = "Shop › Send List with a store"
+        sleep(1)
+        let sendListProblems = ShopQAChecks.checkSendListInView(app, screen: withStore)
+        XCTAssertTrue(sendListProblems.isEmpty, sendListProblems.joined(separator: "\n"))
+        snap(app, "\(withStore) (\(mode))")
         let milkOptions = app.buttons["Remove Milk"].firstMatch
         reveal(milkOptions, in: app)
         XCTAssertTrue(milkOptions.waitForExistence(timeout: 10), "No Remove for Milk")

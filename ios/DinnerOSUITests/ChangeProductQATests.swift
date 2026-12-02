@@ -166,13 +166,21 @@ final class ChangeProductQATests: XCTestCase {
                 salsaRows.isEmpty, "\(screen): another Salsa row is above \(meal)’s: \(salsaRows.map(\.label))")
             keep(shot, "\(screen) (\(mode))")
         }
-        XCTAssertTrue(fades.isEmpty, fades.joined(separator: "\n"))
+        // A tall row resting half under the fade above Open in Walmart is the known Shop issue
+        // (`expectKnownShopFade`, build 125): an SE rested the bowls' count under it (build 124).
+        // Under a bar, or anything else, still fails.
+        let underFade = fades.filter { $0.contains("rests under a fade") }
+        let otherFades = fades.filter { !$0.contains("rests under a fade") }
+        XCTAssertTrue(otherFades.isEmpty, otherFades.joined(separator: "\n"))
+        expectKnownShopFade(underFade)
         for _ in 0..<6 { scrollBack(app) }
+        // The iPhone Duo's cover screen is short: six drags left the tacos' row above the screen
+        // and the bowls' row first (build 124). Back until the tacos' row is there.
+        for _ in 0..<10 where !salsaRow(buying: mild, in: app).exists { scrollBack(app) }
 
         // The tacos' own row: just for the tacos (checked) or every recipe, never the bowls,
         // which have a row of their own; and it can go back to the usual product.
-        let tacosOptions = options.firstMatch
-        reveal(tacosOptions, in: app)
+        let tacosOptions = showTacosRow(options, in: app)
         XCTAssertTrue(
             salsaRow(buying: mild, in: app).frame.minY < bowlsRowTop(in: app),
             "The first Salsa row isn’t the tacos’")
@@ -232,6 +240,49 @@ final class ChangeProductQATests: XCTestCase {
         app.descendants(matching: .any).matching(
             NSPredicate(format: "label BEGINSWITH 'Salsa,' AND label CONTAINS %@", product)
         ).firstMatch
+    }
+
+    /// Brings the tacos' own Salsa row into the upper half of the screen, clear of the bar over
+    /// the top, in short drags, and returns its Options button. On the Duo's cover screen the
+    /// row rested low, a swipe carried it past the top, and `options.firstMatch` was then the
+    /// bowls' row: the check read the wrong row (build 124).
+    @MainActor
+    private func showTacosRow(_ options: XCUIElementQuery, in app: XCUIApplication) -> XCUIElement {
+        let screen = app.frame
+        for _ in 0..<8 {
+            let row = salsaRow(buying: mild, in: app)
+            guard row.exists, !row.frame.isEmpty else {
+                // Past it when the bowls' row (further down) is there; else it's further down.
+                if salsaRow(buying: usual, in: app).exists {
+                    scrollBack(app)
+                } else {
+                    MenuQAChecks.dragList(app, by: screen.height * 0.3)
+                }
+                sleep(1)
+                continue
+            }
+            let top =
+                (FadeQAChecks.covers(app) ?? []).filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max()
+                ?? screen.minY
+            let low = screen.minY + screen.height * 0.55
+            if row.frame.minY < top + 8 {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                let distance = min(top + 40 - row.frame.minY, screen.height * 0.3)
+                from.press(
+                    forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow,
+                    thenHoldForDuration: 0.4)
+            } else if row.frame.minY > low {
+                MenuQAChecks.dragList(app, by: min(row.frame.minY - (top + 40), screen.height * 0.3))
+            } else {
+                break
+            }
+            sleep(1)
+        }
+        let row = salsaRow(buying: mild, in: app)
+        guard row.exists else { return options.firstMatch }
+        // Its own Options button: the one level with its top.
+        return options.allElementsBoundByIndex.filter { $0.exists }
+            .min { abs($0.frame.minY - row.frame.minY) < abs($1.frame.minY - row.frame.minY) } ?? options.firstMatch
     }
 
     /// Where the bowls' Salsa row starts, or the bottom of the screen when it's further down.

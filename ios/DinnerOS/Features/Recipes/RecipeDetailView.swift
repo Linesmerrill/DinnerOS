@@ -84,6 +84,13 @@ struct RecipeDetailView: View {
     /// The bottoms of the lines under the recipe's name (its stats, its cuisine), in the page's
     /// content: the bottom bar's fade starts under them where it can (`IngredientPeek.clearing`).
     @State private var metaLineBottoms: [String: CGFloat] = [:]
+    /// The page's text in its content (`dsRestText`): at rest no line lies part way in the
+    /// bottom bar's fade (`DSRestText.sparing`; Hark's build 123 review, round 12).
+    @State private var restTexts = DSRestTextFrames(space: RecipeDetailHeader.contentSpace)
+    /// Room added at the page's end so a page stopped there rests with a row whole under the
+    /// pinned picker rather than moving back (`DSRowEdgeFade.forwardShift`), keeping the end
+    /// room itself short.
+    @State private var endExtra: CGFloat = 0
     /// How far the page was scrolled (its offset and top inset) when it last came to rest: the
     /// bottom bar's fade is set for the rows there, and holds while the page moves.
     @State private var restScrolled: CGFloat = 0
@@ -189,18 +196,13 @@ struct RecipeDetailView: View {
                         Label("You edited this recipe", systemImage: "pencil")
                             .font(DS.Typography.footnote)
                             .foregroundStyle(DS.Colors.secondaryText)
+                            .dsRestText(.whole)
                             .recipeColumn()
                     }
                     if let recipe, let url = recipe.sourceURL,
                         recipe.source == RecipeSourceKey.fromPage || recipe.steps.isEmpty
                     {
                         ImportedRecipeBanner(url: url, showsNote: recipe.source == RecipeSourceKey.fromPage)
-                            .recipeColumn()
-                    }
-                    if let recipe, recipe.imageURLString == nil, canEditRecipe,
-                        recipe.source == RecipeSourceKey.typed || recipe.source == RecipeSourceKey.fromPage
-                    {
-                        SuggestedPhotoBanner(recipe: recipe) { saved in show(saved) }
                             .recipeColumn()
                     }
                     if let notes = recipe?.myRating?.notesForNextTime, !notes.isEmpty {
@@ -287,9 +289,10 @@ struct RecipeDetailView: View {
                     .frame(minHeight: sectionsMinHeight, alignment: .top)
                 }
                 // Clear of the bottom bar's fade, so the last row comes out of it whole.
-                .padding(.bottom, Self.bottomPadding)
+                .padding(.bottom, Self.bottomPadding + endExtra)
             }
             .coordinateSpace(.named(RecipeDetailHeader.contentSpace))
+            .environment(\.dsRestTextFrames, restTexts)
         }
         .scrollTargetBehavior(
             RecipeHeaderSnap(
@@ -341,8 +344,22 @@ struct RecipeDetailView: View {
                 // whole (Hark's review, build 122 round 5: the Allergens line rested at 1.5:1).
                 // Once a scroll, also after the snap above has moved it.
                 rowsSettled = true
-                withAnimation(.snappy) {
-                    scrollPosition.dsScroll(toY: geometry.contentOffset.y + geometry.contentInsets.top + shift)
+                let scrolled = geometry.contentOffset.y + geometry.contentInsets.top
+                // At the page's end, a move back would carry the last line into the bottom bar's
+                // fade: the end gets the room to move on to the next row instead, so the end room
+                // stays short (Hark's build 123 review, round 12: 230 px blank under Cooking Steps).
+                if shift < -0.5, geometry.contentOffset.y >= reachable - 1,
+                    let forward = DSRowEdgeFade.forwardShift(
+                        rows: rowFrames.rows(scrolled: scrolled), barEdge: rowFadeEdge),
+                    endExtra + forward <= DSRowEdgeFade.maxRowHeight
+                {
+                    endExtra += forward
+                    Task { @MainActor in
+                        await Task.yield()
+                        withAnimation(.snappy) { scrollPosition.dsScroll(toY: scrolled + forward) }
+                    }
+                } else {
+                    withAnimation(.snappy) { scrollPosition.dsScroll(toY: scrolled + shift) }
                 }
             } else if !peekSettled, let shift = ingredientRestShift(geometry) {
                 // At rest the next ingredient's name shows above the bottom bar's fade: where no
@@ -419,6 +436,12 @@ struct RecipeDetailView: View {
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
             }
+        }
+        // The room the page keeps at its end, for the UI tests.
+        .overlay(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .qaMarker("qa.recipeEndRoom", label: "\(Int(Self.bottomPadding + endExtra))", isShown: true)
+                .allowsHitTesting(false)
         }
         // The page has nothing to type in.
         .ignoresSafeArea(.keyboard)
@@ -509,6 +532,7 @@ struct RecipeDetailView: View {
         // picker and its first row half faded (Hark's review, build 121 round 2: Calories on the
         // Duo, Serves 2 on Ingredients).
         .onChange(of: shownTab) {
+            endExtra = 0
             guard let target = RecipeDetailHeader.tabStart(offset: scrollState.offset, zone: snapZone) else { return }
             rowsSettled = true
             scrollPosition.dsScroll(toY: target)
@@ -660,7 +684,9 @@ struct RecipeDetailView: View {
             fit = rest.fit(scrolled: restScrolled)
         }
         let lines = metaLineBottoms.values.map { $0 - restScrolled }
-        return IngredientPeek.clearing(fit, lineBottom: IngredientPeek.lineToClear(lines, in: fit))
+        return IngredientPeek.sparing(
+            IngredientPeek.clearing(fit, lineBottom: IngredientPeek.lineToClear(lines, in: fit)),
+            blocks: restTexts.blocks(scrolled: restScrolled))
     }
 
     /// What the list's spacing turns on (`IngredientPeek.rowGap`, `listGap`): the rows' shapes,
@@ -727,16 +753,17 @@ struct RecipeDetailView: View {
     /// The least height for the picker and the sections under it (`RecipeDetailHeader.sectionsMinHeight`).
     private var sectionsMinHeight: CGFloat {
         RecipeDetailHeader.sectionsMinHeight(
-            sectionsTop: pickerContentTop, sectionsHeight: sectionsHeight, bottomPadding: Self.bottomPadding,
+            sectionsTop: pickerContentTop, sectionsHeight: sectionsHeight, bottomPadding: Self.bottomPadding + endExtra,
             visibleHeight: visibleHeight, pinLine: pinLine, zone: snapZone)
     }
 
-    /// Room under the last section, clear of the bottom bar's fade, with a row's fade to spare:
-    /// at rest a row at the picker's edge moves back into view, and with only the fade's room the
-    /// last row ("Cooking Steps" under the Ingredients) then rested under the bottom bar's fade on
-    /// every device (Hark's review, build 121 round 4). The cooking list's end room, for the same
-    /// reason.
-    static let bottomPadding = DS.Size.listEndRoom
+    /// Room under the last section: the bottom bar's usual fade and a margin, so the last line
+    /// ends just above the fade (Hark's build 123 review, round 12: 230 px blank under Cooking
+    /// Steps on an SE). A page stopped at its end with a row part way under the picker moves on
+    /// to the next row, with the room for it (`endExtra`), rather than back: moved back, the last
+    /// row ("Cooking Steps" under the Ingredients) rested under the bottom bar's fade (Hark's
+    /// review, build 121 round 4).
+    static let bottomPadding = DS.Size.edgeFade + DS.Space.l
 
     /// Whether the bottom bar has the −/+ servings stepper: then the Ingredients tab names the
     /// size without a second control for it (Hark's review, build 122 round 5).
@@ -775,6 +802,23 @@ struct RecipeDetailView: View {
 
     private var moreItems: [DSMenuItem] {
         var items: [DSMenuItem] = []
+        // Add to List: the ingredients on this week's list without planning the meal, for
+        // households that shop from their own list (decision 769).
+        if canAddToList {
+            // The size on screen, else the household's usual one from the loaded recipe, so
+            // nothing has to be fetched before the list changes.
+            let size =
+                servings
+                ?? recipe?.preferredServings(householdDefault: households.current?.household.defaultServings)
+            items.append(
+                DSMenuItem(title: String(localized: "Add to List"), systemImage: "cart.badge.plus") {
+                    [summary, size, plans, planner] in
+                    Task {
+                        await planner.addToList(
+                            recipeID: summary.id, name: summary.name, servings: size, week: plans.week)
+                    }
+                })
+        }
         if let shareURL {
             items.append(
                 DSMenuItem(title: "Share", systemImage: "square.and.arrow.up") { [name, moreAnchor] in
@@ -791,7 +835,12 @@ struct RecipeDetailView: View {
 
     /// The ⋯ menu shows only when it has something in it, so there's never an empty button.
     private var hasMoreMenu: Bool {
-        shareURL != nil || (recipe != nil && canEditRecipe)
+        canAddToList || shareURL != nil || (recipe != nil && canEditRecipe)
+    }
+
+    /// Add to List changes the week's list, so it needs `plan.edit` (the API enforces it).
+    private var canAddToList: Bool {
+        households.access?.can(.planEdit) == true && planner.usuals != nil
     }
 
     // MARK: Title and stats
@@ -802,14 +851,17 @@ struct RecipeDetailView: View {
                 .font(DS.Typography.largeTitle)
                 .foregroundStyle(Color.primary)
                 .accessibilityAddTraits(.isHeader)
+                .dsRestText(.lines, font: DS.Typography.largeTitle)
             if let headline = recipe?.headline ?? summary.headline, !headline.isEmpty {
                 Text(headline)
                     .font(DS.Typography.subtitle)
                     .foregroundStyle(DS.Colors.secondaryText)
+                    .dsRestText(.lines, font: DS.Typography.subtitle)
             }
             RecipeStatsRow(stats: stats)
                 .padding(.top, DS.Space.xxs)
                 .modifier(MetaLineReport(id: "stats", bottoms: $metaLineBottoms))
+                .dsRestText(.whole)
             if let cuisine = cuisineText {
                 Label(cuisine, systemImage: "globe")
                     .font(DS.Typography.subheadline)
@@ -817,17 +869,20 @@ struct RecipeDetailView: View {
                     .accessibilityLabel("Cuisine: \(cuisine)")
                     .accessibilityIdentifier("RecipeCuisineShown")
                     .modifier(MetaLineReport(id: "cuisine", bottoms: $metaLineBottoms))
+                    .dsRestText(.whole)
             }
             if !tags.isEmpty {
                 ChipFlowLayout(spacing: DS.Space.xs) {
                     ForEach(tags, id: \.self) { tag in
                         RecipeTagChip(text: tag)
+                            .dsRestText(.whole)
                     }
                 }
             }
             // Ratings only for a meal that's been cooked (Hark's review item 12).
             if let recipe, hasBeenCooked {
                 HouseholdRatingSummary(recipe: recipe)
+                    .dsRestText(.whole)
             }
         }
     }
@@ -895,7 +950,8 @@ struct RecipeDetailView: View {
                     reportRow: { id, row in
                         if peekRows[id] != row { peekRows[id] = row }
                     },
-                    rowGap: ingredientSpacing.rowGap, listGap: ingredientSpacing.listGap,
+                    rowGap: ingredientSpacing.rowGap, rowGaps: ingredientSpacing.rowGaps,
+                    listGap: ingredientSpacing.listGap,
                     headerPad: ingredientSpacing.headerPad,
                     reportHeaderBottom: { bottom in
                         if ingredientHeaderBottom != bottom { ingredientHeaderBottom = bottom }
@@ -1654,6 +1710,8 @@ nonisolated struct RecipeHeaderSnap: ScrollTargetBehavior {
 /// review, round 12, item 1).
 nonisolated struct IngredientSpacing: Equatable, Sendable {
     var rowGap = IngredientPeek.usualRowGap
+    /// The space after each row, closer around a taller row (`IngredientPeek.gaps`).
+    var rowGaps: [CGFloat] = []
     var listGap = IngredientPeek.usualListGap
     /// What's past `IngredientPeek.maxListGap`, above the allergens.
     var headerPad: CGFloat = 0
@@ -1679,7 +1737,9 @@ nonisolated struct IngredientSpacing: Equatable, Sendable {
             inputs.topSpan.map { IngredientPeek.listGap(inputs.shapes, rowGap: rowGap, topSpan: $0) }
             ?? IngredientPeek.usualListGap
         let listGap = min(offset, IngredientPeek.maxListGap)
-        return IngredientSpacing(rowGap: rowGap, listGap: listGap, headerPad: offset - listGap)
+        return IngredientSpacing(
+            rowGap: rowGap, rowGaps: IngredientPeek.gaps(inputs.shapes, rowGap: rowGap), listGap: listGap,
+            headerPad: offset - listGap)
     }
 }
 

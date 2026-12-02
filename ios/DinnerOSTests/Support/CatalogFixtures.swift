@@ -97,6 +97,12 @@ nonisolated final class FakeCatalogServer: Sendable {
         var home: Data = CatalogFixtures.home()
         var failNext: Bool = false
         var failHome: Bool = false
+        /// Every request fails as if the phone were offline.
+        var offline: Bool = false
+        /// What the household hid, newest first (build 124).
+        var hidden: [String] = []
+        /// Reports sent, as "id:reason".
+        var reports: [String] = []
     }
 
     private let state: Mutex<State>
@@ -112,6 +118,23 @@ nonisolated final class FakeCatalogServer: Sendable {
     /// Fails the next list, detail, or add request. The rows at the top have their own switch.
     func failNext() {
         state.withLock { $0.failNext = true }
+    }
+
+    /// Every request fails as if offline until turned off. Use `respond` for it to apply.
+    func setOffline(_ offline: Bool) {
+        state.withLock { $0.offline = offline }
+    }
+
+    var hidden: [String] { state.withLock { $0.hidden } }
+    var reports: [String] { state.withLock { $0.reports } }
+
+    /// `handle`, or a lost connection while offline.
+    func respond(_ request: URLRequest) throws -> (status: Int, body: Data) {
+        if state.withLock({ $0.offline }) {
+            calls.withLock { $0.append("OFFLINE " + (request.httpMethod ?? "GET") + " " + (request.url?.path ?? "")) }
+            throw URLError(.notConnectedToInternet)
+        }
+        return handle(request)
     }
 
     /// Fails every request for the rows at the top until turned off.
@@ -133,6 +156,31 @@ nonisolated final class FakeCatalogServer: Sendable {
             }
             if components.path.contains("/discover/sections/") {
                 return (200, CatalogFixtures.sectionPage())
+            }
+            let parts = components.path.split(separator: "/").map(String.init)
+            if components.path.hasSuffix("/catalog/hidden") {
+                let rows = state.hidden.map { #"{"catalogRecipeId":"\#($0)","name":"Recipe \#($0)"}"# }
+                let body =
+                    #"{"recipes":[\#(rows.joined(separator: ","))],"title":"Hidden Recipes","#
+                    + #""footer":"Recipes you hid.","emptyTitle":"No Hidden Recipes","emptyText":"Nothing hidden."}"#
+                return (200, Data(body.utf8))
+            }
+            if components.path.hasSuffix("/hide"), parts.count >= 2 {
+                let id = parts[parts.count - 2]
+                state.hidden.removeAll { $0 == id }
+                if method == "DELETE" { return (204, Data()) }
+                state.hidden.insert(id, at: 0)
+                return (200, Data(#"{"hidden":true,"message":"You won’t see this recipe in Shared Recipes."}"#.utf8))
+            }
+            if components.path.hasSuffix("/report"), parts.count >= 2 {
+                let id = parts[parts.count - 2]
+                let reason =
+                    (request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] })?[
+                        "reason"] ?? ""
+                state.reports.append(id + ":" + reason)
+                state.hidden.removeAll { $0 == id }
+                state.hidden.insert(id, at: 0)
+                return (200, Data(#"{"hidden":true,"message":"Thanks for telling us."}"#.utf8))
             }
             if state.failNext {
                 state.failNext = false

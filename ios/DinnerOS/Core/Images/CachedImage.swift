@@ -38,6 +38,11 @@ nonisolated enum ImagePresentation {
 /// fetch.
 struct CachedImage<Placeholder: View, Fallback: View>: View {
     let key: ImageKey?
+    /// How the photo meets its frame: filling it (the default) or fitting inside it.
+    var contentMode: ContentMode = .fill
+    /// The photo's scale in its frame, the placeholder and fallback left as they are: an
+    /// ingredient photo framed on a drawn plate or zoomed past its card (`IngredientPhotoFit`).
+    var imageScale: CGFloat = 1
     @ViewBuilder var placeholder: Placeholder
     @ViewBuilder var fallback: Fallback
 
@@ -66,7 +71,8 @@ struct CachedImage<Placeholder: View, Fallback: View>: View {
             if let image {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
+                    .aspectRatio(contentMode: contentMode)
+                    .scaleEffect(imageScale)
             }
         case .placeholder:
             placeholder

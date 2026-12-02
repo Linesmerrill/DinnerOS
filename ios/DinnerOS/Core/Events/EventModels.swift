@@ -94,6 +94,8 @@ nonisolated enum EventLimits {
     static let maxIDLength = 64
     static let maxNameLength = 100
     static let servings = 1...12
+    /// Leftover answers one cooked event carries; the API takes 50 but the payload is 1 KB.
+    static let leftoverAnswers = 12
 }
 
 nonisolated struct RecipeViewedPayload: Codable, Equatable, Sendable {
@@ -105,10 +107,13 @@ nonisolated struct RecipeCookedPayload: Codable, Equatable, Sendable {
     /// `YYYY-MM-DD`.
     var date: String?
     var servings: Int?
+    /// What to do with what's left, by pantry item key, as answered when the meal was marked
+    /// made: "keep" (Save the rest) or "toss" (Toss it). Left out when nothing was asked.
+    var leftovers: [String: String]? = nil
 
     private enum CodingKeys: String, CodingKey {
         case entryID = "entryId"
-        case date, servings
+        case date, servings, leftovers
     }
 }
 
@@ -234,11 +239,13 @@ nonisolated struct ClientEvent: Codable, Equatable, Sendable, Identifiable {
 // MARK: - Payloads from app models
 
 extension RecipeCookedPayload {
-    /// The entry's ID, planned date, and servings, leaving out values the API would reject.
-    nonisolated init(entry: PlanEntry) {
+    /// The entry's ID, planned date, and servings, leaving out values the API would reject, with
+    /// the leftover answers given when it was marked made (`MadeLeftoversSheet`).
+    nonisolated init(entry: PlanEntry, leftovers: [String: LeftoverOnce] = [:]) {
         self.init(
             entryID: ClientEventFields.id(entry.id), date: entry.date,
-            servings: EventLimits.servings.contains(entry.servings) ? entry.servings : nil)
+            servings: EventLimits.servings.contains(entry.servings) ? entry.servings : nil,
+            leftovers: leftovers.isEmpty ? nil : leftovers.mapValues(\.rawValue))
     }
 }
 

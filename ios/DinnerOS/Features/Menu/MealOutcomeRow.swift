@@ -53,6 +53,8 @@ struct MealOutcomeRow: View {
 
     /// Shown instead of the buttons while the answer can still be taken back.
     @State private var undoable: EventReporter.EntryOutcome?
+    /// This meal while what it leaves some of is asked about, after I Made It (build 124).
+    @State private var makingEntry: PlanEntry?
     /// The delayed send, cancelled by Undo.
     @State private var send: Task<Void, Never>?
 
@@ -69,7 +71,8 @@ struct MealOutcomeRow: View {
                 {
                 case .madeIt:
                     Button("I Made It", systemImage: "checkmark") {
-                        answer(.cooked) { events.recipeCooked(entry, week: plans.week) }
+                        // "Save the rest" or "Toss it" first, when there's anything to decide.
+                        makingEntry = entry
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 case .didntMakeIt:
@@ -94,6 +97,9 @@ struct MealOutcomeRow: View {
         .onDisappear {
             // The card scrolled away; the event still sends on the queue's own schedule.
             send = nil
+        }
+        .markMadeWithLeftovers($makingEntry) { entry, answers in
+            answer(.cooked) { events.recipeCooked(entry, week: plans.week, leftovers: answers) }
         }
     }
 

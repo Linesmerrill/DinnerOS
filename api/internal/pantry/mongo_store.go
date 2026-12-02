@@ -26,7 +26,7 @@ func Indexes() []mongodb.IndexSet {
 			Keys:    bson.D{{Key: "householdId", Value: 1}, {Key: "key", Value: 1}},
 			Options: options.Index().SetUnique(true).SetName("householdId_key_unique"),
 		}},
-	}}, usageIndexes()...)
+	}}, append(usageIndexes(), leftoverIndexes()...)...)
 }
 
 // MongoStore is the MongoDB implementation of Store and UsageStore.

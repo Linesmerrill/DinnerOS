@@ -84,13 +84,29 @@ final class MealCardSuggestionQATests: XCTestCase {
         if thaiCard.exists, !thaiCard.buttons["More servings"].firstMatch.exists {
             problems.append("\(screen): \(thai) has no servings control")
         }
-        // The reason names the meal.
-        // On a wide card the reason is the line under the servings control and the suggestion.
+        // The card is the pasta's own, so its suggestion never says it goes with the pasta: that
+        // read as the meal going with itself (Hark's build 124 review).
         let pastaCard = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix + entries.pasta))
             .firstMatch
-        if !pastaCard.staticTexts["Goes with \(pasta)"].exists {
-            problems.append("\(screen): the suggestion doesn’t say it goes with \(pasta)")
+        if pastaCard.staticTexts["Goes with \(pasta)"].exists {
+            problems.append("\(screen): \(pasta)’s card says its suggestion goes with \(pasta)")
+        }
+        // Both cards' Serves controls the same size and level: the one beside the suggestion was
+        // narrower and lower than its neighbour's (Hark's build 124 review, iPad).
+        let servings = NSPredicate(format: "label == 'Servings'")
+        let pastaServings = pastaCard.descendants(matching: .any).matching(servings).firstMatch
+        let thaiServings = thaiCard.descendants(matching: .any).matching(servings).firstMatch
+        if pastaServings.exists, thaiServings.exists, abs(pastaServings.frame.minY - thaiServings.frame.minY) < 200 {
+            let a = pastaServings.frame
+            let b = thaiServings.frame
+            if abs(a.width - b.width) > 1 || abs(a.height - b.height) > 1 {
+                problems.append("\(screen): the Serves controls differ in size, \(a.size) and \(b.size)")
+            }
+            if abs(a.minY - b.minY) > 1 {
+                problems.append(
+                    "\(screen): \(pasta)’s Serves control is \(Int(a.minY - b.minY)) points lower than \(thai)’s")
+            }
         }
         // The iPad's grid cards put it beside Serves: under it, the box made an empty band under
         // the Thai card (Hark's build 123 review, round 11).

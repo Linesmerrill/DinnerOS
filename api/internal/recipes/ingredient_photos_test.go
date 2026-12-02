@@ -1,6 +1,9 @@
 package recipes
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestIngredientPhotoDropsDishPhotos(t *testing.T) {
 	const hf = "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/ingredient/"
@@ -81,7 +84,7 @@ func TestKnownIngredientsWithNoPhotoGetTheCatalogs(t *testing.T) {
 		"red pepper flakes": "554a35f4fd2cb9cf488b4569-6f0638f4.png", "tofu": "68d57d91d232ff05cfc441d1-8909ca87.png",
 		"Pork Chops": "554a3a04fd2cb9324b8b456e-d68749c2.png",
 	} {
-		if got := IngredientPhotoFor(key, ""); got != catalogPhotoBase+file {
+		if got := IngredientPhotoFor(key, ""); strings.Split(got, "#")[0] != catalogPhotoBase+file {
 			t.Errorf("IngredientPhotoFor(%q) = %q", key, got)
 		}
 	}
@@ -94,5 +97,54 @@ func TestKnownIngredientsWithNoPhotoGetTheCatalogs(t *testing.T) {
 	}
 	if got := IngredientPhotoFor("saffron threads", ""); got != "" {
 		t.Errorf("an unknown ingredient got a photo: %q", got)
+	}
+}
+
+// Hark's build 124 review: Ground Turkey filled its tile edge to edge and
+// Black Pepper showed a square card inside the circle. Their photos carry how
+// the app frames them in the URL's fragment; every other photo carries none.
+func TestPhotosThatDontSitOnAPlateSayHowToFrameThem(t *testing.T) {
+	if got := IngredientPhotoFor("ground turkey", ""); !strings.HasSuffix(got, "#fit=plate") {
+		t.Errorf("ground turkey = %q, want it framed on a plate", got)
+	}
+	if got := IngredientPhotoFor("black pepper", ""); !strings.HasSuffix(got, "#fit=zoom") {
+		t.Errorf("black pepper = %q, want it zoomed past its card", got)
+	}
+	stored := catalogPhotoBase + "5613edecf8b25e003c8b4567-98a80922.png"
+	if got := IngredientPhotoFor("Ground Turkey", stored); got != stored+"#fit=plate" {
+		t.Errorf("stored ground turkey = %q", got)
+	}
+	for _, key := range []string{"ground beef", "fresh basil", "chicken cutlets"} {
+		if got := IngredientPhotoFor(key, ""); got == "" || strings.Contains(got, "#") {
+			t.Errorf("%s = %q, want a photo with no framing", key, got)
+		}
+	}
+	// Framed once, however often it's read.
+	if got := IngredientPhotoFor("ground turkey", IngredientPhotoFor("ground turkey", "")); strings.Count(got, "#") != 1 {
+		t.Errorf("framed twice: %q", got)
+	}
+}
+
+// Hark's build 124 review: several chicken items shared one photo. Chopped
+// chicken and strips keep the catalog's chopped photo; whole breasts still
+// show the raw breasts (build 122 item 16), so the two read apart.
+func TestChickenItemsShowTheirOwnPhotos(t *testing.T) {
+	chopped := catalogPhotoBase + "64e58fc941604e0cb91563c1-63d315d8.png"
+	cutlets := catalogPhotoBase + "59c2b202c288007f56514711-4f7e3ff4.png"
+	strips := catalogPhotoBase + "5ab2a22030006c610e61b892-5690f4a0.png"
+	for key, want := range map[string]string{
+		"Chopped Chicken Breast": chopped, "chicken breasts": cutlets, "boneless chicken breasts": cutlets,
+		"Chicken Breast Strips": strips,
+	} {
+		raw := chopped
+		if strings.Contains(strings.ToLower(key), "strips") {
+			raw = strips
+		}
+		if got := IngredientPhotoFor(key, raw); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	if got := IngredientPhotoFor("chicken breasts", ""); got != cutlets {
+		t.Errorf("chicken breasts with no photo = %q, want the raw breasts", got)
 	}
 }

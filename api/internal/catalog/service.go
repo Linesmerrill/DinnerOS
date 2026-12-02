@@ -52,6 +52,8 @@ type Service struct {
 	saves       SaveStore
 	ratings     RatingSignals
 	collections CollectionStore
+	hides       HideStore
+	photos      *photoChecks
 	now         func() time.Time
 }
 
@@ -98,6 +100,11 @@ func (s *Service) PublishRecipes(ctx context.Context, rs []recipes.Recipe) (int,
 	n, err := s.store.Upsert(ctx, entries, s.now().UTC())
 	if err != nil {
 		return 0, err
+	}
+	// A new or changed photo waits for the explicit-image check; this asks
+	// for it now rather than at the next tick.
+	if n > 0 {
+		s.nudgePhotoChecks()
 	}
 	return n, nil
 }
@@ -193,7 +200,20 @@ func (s *Service) Get(ctx context.Context, householdID, id string) (Result, erro
 	if err := s.mark(ctx, householdID, out); err != nil {
 		return Result{}, err
 	}
+	// Each row's photo from the ingredient catalog, as the household's copy
+	// will show it. The entry's lines are copied first: the store's entry is
+	// never written to. A failed lookup leaves the rows without photos.
+	if f, ok := s.library.(ingredientFiller); ok {
+		out[0].Content.Ingredients = slices.Clone(out[0].Content.Ingredients)
+		_ = f.FillIngredients(ctx, &out[0].Content)
+	}
 	return out[0], nil
+}
+
+// ingredientFiller fills a recipe's ingredient categories and photos from the
+// ingredient catalog. *recipes.Service implements it.
+type ingredientFiller interface {
+	FillIngredients(ctx context.Context, r *recipes.Recipe) error
 }
 
 // Add copies a catalog entry into the household's library and returns the
@@ -209,7 +229,11 @@ func (s *Service) Add(ctx context.Context, householdID, id string) (recipes.Reci
 	if s.library == nil {
 		return recipes.Recipe{}, false, errors.New("catalog: no library is wired")
 	}
-	stored, created, err := s.library.AddFromCatalog(ctx, householdID, Content(e.Content))
+	// A photo that hasn't passed the explicit-image check isn't copied:
+	// the household gets the recipe with no photo, as Shared Recipes shows it.
+	content := Content(e.Content)
+	content.ImageURL = ShownImage(e)
+	stored, created, err := s.library.AddFromCatalog(ctx, householdID, content)
 	if err != nil || !created {
 		return stored, created, err
 	}
@@ -436,7 +460,7 @@ func hasCuisine(c recipes.Recipe, cuisine string) bool {
 // limit. An unknown time is not "quick": it is left out.
 // showsWell reports a recipe whose card has a photo and a time to show.
 func showsWell(r Result) bool {
-	return strings.TrimSpace(r.Content.ImageURL) != "" && recipes.CookMinutes(r.Content.PrepMinutes, r.Content.TotalMinutes) > 0
+	return ShownImage(r.Recipe) != "" && recipes.CookMinutes(r.Content.PrepMinutes, r.Content.TotalMinutes) > 0
 }
 
 func withinMinutes(c recipes.Recipe, limit int) bool {

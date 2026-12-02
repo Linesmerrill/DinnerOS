@@ -16,6 +16,8 @@ final class MealPlanner {
             case remove(entryID: String)
             /// Undoes a removal by adding the meal back.
             case restore(NewPlanEntry, customizations: [PlanEntryCustomization])
+            /// Undoes Add to List by taking the recipe's items back off the list.
+            case removeFromList(itemID: String, householdID: String)
         }
 
         let id = UUID()
@@ -29,6 +31,8 @@ final class MealPlanner {
     private(set) var busyRecipeIDs: Set<String> = []
     /// Entries being changed or removed.
     private(set) var busyEntryIDs: Set<String> = []
+    /// Recipes being put on the list (Add to List).
+    private(set) var listingRecipeIDs: Set<String> = []
     /// A failed change, for an alert.
     var errorMessage: String?
     /// The household these leftovers belong to.
@@ -37,6 +41,9 @@ final class MealPlanner {
     @ObservationIgnored private let plans: PlanStore
     @ObservationIgnored private let library: RecipeLibrary
     @ObservationIgnored private let households: HouseholdStore
+    /// Where Add to List writes: the week's added items, queued while offline. Set once the app's
+    /// stores exist.
+    @ObservationIgnored var usuals: UsualsStore?
 
     private static let logger = Logger(subsystem: "DinnerOS", category: "planning")
 
@@ -211,6 +218,48 @@ final class MealPlanner {
         }
     }
 
+    // MARK: - Add to List
+
+    /// Add to List: puts a recipe's ingredients on `week`'s grocery list without planning the
+    /// meal (decision 769), for households that shop from their own list. An ingredient already
+    /// on the list merges into its line. Offline, it's saved and sent when the app is back online.
+    /// A recipe already planned that week is on the list already, so nothing is added twice.
+    func addToList(recipeID: String, name: String, servings: Int?, week: ISOWeek) async {
+        guard let usuals, let householdID = households.current?.household.id,
+            !listingRecipeIDs.contains(recipeID)
+        else { return }
+        if week == plans.week, !entries(recipeID: recipeID).isEmpty {
+            Self.logger.notice("Add to List: already planned")
+            toast = Toast(message: AddToListText.alreadyPlanned(name), week: week, undo: nil)
+            return
+        }
+        listingRecipeIDs.insert(recipeID)
+        defer { listingRecipeIDs.remove(recipeID) }
+        // Without a size on screen, the household's usual one: the API lists the recipe at its
+        // nearest size at or above it, as Add to Week picks. Nothing is fetched first, so the
+        // list changes at once (build 124: a card waited on the recipe's details).
+        let size = servings ?? households.current?.household.defaultServings
+        Self.logger.notice("Add to List: sending")
+        do {
+            switch try await usuals.addRecipe(
+                id: recipeID, name: name, servings: size, week: week, householdID: householdID)
+            {
+            case .added(let items):
+                Self.logger.notice("Add to List: added")
+                toast = Toast(
+                    message: AddToListText.added(name), week: week,
+                    undo: items.first.map { .removeFromList(itemID: $0.id, householdID: householdID) })
+            case .queued:
+                Self.logger.notice("Add to List: queued")
+                toast = Toast(message: AddToListText.queued(name), week: week, undo: nil)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            report(error)
+        }
+    }
+
     // MARK: - Toast
 
     /// Reverses the change the toast describes.
@@ -222,6 +271,8 @@ final class MealPlanner {
             case .remove(let entryID):
                 guard toast.week == plans.week else { return }
                 try await plans.deleteEntry(id: entryID)
+            case .removeFromList(let itemID, let householdID):
+                try await usuals?.remove(itemID: itemID, week: toast.week, householdID: householdID)
             case .restore(let entry, let customizations):
                 let restored = try await plans.addEntry(entry, to: toast.week)
                 if !customizations.isEmpty, toast.week == plans.week {
@@ -274,9 +325,26 @@ final class MealPlanner {
     }
 
     private func clear() {
+        if toast != nil { Self.logger.notice("Toast cleared with the planner") }
         toast = nil
         busyRecipeIDs = []
         busyEntryIDs = []
+        listingRecipeIDs = []
         errorMessage = nil
+    }
+}
+
+/// What Add to List says, short and plain.
+nonisolated enum AddToListText {
+    static func added(_ name: String) -> String {
+        String(localized: "Added \(name) to your list")
+    }
+
+    static func queued(_ name: String) -> String {
+        String(localized: "Saved. \(name) goes on your list when you’re back online.")
+    }
+
+    static func alreadyPlanned(_ name: String) -> String {
+        String(localized: "\(name) is already on this week’s list.")
     }
 }

@@ -58,6 +58,9 @@ type ServiceOptions struct {
 	Grocery   GrocerySource
 	// Catalog, when set, checks catalog IDs and names saved products.
 	Catalog Catalog
+	// Recipes, when set, turns on Add to List: a recipe's ingredients put on
+	// a week's list without planning it (listed_recipes.go).
+	Recipes RecipeReader
 	Pantry  Pantry
 	// Frozen, when set, reads the household's freezer, so a bulk pack whose
 	// remainder is already sealed says so (bulkpack.go).
@@ -101,6 +104,7 @@ type Service struct {
 	providers  *providers.Registry
 	grocery    GrocerySource
 	catalog    Catalog
+	recipes    RecipeReader
 	pantry     Pantry
 	frozen     FrozenStockReader
 	freezer    Freezer
@@ -124,7 +128,7 @@ func NewService(o ServiceOptions) *Service {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	svc := &Service{
-		store: o.Store, providers: o.Providers, grocery: o.Grocery, catalog: o.Catalog, pantry: o.Pantry,
+		store: o.Store, providers: o.Providers, grocery: o.Grocery, catalog: o.Catalog, recipes: o.Recipes, pantry: o.Pantry,
 		frozen: o.Frozen, freezer: o.Freezer, leftovers: o.Leftovers, plans: o.Plans,
 		households: o.Households, notifier: o.Notifier, events: o.Events, members: o.Members, logger: logger, now: time.Now,
 	}
@@ -1264,6 +1268,11 @@ func (s *Service) confirmLine(ctx context.Context, actor households.Membership, 
 		price = t.PriceCents
 	}
 	line.Pantry = pantryTrackingFor(line, t.Packages)
+	if line.Pantry == PantryTracked && s.dontKeep(ctx, h.HouseholdID, line.Name) {
+		// The household doesn't keep what's left of it: it's bought for the
+		// week, not stocked (pantry/leftovers.go).
+		line.Pantry = PantryNotTracked
+	}
 	var recorded *pantry.PurchaseResult
 	if line.Pantry == PantryTracked {
 		in := providerPurchase(h, line, t.Packages)

@@ -105,19 +105,15 @@ struct RecipeEditView: View {
             .keyboardDismissal()
             .recipePhotoPickers(
                 photo, imageURL: $draft.imageURL, searchText: recipe.name,
-                source: RecipePhotoSource(
-                    upload: { try await library.uploadPhoto($0) },
-                    search: { try await library.searchPhotos($0, page: $1) },
-                    useFound: { try await library.useFoundPhoto($0) },
-                    searchAvailable: library.photoSearchAvailable)
+                source: RecipePhotoSource(upload: { try await library.uploadPhoto($0) })
             )
             .dsSheet(item: $ingredientSheet) { target in ingredientEditor(target) }
             .dsSheet(item: $reorder) { target in reorderSheet(target) }
             .task { await library.loadIngredientNames() }
-            .task { await library.loadPhotoSearchStatus() }
             .task { await library.loadCuisineOptions() }
             .onAppear {
-                // A photo picked earlier keeps its credit while the recipe is edited.
+                // An Unsplash photo picked before build 124 keeps its credit while the recipe is
+                // edited.
                 if photo.credit == nil, draft.imageURL == recipe.imageURLString { photo.credit = recipe.imageCredit }
             }
             .navigationTitle("Edit Recipe")
@@ -140,7 +136,14 @@ struct RecipeEditView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
+            .dsCoverScreenConfirm(
+                "Save", isBusy: isSaving, isEnabled: draft.hasChanges && draft.problem == nil,
+                identifier: CoverScreenConfirmID.save
+            ) { save() }
             .interactiveDismissDisabled(draft.hasChanges)
+            // A quick action leaves unsaved changes open too.
+            .holdsDestinations(draft.hasChanges)
         }
     }
 

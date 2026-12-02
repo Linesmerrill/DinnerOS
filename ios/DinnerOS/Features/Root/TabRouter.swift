@@ -18,6 +18,10 @@ final class TabRouter {
     var addMealsRequested = false
     /// The free month checklist's Add a Recipe: the Menu opens the Add a Recipe choices.
     var addRecipeRequested = false
+    /// A quick action or link for the Menu itself: tonight's meal, or the meal search.
+    var menuRequest: MenuRequest?
+    /// All Meals opens its search with the keyboard up (the Search Meals quick action).
+    var mealSearchRequested = false
 
     /// Set by the tab shell (`MainTabView.configureRouter()`).
     @ObservationIgnored var check = NotificationSubjectCheck(pantryItemExists: { _ in true })
@@ -37,6 +41,36 @@ final class TabRouter {
         let resolved = await NotificationRouting.resolve(destination, check: check)
         show(resolved)
         return resolved
+    }
+
+    /// Opens a quick action's, widget's or link's destination (`AppDestination`) from the first
+    /// screen of its tab. Setting the stack, never adding to it, so asking twice doesn't stack.
+    func open(_ destination: AppDestination) {
+        showsNotifications = false
+        switch destination {
+        case .shop:
+            selection = .shop
+            return
+        case .tonight:
+            menuRequest = .tonight
+        case .searchMeals:
+            menuRequest = .searchMeals
+        case .addRecipe:
+            addRecipeRequested = true
+        case .autopilot, .menu, .recipe:
+            break
+        }
+        selection = .menu
+        switch destination {
+        case .recipe(let id, let name):
+            menuPath = NavigationPath([RecipeSummary.placeholder(id: id, name: name, imageURLString: nil)])
+        case .tonight:
+            // The Menu replaces the stack once it knows tonight's meal, so pressing it again on
+            // that meal's page doesn't go back and forward.
+            break
+        default:
+            menuPath = NavigationPath()
+        }
     }
 
     /// Switches to a destination as it is, without checking its subject.
@@ -63,3 +97,11 @@ final class TabRouter {
 
 /// Give a Free Month, opened from a notification that an invite counted.
 struct PlusInvitesRoute: Hashable {}
+
+/// What a quick action or link asks of the Menu once it's on screen.
+enum MenuRequest: Equatable {
+    /// Tonight's meal, or this week when nothing is planned tonight.
+    case tonight
+    /// All Meals' search, open with the keyboard up.
+    case searchMeals
+}

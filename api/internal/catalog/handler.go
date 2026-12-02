@@ -14,7 +14,6 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot"
 	"github.com/Linesmerrill/DinnerOS/api/internal/cuisine"
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
-	"github.com/Linesmerrill/DinnerOS/api/internal/photosearch"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/copytext"
 	"github.com/Linesmerrill/DinnerOS/api/internal/platform/httpx"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
@@ -46,7 +45,7 @@ type ReportAlerter interface {
 
 // PhotoCredits finds the credit kept for a picked photo by its address.
 type PhotoCredits interface {
-	PhotoCredit(ctx context.Context, imageURL string) *photosearch.Credit
+	PhotoCredit(ctx context.Context, imageURL string) *recipes.ImageCredit
 }
 
 // Handler serves the discovery and catalog endpoints.
@@ -83,6 +82,10 @@ func (h *Handler) Mount(r chi.Router) {
 		r.With(edit).Post(base+"/catalog/recipes/{catalogRecipeId}/add", h.add)
 		r.With(view).Post(base+"/catalog/recipes/{catalogRecipeId}/report", h.report)
 		r.With(view).Post(base+"/catalog/recipes/{catalogRecipeId}/hide-cook", h.hideCook)
+		// Hiding one recipe, and Household > Hidden Recipes (build 124).
+		r.With(view).Post(base+"/catalog/recipes/{catalogRecipeId}/hide", h.hide)
+		r.With(view).Delete(base+"/catalog/recipes/{catalogRecipeId}/hide", h.unhide)
+		r.With(view).Get(base+"/catalog/hidden", h.hidden)
 
 		// Operators review reported recipes (decision 744).
 		r.Get("/admin/catalog/reports", h.listReports)
@@ -238,14 +241,20 @@ type CatalogRecipeResponse struct {
 	Nutrition   []recipes.NutrientResponse  `json:"nutritionPerServing"`
 	Ingredients []CatalogIngredientResponse `json:"ingredients"`
 	Steps       []recipes.StepResponse      `json:"steps"`
+
+	// ReportReasons are the choices for Report and Hide, in order (build 124).
+	ReportReasons []ReportReasonResponse `json:"reportReasons"`
 }
 
 // CatalogIngredientResponse is an ingredient line on a catalog recipe. Unlike
 // a household recipe's line it carries no category or image: those are read
 // from the global ingredient catalog when the recipe is in a library.
 type CatalogIngredientResponse struct {
-	IngredientID string                   `json:"ingredientId"`
-	Name         string                   `json:"name"`
+	IngredientID string `json:"ingredientId"`
+	Name         string `json:"name"`
+	// ImageURL is the catalog ingredient's photo, the one the household's
+	// copy shows on this row; omitted when it has none.
+	ImageURL     string                   `json:"imageUrl,omitempty"`
 	PantryStaple bool                     `json:"pantryStaple"`
 	Amounts      []recipes.AmountResponse `json:"amounts"`
 }
@@ -504,7 +513,7 @@ func summaryResponse(it Result) CatalogSummaryResponse {
 	facts := recipes.FactsOf(c.Nutrition)
 	return CatalogSummaryResponse{
 		ID: it.ID, CatalogKey: it.CatalogKey, Source: c.Source, Name: copytext.Title(c.Name), Headline: c.Headline,
-		ImageURL: c.ImageURL, IsAddon: c.IsAddon, TotalMinutes: c.TotalMinutes, CookMinutes: cook,
+		ImageURL: ShownImage(it.Recipe), IsAddon: c.IsAddon, TotalMinutes: c.TotalMinutes, CookMinutes: cook,
 		TimeBand: recipes.TimeBandOf(cook, autopilot.TimeBands{}), Calories: facts.Calories, ProteinGrams: facts.ProteinGrams,
 		Cuisines: shownCuisineLabels(c), Tags: orEmpty(c.Tags),
 		InLibrary: it.LibraryRecipeID != "", LibraryRecipeID: it.LibraryRecipeID, Reasons: orEmpty(it.Reasons),
@@ -514,7 +523,7 @@ func summaryResponse(it Result) CatalogSummaryResponse {
 func recipeResponse(it Result) CatalogRecipeResponse {
 	c := it.Content
 	out := CatalogRecipeResponse{
-		CatalogSummaryResponse: summaryResponse(it), CanHideCook: HidesCook(it.Recipe),
+		CatalogSummaryResponse: summaryResponse(it), CanHideCook: HidesCook(it.Recipe), ReportReasons: reportReasons(),
 		Description: copytext.Description(c.Description), SourceURL: c.SourceURL, Servings: orEmpty(c.Servings),
 		PrepMinutes: c.PrepMinutes, Difficulty: c.Difficulty,
 		Utensils: orEmpty(c.Utensils), Allergens: orEmpty(c.Allergens),
@@ -528,7 +537,7 @@ func recipeResponse(it Result) CatalogRecipeResponse {
 	for _, line := range c.Ingredients {
 		l := CatalogIngredientResponse{
 			IngredientID: line.IngredientID, Name: copytext.IngredientName(line.Name), PantryStaple: line.PantryStaple,
-			Amounts: make([]recipes.AmountResponse, 0, len(line.Amounts)),
+			ImageURL: line.ImageURL, Amounts: make([]recipes.AmountResponse, 0, len(line.Amounts)),
 		}
 		for _, a := range line.Amounts {
 			l.Amounts = append(l.Amounts, recipes.NewAmountResponse(a))

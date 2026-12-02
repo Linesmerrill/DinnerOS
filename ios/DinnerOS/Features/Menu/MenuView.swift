@@ -24,6 +24,7 @@ struct MenuView: View {
     @Environment(\.appConfiguration) private var configuration
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var mode: MenuMode = .menu
     @State private var autopilotFlow = WeekAutopilotFlow()
@@ -61,6 +62,8 @@ struct MenuView: View {
     /// make room for the results above the keyboard (Hark's review item 7, build 122).
     @State private var isSearchOpen = false
     @State private var isKeyboardUp = false
+    /// Where a quick action asked the menu to scroll to.
+    @State private var jump: MenuJump?
 
     /// VoiceOver always gets the pills. Collapsing would take away an element a reader may be
     /// focused on, or be sitting next to, and the screen space it buys is not what someone
@@ -104,12 +107,110 @@ struct MenuView: View {
         markWelcomeSeen()
         let choice = welcomeChoice
         welcomeChoice = nil
+        switch choice {
+        case .browseShared, .addRecipe:
+            // What they picked on the welcome wins over a quick action that waited for it.
+            tabs?.addRecipeRequested = false
+            tabs?.menuRequest = nil
+        case .startPlanning, nil:
+            // A quick action from before setup opens now, in place of the checklist.
+            if tabs?.addRecipeRequested == true || tabs?.menuRequest != nil {
+                Task {
+                    // Let the welcome finish closing first.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    openWaitingRequests()
+                }
+                return
+            }
+        }
         showWaitingChecklist()
         switch choice {
         case .browseShared: tabs?.menuPath.append(DiscoverRoute())
         case .addRecipe: isAddingOwnRecipe = true
         case .startPlanning, nil: break
         }
+    }
+
+    /// Whether the welcome is up or about to be: a quick action waits for it to close.
+    private var welcomeHoldsRequests: Bool {
+        showsWelcome || welcomeDue
+    }
+
+    /// Opens what a quick action, link or the checklist asked of the Menu, unless the welcome is
+    /// in the way (`finishWelcome` calls this again).
+    private func openWaitingRequests() {
+        guard !welcomeHoldsRequests, let tabs else { return }
+        if tabs.addRecipeRequested {
+            tabs.addRecipeRequested = false
+            if canAddOwnRecipe {
+                isAddingOwnRecipe = true
+            } else {
+                tabs.menuPath = NavigationPath([DiscoverRoute()])
+            }
+        }
+        if let request = tabs.menuRequest {
+            tabs.menuRequest = nil
+            mode = .menu
+            switch request {
+            case .tonight: Task { await openTonight() }
+            case .searchMeals: Task { await openMealSearch() }
+            }
+        }
+    }
+
+    /// Tonight's Dinner: tonight's meal opens on the Menu; with nothing planned tonight, the
+    /// Menu shows this week from the top, where Your Meals offers to plan it. Offline, the week
+    /// comes from what was saved.
+    private func openTonight() async {
+        if plans.week != plans.currentWeek {
+            await plans.showCurrentWeek()
+        }
+        _ = await waitForThisWeek()
+        if let entry = TonightMeal.entry(in: plans.plan, today: plans.today) {
+            tabs?.menuPath = NavigationPath([
+                RecipeSummary.placeholder(
+                    id: entry.recipe.id, name: entry.recipe.name, imageURLString: entry.recipe.imageURLString)
+            ])
+        } else {
+            tabs?.menuPath = NavigationPath()
+            // Let the menu draw (it may have been on By Day) before scrolling it.
+            try? await Task.sleep(for: .milliseconds(150))
+            jump = .top
+        }
+    }
+
+    /// Search Meals: All Meals' search opens with the keyboard up. A past week has no All Meals,
+    /// so this week shows first.
+    private func openMealSearch() async {
+        if menu.selectedTiming == .past {
+            await plans.showCurrentWeek()
+            _ = await waitForThisWeek()
+        }
+        // At a cold launch, wait for the app to be up and All Meals to have its meals: before then
+        // the field can't take the keyboard, and the list changing height moves it.
+        for _ in 0..<150 {
+            if scenePhase == .active, menu.allMeals.phase != .idle, menu.allMeals.phase != .loading { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // Let the menu draw (it may have been on By Day) before scrolling to All Meals, whose
+        // pinned chips are only made once they're near the screen.
+        try? await Task.sleep(for: .milliseconds(150))
+        jump = .allMeals
+        try? await Task.sleep(for: .milliseconds(350))
+        tabs?.mealSearchRequested = true
+    }
+
+    /// Waits up to 15 seconds for this week's plan: at a cold launch the household is still
+    /// loading. `false` when it never came.
+    private func waitForThisWeek() async -> Bool {
+        for _ in 0..<150 {
+            switch plans.phase {
+            case .loaded where plans.week == plans.currentWeek: return true
+            case .failed: return false
+            default: try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        return false
     }
 
     /// Shows a waiting checklist unless the welcome is up or about to be.
@@ -181,15 +282,14 @@ struct MenuView: View {
                         tabs?.menuPath = NavigationPath([DiscoverRoute()])
                     })
             )
-            // The free month checklist's Add a Recipe.
+            // The free month checklist's Add a Recipe, or the Add a Recipe quick action. Behind
+            // a new member's welcome, it waits for the welcome to close.
             .onChange(of: tabs?.addRecipeRequested ?? false, initial: true) { _, requested in
-                guard requested else { return }
-                tabs?.addRecipeRequested = false
-                if canAddOwnRecipe {
-                    isAddingOwnRecipe = true
-                } else {
-                    tabs?.menuPath = NavigationPath([DiscoverRoute()])
-                }
+                if requested { openWaitingRequests() }
+            }
+            // Tonight's Dinner or Search Meals from the Home Screen.
+            .onChange(of: tabs?.menuRequest, initial: true) { _, request in
+                if request != nil { openWaitingRequests() }
             }
             // Also when the week start day changes: the server moved meals between weeks.
             .task(id: household?.weekScope) {
@@ -299,6 +399,8 @@ struct MenuView: View {
 
     /// Anchors All Meals so a new filter can bring its first page back into view.
     private static let allMealsAnchor = "all-meals"
+    /// The top of the menu, for Tonight's Dinner with nothing planned tonight.
+    private static let topAnchor = "menu-top"
 
     private var menuContent: some View {
         ScrollViewReader { proxy in
@@ -335,7 +437,8 @@ struct MenuView: View {
                     if menu.selectedTiming != .past {
                         AllMealsSection(
                             list: menu.allMeals, canAdd: canAddMeals, containerWidth: menuWidth,
-                            isKeyboardUp: isKeyboardUp, onSearchChange: { isSearchOpen = $0 }
+                            isKeyboardUp: isKeyboardUp, onSearchChange: { isSearchOpen = $0 },
+                            opensSearchOnRequest: true
                         )
                         // A search or filter can leave All Meals one card long at the bottom of
                         // the menu. Closing the keyboard then left too little page to stay
@@ -350,6 +453,7 @@ struct MenuView: View {
                 }
                 .padding(.top, DS.Space.m)
                 .padding(.bottom, DS.Space.xxl)
+                .id(Self.topAnchor)
             }
             // Room for the floating Done above the keyboard, in the bar's color, so Done never
             // sits on a result and no photo is cut by the keyboard bar's edge. Inside the tab
@@ -403,6 +507,19 @@ struct MenuView: View {
             // top on iPad in landscape, away from the results. Bring All Meals back once the
             // keyboard is gone. The strip's collapse is left alone: holding it here made the
             // strip open and lose its week.
+            // A quick action: the top of the week, or All Meals for its search.
+            .onChange(of: jump) { _, target in
+                guard let target else { return }
+                jump = nil
+                changeStrip { collapse.hold() }
+                withAnimation(MenuScroll.animation(reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(target == .top ? Self.topAnchor : Self.allMealsAnchor, anchor: .top)
+                }
+                Task {
+                    try? await Task.sleep(for: MenuScroll.jumpSettle)
+                    collapse.release(offset: scrollOffset)
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 isKeyboardUp = true
             }
@@ -764,4 +881,10 @@ private struct MenuDestinations: ViewModifier {
 struct MenuScrollReading: Equatable {
     var offset: CGFloat
     var height: CGFloat
+}
+
+/// Where a quick action scrolls the menu.
+private enum MenuJump: Equatable {
+    case top
+    case allMeals
 }

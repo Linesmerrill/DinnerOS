@@ -80,7 +80,7 @@ type CookStepItem struct {
 
 // buildChecklist leaves out what the household skips for this meal: it isn't
 // used, so it isn't a row to cross off, here or under any step (build 123,
-// Merrill's iPad review). The steps still say "You skip …".
+// Merrill's iPad review). The steps still say "Skipping cilantro."
 func buildChecklist(r Recipe, in Instructions) Checklist {
 	all := checklistIngredients(r, in)
 	groups := checklistByStep(in.Steps, all)

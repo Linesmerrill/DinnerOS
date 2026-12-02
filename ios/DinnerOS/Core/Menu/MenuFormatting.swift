@@ -76,6 +76,15 @@ nonisolated enum MenuFormat {
     /// Under Autopilot's button on an empty week: a sentence, so it needs no Title Case.
     static let addMealsYourselfHint = String(localized: "You can also add meals yourself below.")
 
+    /// The same hint for a household with no recipes yet: All Meals below says No Recipes Yet,
+    /// so "add meals yourself below" pointed at nothing (Hark's build 124 review).
+    static let addARecipeFirstHint = String(localized: "Add a recipe to plan meals yourself.")
+
+    /// The hint under Autopilot's button, for a library that has recipes or none yet.
+    static func addMealsHint(libraryIsEmpty: Bool) -> String {
+        libraryIsEmpty ? addARecipeFirstHint : addMealsYourselfHint
+    }
+
     static func mealsPlanned(_ count: Int) -> String {
         switch count {
         case 0: String(localized: "Nothing planned yet")

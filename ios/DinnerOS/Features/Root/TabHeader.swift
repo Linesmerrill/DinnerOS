@@ -119,15 +119,26 @@ struct TabBarScrim: ViewModifier {
     /// The screen's own background, so the fade ends in the page's color, not a band of another
     /// one: a grouped list's gray in light mode, not white (Hark's build 122 round 5, item 12).
     var color: Color = DS.Colors.barBackground
+    /// The fade above the bar, and how much of it, nearest the bar, is solid: a list sets them
+    /// for where it rests (`dsRestingTabBarEdge`), so no line rests half in the fade. 0 draws no
+    /// fade (a bar of the page's own, over the tab bar, has its own).
+    var fadeHeight: CGFloat = DS.Size.tabBarScrimFade
+    var solid: CGFloat = 0
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 0) {
-                        gradient(TabBarScrimLayout.fadeStops)
-                            .frame(height: DS.Size.tabBarScrimFade)
-                            .qaCover(.fade)
+                        let solidPart = min(max(solid, 0), max(fadeHeight, 0))
+                        if fadeHeight - solidPart > 0.5 {
+                            gradient(TabBarScrimLayout.fadeStops)
+                                .frame(height: fadeHeight - solidPart)
+                                .qaCover(.fade)
+                        }
+                        if solidPart > 0.5 {
+                            color.frame(height: solidPart).qaCover(.solid)
+                        }
                         // Zero high on the safe area's edge; its background reaches down over
                         // the bar's whole inset, however tall that is.
                         Color.clear

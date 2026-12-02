@@ -18,6 +18,8 @@ struct YourMealsSection: View {
     @State private var suggestedWeeks: Set<String> = []
     /// Weeks whose review card the member swiped away; hidden at once while the API catches up.
     @State private var dismissedPicks: Set<String> = []
+    /// The Menu's height on screen, for the cards' photo shape (`MealCarouselLayout`).
+    @State private var menuHeight: CGFloat = 0
 
     private var entries: [PlanEntry] {
         plans.plan?.entriesInDayOrder(weekStartsOn: plans.weekStartsOn) ?? []
@@ -180,11 +182,20 @@ struct YourMealsSection: View {
             .scrollIndicators(.hidden)
             .carouselInSafeArea(fadesEdges: true)
             .scrollTargetBehavior(.viewAligned)
+            // The Menu's height on screen, for the cards' photo shape (`MealCarouselLayout`).
+            .onGeometryChange(for: CGFloat.self) {
+                $0.bounds(of: .scrollView(axis: .vertical))?.height ?? 0
+            } action: { height in
+                if abs(height - menuHeight) > 0.5 { menuHeight = height }
+            }
         }
     }
 
     private func card(_ entry: PlanEntry, rows: MealCardRows = .none) -> some View {
-        MealCard(entry: entry, isEditable: isEditable, card: menu.card(forRecipeID: entry.recipe.id), rows: rows) {
+        MealCard(
+            entry: entry, isEditable: isEditable, card: menu.card(forRecipeID: entry.recipe.id), rows: rows,
+            menuHeight: menuHeight
+        ) {
             editingEntry = entry
         }
     }
@@ -209,7 +220,7 @@ struct YourMealsSection: View {
     private func emptyState(suggestionsPending: Bool) -> some View {
         if suggestionsPending {
             if isEditable {
-                Text(MenuFormat.addMealsYourselfHint)
+                Text(MenuFormat.addMealsHint(libraryIsEmpty: menu.allMeals.isLibraryEmpty))
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -235,7 +246,7 @@ struct YourMealsSection: View {
                 }
                 .buttonStyle(.dsPrimary(.small))
                 .disabled(autopilot.isGenerating)
-                Text(MenuFormat.addMealsYourselfHint)
+                Text(MenuFormat.addMealsHint(libraryIsEmpty: menu.allMeals.isLibraryEmpty))
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)
             } else if menu.selectedTiming != .past, !plans.isDraft {
@@ -325,6 +336,8 @@ struct MealCard: View {
     let card: MenuCard?
     /// Which optional rows to keep room for, so the week's cards line up.
     var rows: MealCardRows = .none
+    /// The Menu's height on screen, for the photo's shape; 0 keeps it 4:3.
+    var menuHeight: CGFloat = 0
     let edit: () -> Void
 
     @Environment(PlanStore.self) private var plans
@@ -335,6 +348,8 @@ struct MealCard: View {
     @Environment(NotificationStore.self) private var notifications
     @Environment(MealSwapStore.self) private var swaps
     @Environment(PairingsStore.self) private var pairings
+    /// This meal while what it leaves some of is asked about, after I Made It.
+    @State private var makingEntry: PlanEntry?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -414,10 +429,15 @@ struct MealCard: View {
         .accessibilityIdentifier(
             Self.cardID(
                 entryID: entry.id, isAddOn: isAddOn,
-                asks: asks))
+                asks: asks)
+        )
+        .markMadeWithLeftovers($makingEntry, week: plans.week, recorded: sendNow)
     }
 
-    private var stepper: some View { stepper(tight: false) }
+    /// Every card's control the same size: tight on a wide card, where a suggestion may sit
+    /// beside it, whether this card has one or not. Only the card with the suggestion had the
+    /// narrower control, so it didn't match its neighbour's (Hark's build 124 review).
+    private var stepper: some View { stepper(tight: placement == .beside) }
 
     private func stepper(tight: Bool) -> some View {
         ServingsStepper(
@@ -434,7 +454,7 @@ struct MealCard: View {
     /// The suggestion this card shows, if any (`MealCardPairing`).
     private var shownPairing: Pairing? {
         guard Self.showsPairings(isEditable: isEditable, pairings: pairings) else { return nil }
-        return MealCardPairing.shown(pairings.suggestions(forEntry: entry.id))
+        return MealCardPairing.shown(pairings.suggestions(forEntry: entry.id), mealName: entry.recipe.name)
     }
 
     /// Suggestions show where the week can be changed: hiding them is a convenience, and the API
@@ -465,44 +485,49 @@ struct MealCard: View {
     static let photoWidth: CGFloat = 340
 
     private var photo: some View {
-        RecipePhoto(url: summary.imageURL, pointWidth: MealCard.photoWidth, title: summary.name)
-            .overlay(alignment: .topLeading) {
-                HStack(spacing: DS.Space.xs) {
-                    if entry.day == nil && !isAddOn {
-                        pickADay
-                    } else {
-                        MenuChip(text: dayLabel, systemImage: "calendar", isProminent: true)
-                            .background(.regularMaterial, in: .capsule)
-                            .accessibilityHidden(true)
-                    }
-                    if isAddOn {
-                        AddOnLabel()
-                            .accessibilityHidden(true)
-                    }
+        RecipePhoto(
+            url: summary.imageURL,
+            aspectRatio: MealCarouselLayout.photoAspectRatio(
+                cardWidth: width, visibleHeight: sizeClass == .regular ? 0 : menuHeight),
+            pointWidth: MealCard.photoWidth, title: summary.name
+        )
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: DS.Space.xs) {
+                if entry.day == nil && !isAddOn {
+                    pickADay
+                } else {
+                    MenuChip(text: dayLabel, systemImage: "calendar", isProminent: true)
+                        .background(.regularMaterial, in: .capsule)
+                        .accessibilityHidden(true)
                 }
-                .padding(DS.Space.s)
-            }
-            .overlay(alignment: .topTrailing) {
-                if entry.isFromAutopilot {
-                    Image(systemName: "sparkles")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tint)
-                        .padding(DS.Space.xs)
-                        .background(.regularMaterial, in: .circle)
-                        .padding(DS.Space.s)
-                        .accessibilityLabel("Added by Autopilot")
+                if isAddOn {
+                    AddOnLabel()
+                        .accessibilityHidden(true)
                 }
             }
-            .overlay(alignment: .bottomLeading) {
-                HStack(spacing: DS.Space.xs) {
-                    if let minutes = summary.displayMinutes, minutes > 0 {
-                        TimeBadge(minutes: minutes, isQuick: summary.timeBand == .quick)
-                    }
-                    outcomeBadge
-                }
-                .padding(DS.Space.s)
-                .accessibilityHidden(true)
+            .padding(DS.Space.s)
+        }
+        .overlay(alignment: .topTrailing) {
+            if entry.isFromAutopilot {
+                Image(systemName: "sparkles")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .padding(DS.Space.xs)
+                    .background(.regularMaterial, in: .circle)
+                    .padding(DS.Space.s)
+                    .accessibilityLabel("Added by Autopilot")
             }
+        }
+        .overlay(alignment: .bottomLeading) {
+            HStack(spacing: DS.Space.xs) {
+                if let minutes = summary.displayMinutes, minutes > 0 {
+                    TimeBadge(minutes: minutes, isQuick: summary.timeBand == .quick)
+                }
+                outcomeBadge
+            }
+            .padding(DS.Space.s)
+            .accessibilityHidden(true)
+        }
     }
 
     /// Garlic bread planned with the pasta is an add-on, not a sixth dinner. The entry says so
@@ -649,10 +674,10 @@ struct MealCard: View {
     }
 
     /// Records the cooked event and sends it right away: the API deducts the recipe from the
-    /// pantry when the event is stored.
+    /// pantry when the event is stored. "Save the rest" or "Toss it" is asked first when the
+    /// meal leaves some of something to decide about.
     private func markCooked() {
-        events.recipeCooked(entry, week: plans.week)
-        sendNow()
+        makingEntry = entry
     }
 
     /// Records that the meal wasn't made and sends it right away: the API gives back what it

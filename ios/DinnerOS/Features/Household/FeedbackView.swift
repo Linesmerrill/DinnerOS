@@ -42,8 +42,14 @@ struct FeedbackView: View {
             }
             Section {
                 LabeledContent("Version", value: Self.versionText)
+                if let email = AppVersion.current.emailURL(to: Self.supportEmail, subject: "DinnerOS Feedback") {
+                    Link(destination: email) {
+                        DSIconRow(systemImage: "envelope") { Text("Email Us") }
+                    }
+                    .accessibilityIdentifier("feedback.emailUs")
+                }
             } footer: {
-                Text("Mention this version if you write to us another way.")
+                Text("Email Us adds your app version, iOS version, and phone model.")
             }
         }
         .navigationTitle("Feedback & Bugs")
@@ -59,12 +65,11 @@ struct FeedbackView: View {
     /// Opens the TestFlight app.
     static let testFlightURL = URL(string: "itms-beta://")
 
-    static var versionText: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(version) (\(build))"
-    }
+    /// Where feedback email goes (the website's support page lists it too).
+    static let supportEmail = "support@dinneros.app"
+
+    /// "1.1.0 (124)".
+    static var versionText: String { AppVersion.current.number }
 }
 
 /// The row that opens `FeedbackView`, for the Household tab and the setup screen. Only in

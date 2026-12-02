@@ -77,11 +77,13 @@ func saveForLaterResponses(notes []SaveForLater, in Instructions) []SaveForLater
 					r.Name = st.Name
 				}
 				// The steps use less than the whole amount and Have Ready says
-				// what's left: the card's "Use" is what the steps use, so the
-				// two agree ("Use ½ Lime" beside "½ left over"; build 123,
-				// Hark's review).
+				// what's left: the card's "Use" is what the steps use, and it
+				// says what's left over in the row's words, so the card and the
+				// row tell one story ("Use ½ Lime, with ½ left over." beside
+				// "halved, ½ for step 3, ½ left over"; build 123 and build
+				// 124, Hark's reviews).
 				if use := usedText(st); use != "" && n.Save != "" && !partOf {
-					r.Text = "Use " + use + ". " + n.Save
+					r.Text = "Use " + use + ", with " + st.LeftOver.Text() + " left over. " + n.Save
 				}
 				break
 			}

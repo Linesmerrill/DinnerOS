@@ -21,8 +21,23 @@ import (
 // operator looks at it. A report counts against every copy of the recipe
 // (decision 689). Apple asks this of apps where people share content.
 
-// ReportReasons are the reasons a member can pick.
-var ReportReasons = []string{"inappropriate", "copyright", "spam", "wrong", "other"}
+// ReportReasons are the reasons a member can pick. Since build 124 the app
+// offers ReasonChoices; the rest stay for older apps.
+var ReportReasons = []string{"inappropriate_photo", "inappropriate_text", "spam", "other", "inappropriate", "copyright", "wrong"}
+
+// ReasonChoice is one reason in the app's Report and Hide picker.
+type ReasonChoice struct {
+	Value string
+	Label string
+}
+
+// ReasonChoices are the reasons the app offers, in order (build 124).
+var ReasonChoices = []ReasonChoice{
+	{"inappropriate_photo", "Inappropriate photo"},
+	{"inappropriate_text", "Inappropriate text"},
+	{"spam", "Spam"},
+	{"other", "Other"},
+}
 
 // PullAfter is how many households must report a recipe before it is hidden
 // for everyone.
@@ -50,7 +65,7 @@ type ReportStore interface {
 	// first report and created is false.
 	Add(ctx context.Context, r Report) (created bool, err error)
 	// Reporters maps each reported catalog ID to the households that
-	// reported it.
+	// reported it, leaving out SystemHouseholdID.
 	Reporters(ctx context.Context) (map[string][]string, error)
 	// All returns every report, oldest first, for the operator's list.
 	All(ctx context.Context) ([]Report, error)
@@ -62,7 +77,9 @@ func (s *Service) WithReports(r ReportStore) *Service {
 	return s
 }
 
-// Report records a household's report and hides the recipe from it.
+// Report records a household's report and hides the recipe from it: a hide
+// the household can undo (hides.go), or, without hides wired, the report
+// itself.
 func (s *Service) Report(ctx context.Context, r Report) (bool, error) {
 	if s.reports == nil {
 		return false, errors.New("catalog: reports are not wired")
@@ -79,7 +96,16 @@ func (s *Service) Report(ctx context.Context, r Report) (bool, error) {
 		return false, err
 	}
 	r.At = s.now().UTC()
-	return s.reports.Add(ctx, r)
+	created, err := s.reports.Add(ctx, r)
+	if err != nil {
+		return false, err
+	}
+	if s.hides != nil {
+		if err := s.hides.Add(ctx, Hide{HouseholdID: r.HouseholdID, UserID: r.UserID, CatalogID: r.CatalogID, At: r.At}); err != nil {
+			return created, err
+		}
+	}
+	return created, nil
 }
 
 // hidden is the set of groups (groupKey) not shown to the household. A report
@@ -107,7 +133,7 @@ func (s *Service) hidden(ctx context.Context, householdID string) map[string]boo
 			decisions = got
 		}
 	}
-	blocked := s.blockedIDs(ctx, householdID)
+	blocked := append(s.blockedIDs(ctx, householdID), s.hiddenIDs(ctx, householdID)...)
 	ids := make([]string, 0, len(reporters)+len(decisions)+len(blocked))
 	for id := range reporters {
 		ids = append(ids, id)
@@ -157,8 +183,11 @@ func (s *Service) hidden(ctx context.Context, householdID string) map[string]boo
 			}
 		}
 	}
+	// With hides wired, the household's own report hides the recipe through
+	// the hide it made, so Unhide can show it again.
+	ownReportHides := s.hides == nil
 	for g, households := range byGroup {
-		if households[householdID] || (len(households) >= PullAfter && !kept[g]) {
+		if (ownReportHides && households[householdID]) || (len(households) >= PullAfter && !kept[g]) {
 			out[g] = true
 		}
 	}
@@ -248,6 +277,9 @@ func (s *MongoReports) Add(ctx context.Context, r Report) (bool, error) {
 // Reporters implements ReportStore.
 func (s *MongoReports) Reporters(ctx context.Context) (map[string][]string, error) {
 	cur, err := s.coll.Aggregate(ctx, mongo.Pipeline{
+		// A flagged photo's report is nobody's: it never counts toward
+		// hiding a recipe for everyone.
+		{{Key: "$match", Value: bson.D{{Key: "householdId", Value: bson.D{{Key: "$ne", Value: bson.NilObjectID}}}}}},
 		{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: "$catalogId"},
 			{Key: "households", Value: bson.D{{Key: "$addToSet", Value: "$householdId"}}},

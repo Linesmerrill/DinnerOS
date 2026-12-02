@@ -29,6 +29,25 @@ enum MealCarouselLayout {
         return wideCard(in: width, whole: wholeCards(in: width))
     }
 
+    /// A meal card's photo shape: 4:3, flatter on a short screen so the card's servings control
+    /// rests above the tab bar instead of under it (Hark's build 124 review, iPhone SE: the
+    /// green Serves control sat under the tab bar with the Menu at rest). `visibleHeight` is the
+    /// Menu's height on screen, bars included; a phone's only (an iPad keeps 4:3, so pass 0).
+    static func photoAspectRatio(cardWidth: CGFloat, visibleHeight: CGFloat) -> CGFloat {
+        let standard: CGFloat = 4.0 / 3.0
+        guard cardWidth > 0, visibleHeight > 0 else { return standard }
+        let room = visibleHeight - cardChrome
+        guard room > 0 else { return flattest }
+        return min(flattest, max(standard, cardWidth / room))
+    }
+
+    /// Everything on a phone's Menu at rest besides the first card's photo, down to its servings
+    /// control: the status and tab bars, the week strip, Your Meals' title, the card's name and
+    /// stars, the control, and a little room above the tab bar.
+    static let cardChrome: CGFloat = 500
+    /// The flattest a card's photo gets.
+    static let flattest: CGFloat = 2.2
+
     /// `whole` cards after the leading margin, a gap after each, and `peek` of the next.
     private static func wideCard(in width: CGFloat, whole: Int) -> CGFloat {
         let cards = CGFloat(whole)

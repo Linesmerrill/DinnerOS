@@ -285,6 +285,15 @@ final class StartCookingQATests: XCTestCase {
         {
             let rows = first.rows.filter { $0.localizedCaseInsensitiveContains("cilantro") }
             if !rows.isEmpty { problems.append("\(tacos.name) skip cilantro, but its list has \(rows)") }
+            // The step says so plainly (Hark's build 124 review: "You skip the Cilantro." read
+            // oddly).
+            let odd = first.texts.filter { $0.contains("You skip the") }
+            if !odd.isEmpty { problems.append("\(tacos.name)’s steps still say \(odd)") }
+            let notes = first.texts.filter { $0.contains("Skipping") }
+            let saysSkipping = notes.contains { $0.contains("Skipping cilantro.") }
+            if UIDevice.current.userInterfaceIdiom == .pad, !saysSkipping {
+                problems.append("\(tacos.name)’s steps don’t say “Skipping cilantro.”: \(notes)")
+            }
             // Step 1 halves the whole lime and says where the halves go, so its 1 doesn't read as
             // all of it used against Have Ready's ½ left over (Hark's build 123 review, item 8).
             // Its row carries the Save Some for Later reminder now that it's the lime's first row.
@@ -303,8 +312,10 @@ final class StartCookingQATests: XCTestCase {
                     problems.append("\(tacos.name)’s Save Some for Later names cilantro: \(card)")
                 }
                 // One lime story (Hark's build 123 review): step 1 halves it, step 3 squeezes
-                // half, step 1 says ½ is left over, and the card uses ½.
-                if !card.contains("Lime: Use ½ Lime. Save 1 Lime for \(bowls.name)") {
+                // half, step 1 says ½ is left over, and the card uses ½ and says the same ½ is
+                // left over (build 124: "½ left over" on the row read against the card's whole
+                // limes kept for later).
+                if !card.contains("Lime: Use ½ Lime, with ½ left over. Save 1 Lime for \(bowls.name)") {
                     problems.append("\(tacos.name)’s Save Some for Later doesn’t use ½ lime: \(card)")
                 }
                 if !card.contains("Crispy Fried Onions: Use 1 of the 2 packs. Save 1 pack for \(bowls.name)") {
@@ -345,7 +356,7 @@ final class StartCookingQATests: XCTestCase {
     @MainActor
     private func cookingList(
         _ recipe: String, in app: XCUIApplication, shot: String? = nil, problems: inout [String]
-    ) -> (card: String?, rows: [String])? {
+    ) -> (card: String?, rows: [String], texts: [String])? {
         open(recipe, in: app)
         let start = app.buttons["Start Cooking"].firstMatch
         guard start.waitForExistence(timeout: 15) else { return nil }
@@ -375,15 +386,18 @@ final class StartCookingQATests: XCTestCase {
         }
         // One snapshot, walked here: asking each row for its label is a query each.
         var rows: [String] = []
+        // Every text on the screen too, for the steps' notes.
+        var texts: [String] = []
         var stack = (try? app.snapshot()).map { [$0] } ?? []
         while let element = stack.popLast() {
             stack.append(contentsOf: element.children)
             if element.identifier == QAMarkers.cookIngredient { rows.append(element.label) }
+            if element.elementType == .staticText, !element.label.isEmpty { texts.append(element.label) }
         }
         if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
         let back = backButton(app)
         if back.waitForExistence(timeout: 5) { back.tap() }
-        return (cardLabel, rows)
+        return (cardLabel, rows, texts)
     }
 
     /// Whether `element` rests whole between the cooking screen's top bar (and the fade under it)

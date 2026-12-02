@@ -33,6 +33,8 @@ struct RecipeAutopilotSection: View {
                 }
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
+                // On a recipe's page, read whole above its bottom bar's fade (`DSRestText`).
+                .dsRestText(.whole)
                 ForEach(shownMethods) { method in
                     methodRow(method)
                 }
@@ -40,6 +42,7 @@ struct RecipeAutopilotSection: View {
                     Text("Add equipment in Autopilot Preferences to mark recipes for it.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .dsRestText(.lines, font: .subheadline)
                 }
                 if let saveError {
                     FormErrorLabel(message: saveError)
@@ -69,6 +72,7 @@ struct RecipeAutopilotSection: View {
         VStack(alignment: .leading, spacing: DS.Space.xxs) {
             HStack {
                 Text("Good for \(method.label)")
+                    .dsRestText(.lines, font: .body)
                 Spacer()
                 if savingMethod == method.method {
                     ProgressView()
@@ -92,6 +96,7 @@ struct RecipeAutopilotSection: View {
             Text(explanation(method))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .dsRestText(.lines, font: .footnote)
         }
         .accessibilityElement(children: .contain)
     }

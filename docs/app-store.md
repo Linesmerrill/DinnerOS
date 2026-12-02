@@ -93,8 +93,9 @@ no ads or third-party analytics. `ios/DinnerOS/PrivacyInfo.xcprivacy` declares t
 
 Not collected: precise location, contacts, order screenshots (read on the phone and never
 sent), calendar events, health, financial info, browsing history, search history,
-diagnostics, device ID, advertising data. Photo search words pass through our server to Unsplash and
-aren't kept, so they aren't search history. A picked Unsplash photo is loaded from Unsplash.
+diagnostics, device ID, advertising data. Search the Web shows Google Images in the app: the words
+go from the phone to Google, never to us, so they aren't search history we collect. A photo picked
+there is uploaded and kept with the recipe like one from the library (Photos or Videos).
 
 ## In-app purchases
 
@@ -188,9 +189,8 @@ Connect takes for the largest iPhone and iPad. Upload in this order.
 They come from the App Review account's content (docs/review-account.md): our own eight recipes
 with credited Unsplash photos, this week planned, Walmart chosen, Autopilot set up and a local
 Plus trial. Nothing imported and no HelloFresh content. To retake them: start a local API on its
-own database with `REVIEW_ACCOUNT_*` set and a fake Unsplash run with
-`-photos docs/review-account/photos.json`, run `ReviewAccountRecipesQATests` to type the recipes
-in, plan five dinners, set Autopilot up, choose Walmart and send a local RevenueCat trial event.
+own database with `REVIEW_ACCOUNT_*` set and sign in as the review account, which the server
+seeds with the eight recipes (`api/internal/reviewaccount/recipes.json`), plan five dinners, set Autopilot up, choose Walmart and send a local RevenueCat trial event.
 Then run `StoreScreenshotsQATests` with `TEST_RUNNER_QA_REVIEW_EMAIL`,
 `TEST_RUNNER_QA_REVIEW_PASSWORD` and `TEST_RUNNER_QA_PLANNED_RECIPE="Chicken Tikka Masala"`
 (`testPhoneScreenshots` on an iPhone 17 Pro Max, `testPadScreenshots` on an iPad Pro 13-inch)

@@ -87,6 +87,15 @@ final class ShopSameAsQATests: XCTestCase {
             XCTAssertGreaterThanOrEqual(
                 range, Self.searchFieldContrast, "The search field’s “Search” is faded (brightness range \(range))")
         }
+        // The list starts just under the field: about 50 empty points sat between them on the
+        // iPad (Hark's build 124 review).
+        if UIDevice.current.userInterfaceIdiom == .pad, field.exists {
+            let first = app.staticTexts["On this week’s list"].firstMatch
+            let rows = app.cells.allElementsBoundByIndex.map(\.frame).filter { $0.minY > field.frame.maxY }
+            let top = rows.map(\.minY).min() ?? first.frame.minY
+            let gap = top - field.frame.maxY
+            XCTAssertLessThan(gap, 30, "The list starts \(Int(gap)) points under the search field")
+        }
         keep(picked, "Shop › Same As › This week, past weeks and pantry (\(mode))")
 
         // Search covers past weeks.

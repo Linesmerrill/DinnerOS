@@ -202,6 +202,81 @@ struct IngredientPeekTests {
                 rows, blocks: tall, barTop: barTop, topEdge: topEdge, restLine: restLine, allowed: -500...500) == nil)
     }
 
+    /// A shared recipe's page that came to rest with the Ingredients heading cut by the top bar
+    /// moves to show it whole under the bar, though Add to Library's fade needs no solid part
+    /// there (Hark's build 123 review, round 12, item 8: an iPad in landscape).
+    @Test func aHeadingCutByTheTopBarComesWhole() {
+        let topEdge: CGFloat = 130
+        let restLine = topEdge + IngredientPeek.freeRestInset
+        let heading: ClosedRange<CGFloat> = (topEdge - 12)...(topEdge + 16)
+        let rows = IngredientPeek.laidOut(
+            Array(repeating: IngredientPeek.Shape(height: 46, nameOffset: 22), count: 3), rowGap: 16,
+            from: heading.upperBound + 16)
+        let blocks = [heading] + rows.map { $0.top...$0.bottom }
+        // Rows ending well above the bar: no solid part either way.
+        let barTop: CGFloat = 900
+        #expect(IngredientPeek.fit(rows, barTop: barTop).isClean)
+        let shift = IngredientPeek.freeShift(
+            rows, blocks: blocks, barTop: barTop, topEdge: topEdge, restLine: restLine, allowed: -500...500)
+        #expect(shift.map { abs($0 - (heading.lowerBound - restLine)) < 0.01 } == true)
+        // Nothing cut and nothing to fix: it stays.
+        let whole = [(restLine)...(restLine + 28)] + rows.map { ($0.top + 20)...($0.bottom + 20) }
+        #expect(
+            IngredientPeek.freeShift(
+                rows.map { $0.moved(by: 20) }, blocks: whole, barTop: barTop, topEdge: topEdge, restLine: restLine,
+                allowed: -500...500) == nil)
+    }
+
+    /// A long name wraps at the usual size ("Shawarma Seasoning Blend" on an SE): its taller
+    /// row keeps its own shape, and the spacing still finds stops with the next name above the fade.
+    @Test func aTwoLineNameKeepsItsOwnShape() {
+        var shapes = Array(repeating: recipeShape, count: 12)
+        shapes[5] = IngredientPeek.Shape(height: 66, nameOffset: 44)
+        let settled = IngredientPeek.Shape.settled(shapes)
+        #expect(settled[5] == shapes[5])
+        #expect(settled[0] == recipeShape)
+        for span in stride(from: CGFloat(300), through: 700, by: 25) {
+            let gap = IngredientPeek.rowGap(settled, restSpan: span)
+            #expect(IngredientPeek.rowGapRange.contains(gap))
+        }
+        // Closer on both sides of it, by half its extra 18 points each, so the rows after it
+        // stand where they would without it and stay in step with the bar.
+        let gaps = IngredientPeek.gaps(settled, rowGap: 14)
+        #expect(gaps[4] == 5 && gaps[5] == 5)
+        #expect(gaps[0] == 14 && gaps[10] == 14)
+        let rows = IngredientPeek.laidOut(settled, rowGap: 14, from: 0)
+        let plain = IngredientPeek.laidOut(Array(repeating: recipeShape, count: 12), rowGap: 14, from: 0)
+        #expect(rows[6].top == plain[6].top)
+        #expect(rows[11].top == plain[11].top)
+        // Never closer than the least gap.
+        #expect(IngredientPeek.gaps(settled, rowGap: 9).allSatisfy { $0 >= IngredientPeek.minRowGap })
+    }
+
+    /// With a two-line name in the list, some stops can't be clean: a stop moves to the nearest
+    /// one with plainly less solid instead, and never to one with more.
+    @Test func withNoCleanStopTheLeastSolidOneIsTaken() {
+        var shapes = Array(repeating: recipeShape, count: 14)
+        shapes[4] = IngredientPeek.Shape(height: 66, nameOffset: 44)
+        let restLine: CGFloat = 100
+        var moved = 0
+        for span in stride(from: CGFloat(300), through: 420, by: 2) {
+            for start in stride(from: CGFloat(0), through: 200, by: 7) {
+                let rows = IngredientPeek.laidOut(shapes, rowGap: 14, from: restLine - start)
+                let barTop = restLine + span
+                let here = IngredientPeek.fit(rows, barTop: barTop).solid
+                guard
+                    let shift = IngredientPeek.restShift(
+                        rows, barTop: barTop, restLine: restLine, allowed: -500...500,
+                        maxShift: IngredientPeek.maxRestShift)
+                else { continue }
+                let there = IngredientPeek.fit(rows.map { $0.moved(by: -shift) }, barTop: barTop).solid
+                #expect(there < 0.5 || there < here - IngredientPeek.leastSolidGain, "span \(span) start \(start)")
+                if there >= 0.5 { moved += 1 }
+            }
+        }
+        #expect(moved > 0)
+    }
+
     // MARK: Spacing
 
     /// On every screen height, the row gap puts every stop's bar edge on a row's amount, so no

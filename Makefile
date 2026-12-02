@@ -60,6 +60,19 @@ ios-test: ## Run iOS unit tests on the simulator
 	# and a failing one look identical to anything reading the output.
 	xcodebuild -project $(IOS_DIR)/DinnerOS.xcodeproj -scheme $(IOS_SCHEME) -destination '$(IOS_DESTINATION)' test CODE_SIGNING_ALLOWED=NO
 
+# --- Version ------------------------------------------------------------------
+
+.PHONY: version version-check version-bump
+version: ## Print the app version (VERSION at the repo root)
+	@python3 scripts/version.py
+
+version-check: ## Fail if VERSION and the Xcode MARKETING_VERSION disagree
+	python3 scripts/version.py check
+
+version-bump: ## Bump the app version: make version-bump PART=patch|minor|major
+	@[ -n "$(PART)" ] || { echo "Say which part: make version-bump PART=patch, PART=minor or PART=major"; exit 1; }
+	python3 scripts/version.py bump $(PART)
+
 .PHONY: docs-check
 website-assets: ## Fingerprint the website's CSS and JS after editing them
 	python3 scripts/website-assets.py

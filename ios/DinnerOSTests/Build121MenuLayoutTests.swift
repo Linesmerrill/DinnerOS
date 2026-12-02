@@ -177,6 +177,13 @@ struct Build121MenuLayoutTests {
         #expect(MenuFormat.addMealsYourselfHint == "You can also add meals yourself below.")
     }
 
+    /// A household with no recipes isn't told to add meals "below", where All Meals says No
+    /// Recipes Yet (Hark's build 124 review).
+    @Test func theEmptyWeekHintMatchesAnEmptyLibrary() {
+        #expect(MenuFormat.addMealsHint(libraryIsEmpty: false) == "You can also add meals yourself below.")
+        #expect(MenuFormat.addMealsHint(libraryIsEmpty: true) == "Add a recipe to plan meals yourself.")
+    }
+
     // MARK: - The bell (QA: iPhone Duo)
 
     /// A badge must not make the bell wider: on the iPhone Duo's cover screen a wider bell no

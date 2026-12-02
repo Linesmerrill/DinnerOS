@@ -13,7 +13,9 @@ import (
 // rest keep their order behind them.
 func TestChefsPicksLeadsWithPhotosAndTimes(t *testing.T) {
 	card := func(name, image string, prep int) Result {
-		return Result{Recipe: Recipe{ID: name, Content: recipes.Recipe{Name: name, ImageURL: image, PrepMinutes: prep}}}
+		// A photo counts once it has passed the explicit-image check.
+		check := PhotoCheck{ImageURL: image, Status: PhotoPassed}
+		return Result{Recipe: Recipe{ID: name, Content: recipes.Recipe{Name: name, ImageURL: image, PrepMinutes: prep}, PhotoCheck: check}}
 	}
 	pool := []Result{
 		card("No Photo", "", 20),

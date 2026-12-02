@@ -69,24 +69,11 @@ struct MainTabView: View {
             shopping.setPermissions(
                 canEdit: access?.can(.shoppingEdit) == true, canConfirm: access?.can(.pantryEdit) == true)
         }
-        // A widget: open the meal it shows, plan the week, or go to Shop.
-        .onChange(of: router?.widgetLink, initial: true) { _, link in
-            guard let link else { return }
-            router?.widgetLink = nil
-            switch link {
-            case .recipe(let id, let name):
-                tabs.selection = .menu
-                tabs.menuPath = NavigationPath([RecipeSummary.placeholder(id: id, name: name, imageURLString: nil)])
-            case .autopilot:
-                tabs.selection = .menu
-                tabs.menuPath = NavigationPath()
-                router?.planWeekRequested = true
-            case .shop:
-                tabs.selection = .shop
-            case .menu:
-                tabs.selection = .menu
-                tabs.menuPath = NavigationPath()
-            }
+        // A quick action, a widget or a link: close what's open and go there, once. It waits
+        // here through sign-in, Face ID at launch and household setup (this view isn't up until
+        // they're done), so `initial` opens it as soon as the tabs show.
+        .onChange(of: router?.pendingDestination, initial: true) { _, _ in
+            openPendingDestination()
         }
         // Siri planned a week: the Menu tab opens its suggestions.
         .onChange(of: router?.autopilotReviewWeek, initial: true) { _, week in
@@ -205,6 +192,30 @@ struct MainTabView: View {
         let destination = NotificationRouting.destination(for: route)
         Task { await tabs.open(destination) }
         push.finishOpening(route)
+    }
+
+    /// Opens what the router is holding (`AppIntentRouter.take()`): every sheet closes, the tab's
+    /// stack goes back to its first screen, and the destination opens on it. A sheet with unsaved
+    /// changes stays open instead, and the destination is dropped.
+    private func openPendingDestination() {
+        guard let router, let destination = router.take() else { return }
+        let closingASheet = Self.isPresentingSomething
+        router.dismissSheets()
+        let tabs = tabs
+        Task {
+            // Let a closing sheet finish first, so Add a Recipe's can open.
+            if closingASheet { try? await Task.sleep(for: .milliseconds(600)) }
+            tabs.open(destination)
+            if destination == .autopilot { router.planWeekRequested = true }
+        }
+    }
+
+    /// Whether a sheet or cover is up over the tabs.
+    private static var isPresentingSomething: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 
     /// Swiping the question away is "Not yet".
