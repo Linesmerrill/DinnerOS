@@ -39,11 +39,13 @@ final class ShopBottomBarQATests: XCTestCase {
                     name, ingredients: items, steps: ["Prep everything.", "Cook and serve."], cuisine: "American")
                 try await own.plan(id, weeksAhead: 0)
             }
-            // One line with a product, so Open in Walmart shows.
-            let spaghetti = try await own.groceryItems(weeksAhead: 0).first { $0.name == "Spaghetti" }
-            let key = try XCTUnwrap(spaghetti?.key, "Spaghetti isn’t on the grocery list")
-            try await own.chooseWalmartProduct(
-                key: key, productID: "900000002", name: "Great Value Spaghetti", size: "16", unit: "oz")
+            // Every line with a product, as on Merrill's phone: no "Choose Products" section
+            // above the first meal, so a small iPhone has room for it whole.
+            for (index, item) in try await own.groceryItems(weeksAhead: 0).enumerated() {
+                try await own.chooseWalmartProduct(
+                    key: item.key, productID: "\(900_000_101 + index)", name: "Great Value \(item.name)", size: "1",
+                    unit: "each")
+            }
         }
         let app = launchSignedIn(as: own, environment: ["QA_FAKE_WALMART": "1"])
         app.buttons["Shop"].firstMatch.tap()
