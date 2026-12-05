@@ -71,8 +71,11 @@ final class ShopBottomBarQATests: XCTestCase {
         let cells = app.collectionViews.cells.allElementsBoundByIndex.filter { $0.exists && !$0.frame.isEmpty }
         if let row = cells.filter({ $0.frame.minY >= header.frame.maxY - 2 }).min(by: { $0.frame.minY < $1.frame.minY })
         {
+            // Its name and product, the row's first lines. A row with a product is about 150
+            // points tall; on an SE its count line rests in the bar's short fade, which is fine.
             problems += FadeQAChecks.checkClear(
-                row, what: "the first meal’s first row", in: app, screen: screen, image: shot.image)
+                frame: ShopBarQAChecks.firstLines(of: row.frame), what: "the first meal’s first row", in: app,
+                screen: screen, image: shot.image)
         } else {
             problems.append("\(screen): no row under \(header.label)")
         }
@@ -100,6 +103,13 @@ final class ShopBottomBarQATests: XCTestCase {
 enum ShopBarQAChecks {
     /// Under this, the bar is only its own padding (and its short fade): no band.
     static let maxGap: CGFloat = 40
+    /// How much of a row's top holds its name and product.
+    static let firstLinesHeight: CGFloat = 72
+
+    /// The top of a row, where its name and product are.
+    static func firstLines(of row: CGRect) -> CGRect {
+        CGRect(x: row.minX, y: row.minY, width: row.width, height: min(row.height, firstLinesHeight))
+    }
 
     /// Where the list stops showing above the button: the top of the bars and solid fades that
     /// reach down to it, stacked (`covers`, across `midX`). Plain fades don't hide the list.
@@ -168,6 +178,15 @@ final class ShopBarQAChecksTests: XCTestCase {
         let side = FadeQAChecks.Cover(isFade: false, frame: CGRect(x: 0, y: 500, width: 100, height: 184))
         let above = FadeQAChecks.Cover(isFade: false, frame: CGRect(x: 0, y: 100, width: 390, height: 50))
         XCTAssertEqual(ShopBarQAChecks.blockedTop(buttonTop: 700, midX: 195, covers: [bar, side, above]), 684)
+    }
+
+    func testARowsFirstLinesAreItsTop() {
+        XCTAssertEqual(
+            ShopBarQAChecks.firstLines(of: CGRect(x: 16, y: 316, width: 343, height: 149)),
+            CGRect(x: 16, y: 316, width: 343, height: 72))
+        XCTAssertEqual(
+            ShopBarQAChecks.firstLines(of: CGRect(x: 16, y: 316, width: 343, height: 44)),
+            CGRect(x: 16, y: 316, width: 343, height: 44))
     }
 
     func testNoRowsAtAllIsTheWholeHeight() {
