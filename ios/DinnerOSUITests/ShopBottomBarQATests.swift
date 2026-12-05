@@ -43,8 +43,8 @@ final class ShopBottomBarQATests: XCTestCase {
             // above the first meal, so a small iPhone has room for it whole.
             for (index, item) in try await own.groceryItems(weeksAhead: 0).enumerated() {
                 try await own.chooseWalmartProduct(
-                    key: item.key, productID: "\(900_000_101 + index)", name: "Great Value \(item.name)", size: "1",
-                    unit: "each")
+                    key: item.key, productID: "\(900_000_101 + index)", name: "Great Value \(item.name)", size: "16",
+                    unit: "oz")
             }
         }
         let app = launchSignedIn(as: own, environment: ["QA_FAKE_WALMART": "1"])
