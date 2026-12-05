@@ -7,7 +7,7 @@ submitted; Merrill decides when to send a build for review.
 
 | Field | Draft |
 |---|---|
-| Name (30) | DinnerOS |
+| Name (30) | DinnerOS: Meal Planner & List |
 | Subtitle (30) | Dinner Ideas, Recipes & Pantry |
 | Category | Food & Drink (primary), Lifestyle (secondary) |
 | Support URL | https://dinneros.app/support/ |
