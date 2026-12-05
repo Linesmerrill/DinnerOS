@@ -80,6 +80,27 @@ func (h *harness) months(id string) []FreeMonth {
 	return m
 }
 
+// stored lists every month of a household, held ones too.
+func (h *harness) stored(id string) []FreeMonth {
+	h.t.Helper()
+	m, err := h.offers.Months(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return m
+}
+
+// countState counts a household's stored months in state.
+func (h *harness) countState(id string, state FreeMonthState) int {
+	n := 0
+	for _, m := range h.stored(id) {
+		if m.State == state {
+			n++
+		}
+	}
+	return n
+}
+
 // readyMonths counts a household's months with a code.
 func (h *harness) readyMonths(id string) int {
 	n := 0
@@ -289,8 +310,13 @@ func TestReferralMonthsAreCapped(t *testing.T) {
 		h.setUp(id)
 		h.oneReadyMonth(id)
 	}
-	if n := len(h.months(hh)); n != MaxReferralMonths {
+	// Every month is recorded; one has a code, and the rest are held:
+	// Apple takes one code per offer per customer (decision 772).
+	if n := len(h.stored(hh)); n != MaxReferralMonths {
 		t.Errorf("sharer has %d months, want %d", n, MaxReferralMonths)
+	}
+	if r, held := h.countState(hh, MonthReady), h.countState(hh, MonthHeld); r != 1 || held != MaxReferralMonths-1 {
+		t.Errorf("sharer has %d ready and %d held, want 1 and %d", r, held, MaxReferralMonths-1)
 	}
 	info, _ := s.Referral(ctx, hh)
 	if info.MonthsLeft != 0 || info.Rewarded != MaxReferralMonths {

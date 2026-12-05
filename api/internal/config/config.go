@@ -147,6 +147,9 @@ type Config struct {
 	// SIWA is the Sign in with Apple key that revokes a user's Apple
 	// sign-in when they delete their account. Unset leaves revocation off.
 	SIWA SIWA
+	// OfferCodes is the free month code refill and its admin token
+	// (decision 772).
+	OfferCodes OfferCodes
 }
 
 // APNs holds the token-based APNs credentials (docs/deployment.md#push-notifications).
@@ -315,6 +318,8 @@ func (c Config) LogValue() slog.Value {
 		slog.String("apnsKeyId", c.APNs.KeyID),
 		slog.String("apnsTopic", c.APNs.Topic),
 		slog.String("signInWithAppleRevocation", c.SIWA.logState()),
+		slog.String("offerCodeRefill", c.OfferCodes.logState()),
+		slog.Bool("offerCodesAdminToken", c.OfferCodes.AdminToken != ""),
 		slog.Bool("deviceCheckEnabled", c.DeviceCheck.Enabled()),
 		slog.String("deviceCheckKeyId", c.DeviceCheck.KeyID),
 		slog.Any("referrals", c.Referrals),
@@ -407,6 +412,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	errs = append(errs, loadAPNs(&cfg, get)...)
 	errs = append(errs, loadSIWA(&cfg, get)...)
+	errs = append(errs, loadOfferCodes(&cfg, get)...)
 	errs = append(errs, loadReferrals(&cfg, get)...)
 	errs = append(errs, loadBeta(&cfg, get)...)
 	cfg.GoogleVisionAPIKey = strings.TrimSpace(get("GOOGLE_VISION_API_KEY", ""))

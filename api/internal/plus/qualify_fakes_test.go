@@ -2,6 +2,7 @@ package plus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -465,11 +466,16 @@ type memoryNotifier struct {
 	mu   sync.Mutex
 	sent []notifications.New
 	keys map[string]bool
+	// fail makes Create fail, like a push service that is down.
+	fail bool
 }
 
 func (m *memoryNotifier) Create(_ context.Context, in notifications.New) (notifications.Notification, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail {
+		return notifications.Notification{}, false, errors.New("notifications are down")
+	}
 	if m.keys == nil {
 		m.keys = map[string]bool{}
 	}

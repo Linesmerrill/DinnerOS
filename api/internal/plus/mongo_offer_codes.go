@@ -19,8 +19,12 @@ const (
 	OfferCodesCollection = "plus_offer_codes"
 	// FreeMonthsCollection is one document per month a household earned.
 	FreeMonthsCollection = "plus_free_months"
-	// OfferAlertsCollection remembers whether the run-dry email went out.
+	// OfferAlertsCollection remembers whether the run-dry email went out,
+	// and when each daily alert last did.
 	OfferAlertsCollection = "plus_offer_code_alerts"
+	// OfferBatchesCollection is one document per Apple batch the API made
+	// or imported (decision 772). Never a code.
+	OfferBatchesCollection = "plus_offer_code_batches"
 )
 
 // Code states in the pool.
@@ -49,6 +53,11 @@ func OfferCodeIndexes() []mongodb.IndexSet {
 			{Keys: bson.D{{Key: "state", Value: 1}, {Key: "expiresAt", Value: 1}}, Options: options.Index().SetName("state_expiresAt")},
 			{Keys: bson.D{{Key: "householdId", Value: 1}}, Options: options.Index().SetName("householdId").
 				SetPartialFilterExpression(exists("householdId"))},
+			// One code per household per offer, ever (decision 772): Apple
+			// takes only one. Set when a code is given; cleared when it ran
+			// out unused or went back to the pool.
+			{Keys: bson.D{{Key: "holderOffer", Value: 1}}, Options: options.Index().SetUnique(true).SetName("holderOffer_unique").
+				SetPartialFilterExpression(exists("holderOffer"))},
 		}},
 		{Collection: FreeMonthsCollection, Indexes: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "key", Value: 1}}, Options: options.Index().SetUnique(true).SetName("key_unique")},
@@ -60,7 +69,7 @@ func OfferCodeIndexes() []mongodb.IndexSet {
 
 // MongoOfferCodes is the MongoDB OfferCodeStore.
 type MongoOfferCodes struct {
-	codes, months, alerts *mongo.Collection
+	codes, months, alerts, batches, referrals *mongo.Collection
 }
 
 var _ OfferCodeStore = (*MongoOfferCodes)(nil)
@@ -69,7 +78,8 @@ var _ OfferCodeStore = (*MongoOfferCodes)(nil)
 func NewMongoOfferCodes(db *mongo.Database) *MongoOfferCodes {
 	return &MongoOfferCodes{
 		codes: db.Collection(OfferCodesCollection), months: db.Collection(FreeMonthsCollection),
-		alerts: db.Collection(OfferAlertsCollection),
+		alerts: db.Collection(OfferAlertsCollection), batches: db.Collection(OfferBatchesCollection),
+		referrals: db.Collection(ReferralsCollection),
 	}
 }
 
@@ -77,12 +87,17 @@ type offerCodeDoc struct {
 	ID  bson.ObjectID `bson:"_id,omitempty"`
 	Key string        `bson:"key"`
 	// Code is unset once it's redeemed or ran out; Key stays.
-	Code        string         `bson:"code,omitempty"`
-	Offer       string         `bson:"offer"`
-	Batch       string         `bson:"batch"`
-	ExpiresAt   time.Time      `bson:"expiresAt"`
-	ImportedAt  time.Time      `bson:"importedAt"`
-	State       string         `bson:"state"`
+	Code       string    `bson:"code,omitempty"`
+	Offer      string    `bson:"offer"`
+	Batch      string    `bson:"batch"`
+	ExpiresAt  time.Time `bson:"expiresAt"`
+	ImportedAt time.Time `bson:"importedAt"`
+	// RedeemableAt is when Apple takes the code; absent means at once.
+	RedeemableAt *time.Time `bson:"redeemableAt,omitempty"`
+	State        string     `bson:"state"`
+	// HolderOffer is "<household>:<offer>" while a household holds or used
+	// the code: unique, so a household never gets two from one offer.
+	HolderOffer *string        `bson:"holderOffer,omitempty"`
 	HouseholdID *bson.ObjectID `bson:"householdId,omitempty"`
 	MonthID     *bson.ObjectID `bson:"monthId,omitempty"`
 	GivenAt     *time.Time     `bson:"givenAt,omitempty"`
@@ -103,6 +118,7 @@ type freeMonthDoc struct {
 	CodeExpiresAt *time.Time     `bson:"codeExpiresAt,omitempty"`
 	RevealedAt    *time.Time     `bson:"revealedAt,omitempty"`
 	RedeemedAt    *time.Time     `bson:"redeemedAt,omitempty"`
+	NotifiedAt    *time.Time     `bson:"notifiedAt,omitempty"`
 }
 
 func (d freeMonthDoc) month() FreeMonth {
@@ -110,7 +126,7 @@ func (d freeMonthDoc) month() FreeMonth {
 		ID: d.ID.Hex(), HouseholdID: d.HouseholdID.Hex(), ReferralID: d.ReferralID, Role: d.Role,
 		EarnedAt: d.EarnedAt.UTC(), State: FreeMonthState(d.State),
 		GivenAt: timeOrZero(d.GivenAt), CodeExpiresAt: timeOrZero(d.CodeExpiresAt),
-		RevealedAt: timeOrZero(d.RevealedAt), RedeemedAt: timeOrZero(d.RedeemedAt),
+		RevealedAt: timeOrZero(d.RevealedAt), RedeemedAt: timeOrZero(d.RedeemedAt), NotifiedAt: timeOrZero(d.NotifiedAt),
 	}
 }
 
@@ -169,38 +185,53 @@ func (s *MongoOfferCodes) Owed(ctx context.Context, limit int) ([]FreeMonth, err
 
 // Give implements OfferCodeStore. The code is taken by one findOneAndUpdate
 // on an available code; the unique monthId index means a month racing
-// itself keeps the first code, and the loser's update changes nothing.
-func (s *MongoOfferCodes) Give(ctx context.Context, monthID string, now, notBefore time.Time) (bool, error) {
+// itself keeps the first code, and the unique holderOffer index means two
+// months of one household racing never both keep a code from one offer.
+func (s *MongoOfferCodes) Give(ctx context.Context, monthID string, now, notBefore time.Time) (GiveResult, error) {
 	mid, err := mongodb.ParseID(monthID)
 	if err != nil {
-		return false, ErrFreeMonthNotFound
+		return GiveEmpty, ErrFreeMonthNotFound
 	}
-	for range 3 {
+	for range 4 {
 		// A code already given (by a racing call, or one cut off before it
 		// marked the month) is the month's.
 		var have offerCodeDoc
 		err := s.codes.FindOne(ctx, bson.D{{Key: "monthId", Value: mid}}).Decode(&have)
 		if err == nil {
-			return true, s.markGiven(ctx, mid, have)
+			return GiveGiven, s.markGiven(ctx, mid, have)
 		}
 		if !errors.Is(err, mongo.ErrNoDocuments) {
-			return false, fmt.Errorf("find given code: %w", err)
+			return GiveEmpty, fmt.Errorf("find given code: %w", err)
 		}
 		var m freeMonthDoc
 		err = s.months.FindOne(ctx, bson.D{{Key: "_id", Value: mid}}).Decode(&m)
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			return false, ErrFreeMonthNotFound
+			return GiveEmpty, ErrFreeMonthNotFound
 		}
 		if err != nil {
-			return false, fmt.Errorf("read free month: %w", err)
+			return GiveEmpty, fmt.Errorf("read free month: %w", err)
 		}
-		if m.State != string(MonthOwed) {
-			return true, nil
+		switch FreeMonthState(m.State) {
+		case MonthOwed, MonthHeld:
+		default:
+			return GiveGiven, nil
 		}
 		hid := m.HouseholdID
+		used, err := s.usedOffers(ctx, hid, mid)
+		if err != nil {
+			return GiveEmpty, err
+		}
+		filter := bson.D{
+			{Key: "state", Value: codeAvailable},
+			{Key: "expiresAt", Value: bson.D{{Key: "$gt", Value: notBefore.UTC()}}},
+			// Apple may not take a code from a batch under an hour old.
+			{Key: "redeemableAt", Value: bson.D{{Key: "$not", Value: bson.D{{Key: "$gt", Value: now.UTC()}}}}},
+		}
+		if len(used) > 0 {
+			filter = append(filter, bson.E{Key: "offer", Value: bson.D{{Key: "$nin", Value: used}}})
+		}
 		var got offerCodeDoc
-		err = s.codes.FindOneAndUpdate(ctx,
-			bson.D{{Key: "state", Value: codeAvailable}, {Key: "expiresAt", Value: bson.D{{Key: "$gt", Value: notBefore.UTC()}}}},
+		err = s.codes.FindOneAndUpdate(ctx, filter,
 			bson.D{{Key: "$set", Value: bson.D{
 				{Key: "state", Value: codeGiven}, {Key: "householdId", Value: hid}, {Key: "monthId", Value: mid},
 				{Key: "givenAt", Value: now.UTC()},
@@ -209,16 +240,65 @@ func (s *MongoOfferCodes) Give(ctx context.Context, monthID string, now, notBefo
 				SetReturnDocument(options.After)).Decode(&got)
 		switch {
 		case errors.Is(err, mongo.ErrNoDocuments):
-			return false, nil
+			if len(used) == 0 {
+				return GiveEmpty, nil
+			}
+			// Codes the household can't use don't count: it waits, held,
+			// for a code from another offer.
+			return GiveHeld, s.hold(ctx, mid)
 		case mongo.IsDuplicateKeyError(err):
 			// Another call gave this month a code first: use that one.
 			continue
 		case err != nil:
-			return false, fmt.Errorf("take offer code: %w", err)
+			return GiveEmpty, fmt.Errorf("take offer code: %w", err)
 		}
-		return true, s.markGiven(ctx, mid, got)
+		// Claim the household's one code from this offer. If another month
+		// of the household claimed this offer first, the code goes back to
+		// the pool and the loop looks again.
+		holder := hid.Hex() + ":" + got.Offer
+		_, err = s.codes.UpdateOne(ctx, bson.D{{Key: "_id", Value: got.ID}}, bson.D{{Key: "$set", Value: bson.D{{Key: "holderOffer", Value: holder}}}})
+		if mongo.IsDuplicateKeyError(err) {
+			if _, err := s.codes.UpdateOne(ctx, bson.D{{Key: "_id", Value: got.ID}, {Key: "monthId", Value: mid}}, bson.D{
+				{Key: "$set", Value: bson.D{{Key: "state", Value: codeAvailable}}},
+				{Key: "$unset", Value: bson.D{{Key: "householdId", Value: ""}, {Key: "monthId", Value: ""}, {Key: "givenAt", Value: ""}}},
+			}); err != nil {
+				return GiveEmpty, fmt.Errorf("return offer code: %w", err)
+			}
+			continue
+		}
+		if err != nil {
+			return GiveEmpty, fmt.Errorf("claim offer code: %w", err)
+		}
+		return GiveGiven, s.markGiven(ctx, mid, got)
 	}
-	return false, errors.New("plus: could not give a free month code")
+	return GiveEmpty, errors.New("plus: could not give a free month code")
+}
+
+// usedOffers lists the offers the household holds or used a code from, for
+// months other than mid.
+func (s *MongoOfferCodes) usedOffers(ctx context.Context, hid, mid bson.ObjectID) ([]string, error) {
+	res := s.codes.Distinct(ctx, "offer", bson.D{
+		{Key: "householdId", Value: hid},
+		{Key: "state", Value: bson.D{{Key: "$in", Value: bson.A{codeGiven, codeRedeemed}}}},
+		{Key: "monthId", Value: bson.D{{Key: "$ne", Value: mid}}},
+	})
+	if err := res.Err(); err != nil {
+		return nil, fmt.Errorf("list used offers: %w", err)
+	}
+	var used []string
+	if err := res.Decode(&used); err != nil {
+		return nil, fmt.Errorf("decode used offers: %w", err)
+	}
+	return used, nil
+}
+
+func (s *MongoOfferCodes) hold(ctx context.Context, mid bson.ObjectID) error {
+	_, err := s.months.UpdateOne(ctx, bson.D{{Key: "_id", Value: mid}, {Key: "state", Value: string(MonthOwed)}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "state", Value: string(MonthHeld)}}}})
+	if err != nil {
+		return fmt.Errorf("hold free month: %w", err)
+	}
+	return nil
 }
 
 func (s *MongoOfferCodes) markGiven(ctx context.Context, mid bson.ObjectID, c offerCodeDoc) error {
@@ -227,7 +307,8 @@ func (s *MongoOfferCodes) markGiven(ctx context.Context, mid bson.ObjectID, c of
 		t := time.Now().UTC()
 		given = &t
 	}
-	_, err := s.months.UpdateOne(ctx, bson.D{{Key: "_id", Value: mid}, {Key: "state", Value: string(MonthOwed)}},
+	waiting := bson.D{{Key: "$in", Value: bson.A{string(MonthOwed), string(MonthHeld)}}}
+	_, err := s.months.UpdateOne(ctx, bson.D{{Key: "_id", Value: mid}, {Key: "state", Value: waiting}},
 		bson.D{{Key: "$set", Value: bson.D{
 			{Key: "state", Value: string(MonthReady)}, {Key: "codeId", Value: c.ID}, {Key: "givenAt", Value: given.UTC()},
 			{Key: "codeExpiresAt", Value: c.ExpiresAt.UTC()},
@@ -236,6 +317,34 @@ func (s *MongoOfferCodes) markGiven(ctx context.Context, mid bson.ObjectID, c of
 		return fmt.Errorf("mark free month ready: %w", err)
 	}
 	return nil
+}
+
+// Held implements OfferCodeStore.
+func (s *MongoOfferCodes) Held(ctx context.Context, limit int) ([]FreeMonth, error) {
+	return s.findMonths(ctx, bson.D{{Key: "state", Value: string(MonthHeld)}},
+		options.Find().SetSort(bson.D{{Key: "earnedAt", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(int64(limit)))
+}
+
+// MarkNotified implements OfferCodeStore.
+func (s *MongoOfferCodes) MarkNotified(ctx context.Context, monthID string, at time.Time) error {
+	mid, err := mongodb.ParseID(monthID)
+	if err != nil {
+		return nil
+	}
+	_, err = s.months.UpdateOne(ctx, bson.D{{Key: "_id", Value: mid}, {Key: "notifiedAt", Value: bson.D{{Key: "$exists", Value: false}}}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "notifiedAt", Value: at.UTC()}}}})
+	if err != nil {
+		return fmt.Errorf("mark free month notified: %w", err)
+	}
+	return nil
+}
+
+// Unnotified implements OfferCodeStore.
+func (s *MongoOfferCodes) Unnotified(ctx context.Context, before time.Time, limit int) ([]FreeMonth, error) {
+	return s.findMonths(ctx, bson.D{
+		{Key: "state", Value: string(MonthReady)}, {Key: "notifiedAt", Value: bson.D{{Key: "$exists", Value: false}}},
+		{Key: "givenAt", Value: bson.D{{Key: "$lt", Value: before.UTC()}}},
+	}, options.Find().SetSort(bson.D{{Key: "earnedAt", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(int64(limit)))
 }
 
 // ExpiredGiven implements OfferCodeStore.
@@ -253,7 +362,7 @@ func (s *MongoOfferCodes) Requeue(ctx context.Context, monthID string, now time.
 	}
 	if _, err := s.codes.UpdateOne(ctx, bson.D{{Key: "monthId", Value: mid}}, bson.D{
 		{Key: "$set", Value: bson.D{{Key: "state", Value: codeExpired}, {Key: "expiredAt", Value: now.UTC()}}},
-		{Key: "$unset", Value: bson.D{{Key: "monthId", Value: ""}, {Key: "code", Value: ""}}},
+		{Key: "$unset", Value: bson.D{{Key: "monthId", Value: ""}, {Key: "code", Value: ""}, {Key: "holderOffer", Value: ""}}},
 	}); err != nil {
 		return fmt.Errorf("retire expired code: %w", err)
 	}
@@ -345,11 +454,16 @@ func (s *MongoOfferCodes) Import(ctx context.Context, codes []string, b OfferBat
 	if len(codes) == 0 {
 		return res, nil
 	}
+	var redeemable *time.Time
+	if !b.RedeemableAt.IsZero() {
+		t := b.RedeemableAt.UTC()
+		redeemable = &t
+	}
 	docs := make([]any, 0, len(codes))
 	for _, c := range codes {
 		docs = append(docs, offerCodeDoc{
 			ID: bson.NewObjectID(), Key: OfferCodeKey(c), Code: c, Offer: b.Offer, Batch: b.Batch,
-			ExpiresAt: b.ExpiresAt.UTC(), ImportedAt: now.UTC(), State: codeAvailable,
+			ExpiresAt: b.ExpiresAt.UTC(), ImportedAt: now.UTC(), State: codeAvailable, RedeemableAt: redeemable,
 		})
 	}
 	_, err := s.codes.InsertMany(ctx, docs, options.InsertMany().SetOrdered(false))
@@ -388,6 +502,11 @@ func (s *MongoOfferCodes) Stock(ctx context.Context, now time.Time) (OfferStock,
 			{Key: "revealed", Value: bson.D{{Key: "$sum", Value: bson.D{{Key: "$cond", Value: bson.A{
 				bson.D{{Key: "$gt", Value: bson.A{"$revealedAt", nil}}}, 1, 0,
 			}}}}}},
+			// Codes Apple may not take yet. A missing redeemableAt is null,
+			// which sorts before any date.
+			{Key: "notReady", Value: bson.D{{Key: "$sum", Value: bson.D{{Key: "$cond", Value: bson.A{
+				bson.D{{Key: "$gt", Value: bson.A{"$redeemableAt", now.UTC()}}}, 1, 0,
+			}}}}}},
 		}}},
 		{{Key: "$sort", Value: bson.D{{Key: "_id.expiresAt", Value: 1}, {Key: "_id.batch", Value: 1}}}},
 	})
@@ -403,6 +522,7 @@ func (s *MongoOfferCodes) Stock(ctx context.Context, now time.Time) (OfferStock,
 		} `bson:"_id"`
 		N        int `bson:"n"`
 		Revealed int `bson:"revealed"`
+		NotReady int `bson:"notReady"`
 	}
 	if err := cur.All(ctx, &groups); err != nil {
 		return out, fmt.Errorf("decode offer code counts: %w", err)
@@ -422,7 +542,13 @@ func (s *MongoOfferCodes) Stock(ctx context.Context, now time.Time) (OfferStock,
 		case codeAvailable:
 			if g.ID.ExpiresAt.After(usable) {
 				b.Available += g.N
+				b.NotYetReady += g.NotReady
 				out.Available += g.N
+				out.NotYetReady += g.NotReady
+				out.Ready += g.N - g.NotReady
+				if g.ID.ExpiresAt.After(now.Add(RefillMinLife)) {
+					out.Lasting += g.N
+				}
 			} else {
 				out.Expired += g.N
 			}
@@ -442,6 +568,156 @@ func (s *MongoOfferCodes) Stock(ctx context.Context, now time.Time) (OfferStock,
 		return out, fmt.Errorf("count owed months: %w", err)
 	}
 	out.Owed = int(owed)
+	late, err := s.months.CountDocuments(ctx, bson.D{
+		{Key: "state", Value: string(MonthOwed)}, {Key: "earnedAt", Value: bson.D{{Key: "$lte", Value: now.Add(-LateAfter).UTC()}}},
+	})
+	if err != nil {
+		return out, fmt.Errorf("count late months: %w", err)
+	}
+	out.Late = int(late)
+	held, err := s.months.CountDocuments(ctx, bson.D{{Key: "state", Value: string(MonthHeld)}})
+	if err != nil {
+		return out, fmt.Errorf("count held months: %w", err)
+	}
+	out.Held = int(held)
+	return out, nil
+}
+
+// ClaimAlert implements OfferCodeStore: the claim moves the kind's time
+// forward only if it is at least every old; a held claim makes the upsert
+// collide on _id.
+func (s *MongoOfferCodes) ClaimAlert(ctx context.Context, kind string, now time.Time, every time.Duration) (bool, error) {
+	res, err := s.alerts.UpdateOne(ctx,
+		bson.D{{Key: "_id", Value: "daily:" + kind}, {Key: "at", Value: bson.D{{Key: "$lte", Value: now.Add(-every).UTC()}}}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "at", Value: now.UTC()}}}},
+		options.UpdateOne().SetUpsert(true))
+	if mongo.IsDuplicateKeyError(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("claim %s alert: %w", kind, err)
+	}
+	return res.ModifiedCount+res.UpsertedCount > 0, nil
+}
+
+type offerBatchDoc struct {
+	ID           string     `bson:"_id"`
+	Offer        string     `bson:"offer"`
+	Codes        int        `bson:"codes"`
+	CreatedAt    time.Time  `bson:"createdAt"`
+	ExpiresAt    time.Time  `bson:"expiresAt"`
+	RedeemableAt time.Time  `bson:"redeemableAt"`
+	MadeByAPI    bool       `bson:"madeByApi"`
+	ImportedAt   *time.Time `bson:"importedAt,omitempty"`
+	Added        int        `bson:"added"`
+}
+
+// RecordBatch implements OfferCodeStore. A batch once marked imported
+// stays imported.
+func (s *MongoOfferCodes) RecordBatch(ctx context.Context, b BatchRecord) error {
+	set := bson.D{
+		{Key: "offer", Value: b.Offer}, {Key: "codes", Value: b.Codes}, {Key: "createdAt", Value: b.CreatedAt.UTC()},
+		{Key: "expiresAt", Value: b.ExpiresAt.UTC()}, {Key: "redeemableAt", Value: b.RedeemableAt.UTC()},
+	}
+	if !b.ImportedAt.IsZero() {
+		set = append(set, bson.E{Key: "importedAt", Value: b.ImportedAt.UTC()}, bson.E{Key: "added", Value: b.Added})
+	}
+	update := bson.D{{Key: "$set", Value: set}}
+	if b.MadeByAPI {
+		update = append(update, bson.E{Key: "$setOnInsert", Value: bson.D{{Key: "madeByApi", Value: true}}})
+	}
+	if _, err := s.batches.UpdateOne(ctx, bson.D{{Key: "_id", Value: b.ID}}, update, options.UpdateOne().SetUpsert(true)); err != nil {
+		return fmt.Errorf("record offer code batch: %w", err)
+	}
+	return nil
+}
+
+// Batches implements OfferCodeStore.
+func (s *MongoOfferCodes) Batches(ctx context.Context) ([]BatchRecord, error) {
+	cur, err := s.batches.Find(ctx, bson.D{}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(500))
+	if err != nil {
+		return nil, fmt.Errorf("list offer code batches: %w", err)
+	}
+	var docs []offerBatchDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, fmt.Errorf("decode offer code batches: %w", err)
+	}
+	out := make([]BatchRecord, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, BatchRecord{
+			ID: d.ID, Offer: d.Offer, Codes: d.Codes, CreatedAt: d.CreatedAt.UTC(), ExpiresAt: d.ExpiresAt.UTC(),
+			RedeemableAt: d.RedeemableAt.UTC(), MadeByAPI: d.MadeByAPI, ImportedAt: timeOrZero(d.ImportedAt), Added: d.Added,
+		})
+	}
+	return out, nil
+}
+
+// Report implements OfferCodeStore. It only reads.
+func (s *MongoOfferCodes) Report(ctx context.Context, since time.Time) (FreeMonthReport, error) {
+	out := FreeMonthReport{Since: since.UTC()}
+	cur, err := s.referrals.Find(ctx, bson.D{
+		{Key: "state", Value: string(StateQualified)}, {Key: "qualifiedAt", Value: bson.D{{Key: "$gte", Value: since.UTC()}}},
+	}, options.Find().SetProjection(bson.D{{Key: "_id", Value: 1}, {Key: "referrerRewarded", Value: 1}, {Key: "qualifiedAt", Value: 1}}))
+	if err != nil {
+		return out, fmt.Errorf("list qualified referrals: %w", err)
+	}
+	var refs []referralDoc
+	if err := cur.All(ctx, &refs); err != nil {
+		return out, fmt.Errorf("decode qualified referrals: %w", err)
+	}
+	ids := make([]string, 0, len(refs))
+	for _, r := range refs {
+		ids = append(ids, r.ID.Hex())
+	}
+	months := map[string]freeMonthDoc{}
+	if len(ids) > 0 {
+		mcur, err := s.months.Find(ctx, bson.D{{Key: "referralId", Value: bson.D{{Key: "$in", Value: ids}}}})
+		if err != nil {
+			return out, fmt.Errorf("list free months: %w", err)
+		}
+		var docs []freeMonthDoc
+		if err := mcur.All(ctx, &docs); err != nil {
+			return out, fmt.Errorf("decode free months: %w", err)
+		}
+		for _, d := range docs {
+			months[d.Key] = d
+		}
+	}
+	waiting := func(at time.Time) {
+		if out.OldestWaiting == nil || at.Before(*out.OldestWaiting) {
+			t := at.UTC()
+			out.OldestWaiting = &t
+		}
+	}
+	for _, r := range refs {
+		out.Referrals++
+		roles := []string{RoleReferred}
+		if r.ReferrerRewarded {
+			roles = append(roles, RoleReferrer)
+		}
+		for _, role := range roles {
+			out.Months++
+			m, ok := months[MonthKey(r.ID.Hex(), role)]
+			if !ok {
+				out.Missing++
+				waiting(timeOrZero(r.QualifiedAt))
+				continue
+			}
+			switch FreeMonthState(m.State) {
+			case MonthReady:
+				out.Ready++
+			case MonthRedeemed:
+				out.Redeemed++
+			case MonthHeld:
+				out.Held++
+				waiting(m.EarnedAt)
+			default:
+				out.Owed++
+				waiting(m.EarnedAt)
+			}
+		}
+	}
+	out.GotNothing = out.Owed + out.Held + out.Missing
 	return out, nil
 }
 
@@ -474,13 +750,13 @@ func (s *MongoOfferCodes) PurgeHousehold(ctx context.Context, householdID string
 		{Key: "householdId", Value: hid}, {Key: "state", Value: codeGiven}, {Key: "revealedAt", Value: bson.D{{Key: "$exists", Value: false}}},
 	}, bson.D{
 		{Key: "$set", Value: bson.D{{Key: "state", Value: codeAvailable}}},
-		{Key: "$unset", Value: bson.D{{Key: "householdId", Value: ""}, {Key: "monthId", Value: ""}, {Key: "givenAt", Value: ""}}},
+		{Key: "$unset", Value: bson.D{{Key: "householdId", Value: ""}, {Key: "monthId", Value: ""}, {Key: "givenAt", Value: ""}, {Key: "holderOffer", Value: ""}}},
 	}); err != nil {
 		return fmt.Errorf("return offer codes: %w", err)
 	}
 	if _, err := s.codes.UpdateMany(ctx, bson.D{{Key: "householdId", Value: hid}}, bson.D{
 		{Key: "$set", Value: bson.D{{Key: "state", Value: codeDeleted}}},
-		{Key: "$unset", Value: bson.D{{Key: "householdId", Value: ""}, {Key: "monthId", Value: ""}, {Key: "code", Value: ""}}},
+		{Key: "$unset", Value: bson.D{{Key: "householdId", Value: ""}, {Key: "monthId", Value: ""}, {Key: "code", Value: ""}, {Key: "holderOffer", Value: ""}}},
 	}); err != nil {
 		return fmt.Errorf("delete offer codes: %w", err)
 	}

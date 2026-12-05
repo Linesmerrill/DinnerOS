@@ -1,6 +1,7 @@
 package plus
 
 import (
+	"crypto/subtle"
 	"errors"
 	"io"
 	"net/http"
@@ -49,6 +50,31 @@ func (h *Handler) revealFreeMonth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AdminTokenHeader carries OFFER_CODES_ADMIN_TOKEN.
+const AdminTokenHeader = "X-DinnerOS-Admin-Token"
+
+// adminOrOperator lets next run for a request with the admin token, or for
+// a signed-in operator. A wrong token is refused without trying sign-in.
+func (h *Handler) adminOrOperator(next http.HandlerFunc) http.HandlerFunc {
+	signedIn := auth.RequireAuth(h.opts.Tokens)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.operator(w, r) {
+			next(w, r)
+		}
+	}))
+	return func(w http.ResponseWriter, r *http.Request) {
+		got := r.Header.Get(AdminTokenHeader)
+		if got == "" {
+			signedIn.ServeHTTP(w, r)
+			return
+		}
+		if h.opts.AdminToken == "" || subtle.ConstantTimeCompare([]byte(got), []byte(h.opts.AdminToken)) != 1 {
+			httpx.WriteError(w, r, http.StatusUnauthorized, "unauthorized", "That admin token isn’t right.")
+			return
+		}
+		next(w, r)
+	}
+}
+
 func (h *Handler) operator(w http.ResponseWriter, r *http.Request) bool {
 	userID, _ := auth.UserIDFromContext(r.Context())
 	if userID == "" || !slices.Contains(h.opts.Operators, userID) {
@@ -68,9 +94,6 @@ type ImportResponse struct {
 // with Apple's CSV download as the body. The codes are never logged or
 // returned.
 func (h *Handler) importOfferCodes(w http.ResponseWriter, r *http.Request) {
-	if !h.operator(w, r) {
-		return
-	}
 	q := r.URL.Query()
 	b := OfferBatch{Offer: strings.TrimSpace(q.Get("offer")), Batch: strings.TrimSpace(q.Get("batch"))}
 	if b.Offer == "" || b.Batch == "" || len(b.Offer) > 100 || len(b.Batch) > 100 {
@@ -137,10 +160,17 @@ func parseExpiry(s string) (time.Time, error) {
 	return d.Add(24*time.Hour - time.Second).UTC(), nil
 }
 
+// StockResponse is the pool, and whether it needs a new batch.
+type StockResponse struct {
+	OfferStock
+	Refill RefillPlan `json:"refill"`
+	// RefillOn says whether the API makes batches itself.
+	RefillOn bool `json:"refillOn"`
+	// Recorded batches, newest first.
+	AppleBatches []BatchRecord `json:"appleBatches"`
+}
+
 func (h *Handler) offerStock(w http.ResponseWriter, r *http.Request) {
-	if !h.operator(w, r) {
-		return
-	}
 	st, err := h.opts.Service.OfferStock(r.Context())
 	if errors.Is(err, ErrReferralsOff) {
 		httpx.WriteError(w, r, http.StatusNotFound, "not_found", "resource not found")
@@ -151,5 +181,52 @@ func (h *Handler) offerStock(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, http.StatusInternalServerError, "internal", "Something went wrong. Try again.")
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	batches, err := h.opts.Service.OfferBatches(r.Context())
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "offer code batches failed", "error", err)
+	}
+	if batches == nil {
+		batches = []BatchRecord{}
+	}
+	httpx.WriteJSON(w, http.StatusOK, StockResponse{
+		OfferStock: st, Refill: PlanRefill(st.Lasting, 0), RefillOn: h.opts.Service.RefillEnabled(), AppleBatches: batches,
+	})
+}
+
+// refillOfferCodes serves POST /admin/plus/offer-codes/refill: one refill
+// run now, calling Apple even with a full pool (the daily backstop).
+func (h *Handler) refillOfferCodes(w http.ResponseWriter, r *http.Request) {
+	res, err := h.opts.Service.RefillOfferCodes(r.Context(), true)
+	switch {
+	case errors.Is(err, ErrRefillOff):
+		httpx.WriteError(w, r, http.StatusConflict, "refill_off",
+			"The automatic refill is off. It needs OFFER_CODES_AUTO_REFILL=true and the App Store Connect key.")
+	case err != nil:
+		// The alert email has the details; the answer says what it did.
+		h.logger.ErrorContext(r.Context(), "offer code refill failed", "error", err)
+		httpx.WriteJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "result": res})
+	default:
+		httpx.WriteJSON(w, http.StatusOK, res)
+	}
+}
+
+// freeMonthReport serves GET /admin/plus/free-months/report?since=YYYY-MM-DD.
+// It only reads, and counts only.
+func (h *Handler) freeMonthReport(w http.ResponseWriter, r *http.Request) {
+	since, err := time.Parse(time.DateOnly, strings.TrimSpace(r.URL.Query().Get("since")))
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusBadRequest, "validation_failed", "Give the first day to count, like 2026-11-30.")
+		return
+	}
+	rep, err := h.opts.Service.FreeMonthReport(r.Context(), since)
+	if errors.Is(err, ErrReferralsOff) {
+		httpx.WriteError(w, r, http.StatusNotFound, "not_found", "resource not found")
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "free month report failed", "error", err)
+		httpx.WriteError(w, r, http.StatusInternalServerError, "internal", "Something went wrong. Try again.")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, rep)
 }

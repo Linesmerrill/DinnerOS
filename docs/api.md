@@ -187,8 +187,10 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | GET | `/api/v1/referral-codes/{code}` → who invited you, for an invite link ([Invite links](#invite-links)) | none | Plus | ✅ |
 | GET | `/api/v1/plus/referrals/summary` → totals by state and `footerText` | operators | Plus | ✅ |
 | POST | `/api/v1/households/{householdId}/plus/free-months/{monthId}/reveal` → `{code, redeemUrl?, copiedText}` (`no-store`); `404 free_month_not_found`, `409 free_month_on_the_way` or `free_month_redeemed`. The only answer that holds a code (decision 755) | `plan.edit` | Plus | ✅ |
-| POST | `/api/v1/admin/plus/offer-codes?offer=&batch=&expiresAt=` with Apple's CSV as the body → `{added, duplicates, skipped, filled, stock}`. Counts only | operators | Plus | ✅ |
-| GET | `/api/v1/admin/plus/offer-codes/stock` → `{available, given, revealed, redeemed, expired, owed, batches}` | operators | Plus | ✅ |
+| POST | `/api/v1/admin/plus/offer-codes?offer=&batch=&expiresAt=` with Apple's CSV as the body → `{added, duplicates, skipped, filled, stock}`. Counts only | operators or admin token | Plus | ✅ |
+| GET | `/api/v1/admin/plus/offer-codes/stock` → `{available, ready, notYetReady, lasting, given, revealed, redeemed, expired, owed, late, held, batches, refill: {needed, count, have, coming}, refillOn, appleBatches}` | operators or admin token | Plus | ✅ |
+| POST | `/api/v1/admin/plus/offer-codes/refill` → `{ran, busy, imported, batchesImported, created, createdBatch, waiting, filled, plan, stock}`: one refill run now (decision 772); `409 refill_off` while `OFFER_CODES_AUTO_REFILL` is off; `502` with the step that failed. Counts only | operators or admin token | Plus | ✅ |
+| GET | `/api/v1/admin/plus/free-months/report?since=YYYY-MM-DD` → `{since, referrals, months, ready, redeemed, owed, held, missing, gotNothing, oldestWaiting}`. Reads only | operators or admin token | Plus | ✅ |
 | POST | `/api/v1/plus/dev/offer-codes` `{count}` → `{added, filled}`: made-up codes for the local pool. Only with developer sign-in on | signed in | Plus | ✅ |
 | PUT | `/api/v1/households/{householdId}/recipes/{recipeId}/rating` `{score, comment?, tags?}` → rating | `household.view` | 9 | ✅ |
 | DELETE | `/api/v1/households/{householdId}/recipes/{recipeId}/rating` → `204` | `household.view` | 9 | ✅ |
@@ -3138,9 +3140,10 @@ first, never with the code:
  "terms": "Redeeming starts DinnerOS Plus with the first month free. After that it renews at the normal price unless you cancel in your Apple account settings."}
 ```
 
-`state` is `ready` (a code is waiting), `owed` ("Your free month is on the
-way": the pool was empty; it fills after the next import and the household is
-notified), or `redeemed`. A month is redeemed when RevenueCat's webhook names
+`state` is `ready` (a code is waiting), `owed` ("Your free month is on its
+way": no code was ready; it fills after the next import or refill and the
+household is notified), or `redeemed`. A `held` month (the household already
+had a code from the offer; decision 772) is never listed. A month is redeemed when RevenueCat's webhook names
 an `offer_code` on a purchase for a household that revealed a code, or when
 its first subscription started after the reveal. The app asks for the code
 with `POST .../plus/free-months/{id}/reveal`, copies it, and opens Apple's

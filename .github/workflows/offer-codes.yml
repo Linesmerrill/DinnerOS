@@ -1,0 +1,64 @@
+name: Free month codes
+
+# The daily backstop for the free month code refill (decision 772). The API refills the pool
+# itself the moment a code is given and with its hourly sweep; this asks it once a day to run a
+# full refill (pick up any batch Apple has ready, make a 2,000-code batch if fewer than 1,000
+# lasting codes are left), so a refill still happens if the API's own trigger never fired.
+#
+# The App Store Connect key lives on the API, not here, and no code ever passes through this
+# job: it sends the admin token and prints counts. Before the refill is switched on
+# (OFFER_CODES_AUTO_REFILL on Heroku) the API answers "off" and the job passes without making
+# anything. Run it by hand from Actions → Free month codes → Run workflow. The tests run on
+# every change to the script.
+
+on:
+  schedule:
+    - cron: "17 15 * * *" # daily, 15:17 UTC (8:17 Arizona)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/offer-codes.sh"
+      - "scripts/test_offer_codes.py"
+      - ".github/workflows/offer-codes.yml"
+  pull_request:
+    paths:
+      - "scripts/offer-codes.sh"
+      - "scripts/test_offer_codes.py"
+      - ".github/workflows/offer-codes.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offer-codes
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test the script
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/test_offer_codes.py
+
+  refill:
+    name: Refill
+    needs: test
+    # Only the schedule and a manual run call production.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ask the API to refill
+        env:
+          OFFER_CODES_ADMIN_TOKEN: ${{ secrets.OFFER_CODES_ADMIN_TOKEN }}
+          API_BASE: ${{ vars.PRODUCTION_API_BASE_URL || 'https://api.tlps.dev' }}
+        run: |
+          if [ -z "$OFFER_CODES_ADMIN_TOKEN" ]; then
+            echo "::error title=No admin token::Set the OFFER_CODES_ADMIN_TOKEN secret (the same value as on Heroku)."
+            exit 1
+          fi
+          scripts/offer-codes.sh refill
