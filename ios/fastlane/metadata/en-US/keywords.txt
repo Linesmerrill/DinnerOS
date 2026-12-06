@@ -1,1 +1,1 @@
-meal planner,dinner,grocery list,recipes,meal plan,family,household,shopping list,cooking,pantry
+grocery,weekly,menu,prep,plan,family,cook,shopping,budget,healthy,easy,leftovers,food,kitchen,cart

@@ -7,8 +7,8 @@ submitted; Merrill decides when to send a build for review.
 
 | Field | Draft |
 |---|---|
-| Name (30) | DinnerOS |
-| Subtitle (30) | Plan dinners. Shop once. |
+| Name (30) | DinnerOS: Meal Planner & List |
+| Subtitle (30) | Dinner Ideas, Recipes & Pantry |
 | Category | Food & Drink (primary), Lifestyle (secondary) |
 | Support URL | https://dinneros.app/support/ |
 | Marketing URL | https://dinneros.app/ |
@@ -54,7 +54,7 @@ Terms of Use: https://dinneros.app/terms/
 
 ### Keywords (100, comma separated, no spaces)
 
-meal planner,dinner,grocery list,recipes,meal plan,family,household,shopping list,cooking,pantry
+grocery,weekly,menu,prep,plan,family,cook,shopping,budget,healthy,easy,leftovers,food,kitchen,cart
 
 (96 characters. The name and subtitle words are already indexed, so they're left out.)
 

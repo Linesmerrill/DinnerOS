@@ -255,14 +255,6 @@ private struct ShopWeekList: View {
     @State private var leaveOutError: String?
     /// The skip revision this list already re-matched for, so its own changes don't match twice.
     @State private var handledSkipRevision: Int?
-    /// The list's rows on the screen, where the Walmart bar starts, and the bar's fade set for
-    /// where the list last came to rest: between rows, never over one, so nothing meant to be
-    /// read rests half under it (`DSRestText`; Hark's build 123 review, round 12).
-    @State private var listRows = DSListRows()
-    @State private var barTop: CGFloat?
-    @State private var barFade = DSRestText.Fade(height: DS.Size.rowEdgeFade)
-    /// How the bar's fade was last set, for the UI tests' log.
-    @State private var barFadeNote = ""
 
     /// Leaving something out changes what the week buys, so it needs `plan.edit`, as on the
     /// grocery list. Everyone else sees what's left out, read-only.
@@ -317,8 +309,11 @@ private struct ShopWeekList: View {
                 RequestStoreRow { isRequestingStore = true }
             }
         }
-        // Clear of the Open in Walmart bar's fade, so the last row comes out of it whole.
-        .contentMargins(.bottom, DS.Size.rowEdgeFade, for: .scrollContent)
+        // Clear of the Open in Walmart bar's short fade, so the last row comes out of it whole.
+        // Only the fade's own height: a taller margin, and the rest fade's solid part (up to
+        // 112 points), drew an opaque band over the list above the bar that hid the first
+        // meal at rest (Merrill, build 124).
+        .contentMargins(.bottom, ShopHandoffBar.fadeHeight, for: .scrollContent)
         // Meal names and sauce headers fade out under the week bar (`dsFadesAtBarEdge`).
         .dsRowsFadeAtTopEdge()
         // A centered column on iPad, like the bar under it (build 121, review 2).
@@ -376,35 +371,23 @@ private struct ShopWeekList: View {
         // over it: on the whole Shop screen its fade lay across the bar's note ("What you picked
         // is in your Walmart cart"), washing out its last line on every phone (Hark's review,
         // build 121 round 2).
-        // With the Walmart bar up, the bar's own fade is the one over the list (`barFade`); the
-        // scrim's fade on top of it ghosted rows above the bar (Hark's build 123 review, round 12).
+        // With the Walmart bar up, the bar's own fade is the one over the list; the scrim's fade
+        // on top of it ghosted rows above the bar (Hark's build 123 review, round 12).
         .dsRestingTabBarEdge(DS.Colors.groupedBackground, showsFade: !showsHandoffBar)
         .overlay(alignment: .topLeading) {
             Color.clear.frame(width: 1, height: 1)
-                .qaMarker("qa.shopBarFade", label: barFadeNote, isShown: true)
+                .qaMarker(
+                    "qa.shopBarFade", label: "fade \(Int(ShopHandoffBar.fadeHeight))/0", isShown: showsHandoffBar
+                )
                 .allowsHitTesting(false)
         }
-        // The bar's fade is set for where the list rests, and holds while it moves.
-        .onScrollPhaseChange { _, phase in
-            if phase == .idle { settleBarFade() }
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentSize.height
-        } action: { _, _ in
-            settleBarFade()
-        }
+        // The bar takes only its own height (its button and caption): the list stops right above
+        // it, or scrolls under it.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // Also while a notice is up: "nothing to add" arrives exactly when there are no
             // lines left to show, and would otherwise never be seen.
             if showsHandoffBar, let proposal = shopping.proposal {
-                ShopHandoffBar(proposal: proposal, fade: barFade, listRows: listRows)
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.frame(in: .global).minY
-                    } action: { top in
-                        barTop = top
-                        settleBarFade()
-                    }
-                    .onDisappear { barTop = nil }
+                ShopHandoffBar(proposal: proposal)
             }
         }
     }
@@ -414,23 +397,6 @@ private struct ShopWeekList: View {
     private var showsHandoffBar: Bool {
         guard shopping.proposalPhase == .loaded, let proposal = shopping.proposal else { return false }
         return !proposal.lines.isEmpty || !proposal.needsDecision.isEmpty || shopping.linkNotice != nil
-    }
-
-    /// Sets the Walmart bar's fade for the list as it rests now (`DSRestText.fade`), once the
-    /// list has laid out.
-    private func settleBarFade() {
-        Task { @MainActor in
-            for delay in DSListRows.settleDelays {
-                try? await Task.sleep(for: .milliseconds(delay))
-                guard let barTop else { return }
-                let blocks = listRows.blocks()
-                let fade = DSRestText.fade(barTop: barTop, usual: DS.Size.rowEdgeFade, blocks: blocks)
-                if QAMarkers.isOn {
-                    barFadeNote = "bar \(Int(barTop)) rows \(blocks.count) fade \(Int(fade.height))/\(Int(fade.solid))"
-                }
-                if fade != barFade { withAnimation(.snappy) { barFade = fade } }
-            }
-        }
     }
 
     @ViewBuilder
@@ -2018,10 +1984,11 @@ private struct OpenHandoffBanner: View {
 /// "Open in Walmart", then one button per remaining cart link, then the order question.
 private struct ShopHandoffBar: View {
     let proposal: ShoppingProposal
-    /// Its fade over the list, set for where the list rests (`ShopWeekList.settleBarFade`), and
-    /// the list's rows, found from the bar.
-    var fade = DSRestText.Fade(height: DS.Size.rowEdgeFade)
-    var listRows: DSListRows?
+
+    /// The bar's fade over the list: short and never solid, so the bar covers only its own
+    /// height. The rest fade (`DSRestText.fade`) could turn up to 112 points of it solid, an
+    /// opaque band (black in dark mode) that hid the first meal at rest (Merrill, build 124).
+    static let fadeHeight: CGFloat = DS.Size.edgeFade
 
     @Environment(ShoppingStore.self) private var shopping
     @Environment(HouseholdStore.self) private var households
@@ -2139,14 +2106,9 @@ private struct ShopHandoffBar: View {
         .dsReadableWidth()
         .background(DS.Colors.groupedBackground)
         .qaCover(.bar)
-        // A row passing under the bar fades away whole instead of being cut by a hard line;
-        // the list keeps the same height clear at its end (Hark's review, build 122 round 4).
-        // Between the rows where the list rests (`DSRestText`): a row's text is whole above it or
-        // hidden under its solid part, never ghosted (Hark's build 123 review, round 12).
-        .dsEdgeFade(.top, color: DS.Colors.groupedBackground, height: fade.height, solid: fade.solid)
-        .background {
-            if let listRows { DSListRowsProbe(rows: listRows) }
-        }
+        // A row passing under the bar fades instead of being cut by a hard line; the list keeps
+        // the same height clear at its end (Hark's review, build 122 round 4).
+        .dsEdgeFade(.top, color: DS.Colors.groupedBackground, height: Self.fadeHeight)
         .onChange(of: usuals?.prompt == nil) { _, closed in
             guard closed, sendsAfterUsuals else { return }
             sendsAfterUsuals = false
