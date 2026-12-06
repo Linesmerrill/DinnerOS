@@ -2,6 +2,7 @@ package recommendations
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -406,5 +407,70 @@ func TestCompanionReasonNamesTheMeal(t *testing.T) {
 	}
 	if got := companionMatch(c, main, mealFacts{cuisines: []string{"thai"}}); got != "" {
 		t.Errorf("a Thai meal matched: %q", got)
+	}
+}
+
+// TestAcceptCompanionWithoutRecipe is Merrill's Club Crackers (Dec 6): a
+// companion with no linked recipe, suggested with an Italian meal. Add puts
+// its store item on that week's list for that meal and returns it, and the
+// week's pairings carry it so the app can show it on the meal's card; no plan
+// entry is made.
+func TestAcceptCompanionWithoutRecipe(t *testing.T) {
+	ctx := context.Background()
+	crackers := companions.Companion{
+		ID: cBread, HouseholdID: hhA, Name: "Club Crackers", StoreItem: "Club Crackers", Quantity: "1", Unit: "package",
+		Cuisines: []string{"italian"}, Frequency: companions.FrequencyNone, Mode: companions.ModeSuggest,
+	}
+	env, _ := newCompanionEnv(t, crackers)
+	pasta := env.planMeal(t, rRigatoni, "wed", 2)
+	before, _ := env.planner.Get(ctx, hhA, testWeek)
+
+	v, err := env.svc.WeekPairings(ctx, hhA, userAda, testWeek, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := companionPairing(t, mealFor(t, v, pasta.ID).Pairings, "companion:"+cBread)
+	if p.Recipe != nil || p.GroceryItem == nil || p.GroceryItem.Name != "Club Crackers" {
+		t.Fatalf("pairing = %+v", p)
+	}
+
+	res, err := env.svc.AcceptPairing(ctx, hhA, userAda, testWeek, pasta.ID, "companion:"+cBread)
+	if err != nil || res.Status != PairingAdded || res.GroceryItem == nil || res.Entry != nil {
+		t.Fatalf("accept = %+v, %v", res, err)
+	}
+	if g := res.GroceryItem; g.Name != "Club Crackers" || g.ForEntryID != pasta.ID || g.CompanionID != cBread {
+		t.Errorf("grocery item = %+v", g)
+	}
+	after, _ := env.planner.Get(ctx, hhA, testWeek)
+	if len(after.Entries) != len(before.Entries) {
+		t.Errorf("plan entries %d -> %d, want no new entry", len(before.Entries), len(after.Entries))
+	}
+
+	v, err = env.svc.WeekPairings(ctx, hhA, userAda, testWeek, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Week.String() != testWeek || len(v.GroceryItems) != 1 || v.GroceryItems[0].ID != res.GroceryItem.ID || v.GroceryItems[0].ForEntryID != pasta.ID {
+		t.Fatalf("week %s grocery items = %+v", v.Week, v.GroceryItems)
+	}
+	if slices.Contains(pairingKeys(mealFor(t, v, pasta.ID).Pairings), "companion:"+cBread) {
+		t.Error("Club Crackers still offered after Add")
+	}
+	// Another week's list doesn't get it.
+	other, err := env.svc.WeekPairings(ctx, hhA, userAda, "2026-W39", "")
+	if err == nil && len(other.GroceryItems) != 0 {
+		t.Errorf("another week has %+v", other.GroceryItems)
+	}
+}
+
+// TestAcceptRejectsAPairingWithNothingToAdd guards the accept against a
+// pairing with neither a recipe nor a grocery item: a clear error, not a crash.
+func TestAcceptRejectsAPairingWithNothingToAdd(t *testing.T) {
+	err := checkAcceptable(Pairing{Key: "companion:" + cBread, Kind: PairingKindGroceryItem})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("checkAcceptable(empty) = %v, want a validation error", err)
+	}
+	if err := checkAcceptable(Pairing{GroceryItem: &GroceryItem{Name: "Club Crackers"}}); err != nil {
+		t.Errorf("a grocery item: %v", err)
 	}
 }

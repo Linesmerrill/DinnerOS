@@ -93,6 +93,12 @@ final class PairingsStore {
         pairings.groceryItems.first { $0.id == id }
     }
 
+    /// The accepted grocery add-ons for one planned meal, shown on its card ("With Club
+    /// Crackers"), so an Add always lands somewhere visible.
+    func groceryLines(forEntry entryID: String) -> [PairingGroceryLine] {
+        pairings.groceryItems.filter { $0.entryID == entryID }
+    }
+
     /// The paired grocery item for `key`, for unchecking one on the recipe screen.
     func groceryLine(key: String) -> PairingGroceryLine? {
         pairings.groceryItems.first { $0.key == key }
@@ -175,7 +181,28 @@ final class PairingsStore {
             // `acceptedKeys`).
             self?.acceptedKeys.insert(Self.busyKey(entryID: entryID, key: key))
             self?.planDidChange?(result.plan)
+            self?.showAccepted(result)
         }
+    }
+
+    /// Makes an accepted grocery item show at once: on its meal's card, in the add-on count,
+    /// and in a short confirmation. Before, it went on the list and the suggestion simply
+    /// vanished (Merrill, Dec 6: "Club Crackers" and nothing happened). An add-on recipe needs
+    /// none of this: it arrives as its own plan entry.
+    private func showAccepted(_ result: PairingAcceptResult) {
+        guard let line = result.groceryItem else { return }
+        if !pairings.groceryItems.contains(where: { $0.id == line.id }) {
+            pairings.groceryItems.append(line)
+        }
+        guard let week else { return }
+        planner?.confirm(Self.acceptedMessage(name: line.name, status: result.status), week: week)
+    }
+
+    /// "Added Club Crackers to your Shop list", or that it's already there.
+    static func acceptedMessage(name: String, status: PairingAcceptStatus) -> String {
+        status == .alreadyAdded
+            ? String(localized: "\(name) is already on your Shop list")
+            : String(localized: "Added \(name) to your Shop list")
     }
 
     /// Hides a pairing for that meal this week. The response is the week's pairings.

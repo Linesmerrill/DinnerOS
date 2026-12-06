@@ -10,6 +10,7 @@ struct YourMealsSection: View {
     @Environment(AutopilotStore.self) private var autopilot
     @Environment(HouseholdStore.self) private var households
     @Environment(EventReporter.self) private var events
+    @Environment(PairingsStore.self) private var pairings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var editingEntry: PlanEntry?
@@ -111,7 +112,8 @@ struct YourMealsSection: View {
 
     private var subtitle: String? {
         MenuFormat.yourMealsHeaderSubtitle(
-            counts: menu.mealCounts(of: entries), isPast: menu.selectedTiming == .past)
+            counts: menu.mealCounts(of: entries).addingGroceryAddOns(pairings.pairings.groceryItems, entries: entries),
+            isPast: menu.selectedTiming == .past)
     }
 
     @ViewBuilder
@@ -407,6 +409,15 @@ struct MealCard: View {
                     MealCardPairingRow(entry: entry, pairing: pairing)
                 }
             }
+            // What was added with this meal from a suggestion and went on the list rather than
+            // the plan: "With Club Crackers". Without it an Add showed nothing (Merrill, Dec 6).
+            if let withText = MealCardAddOns.text(pairings.groceryLines(forEntry: entry.id).map(\.name)) {
+                Text(withText)
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(2)
+                    .accessibilityIdentifier(Self.addOnsRowID)
+            }
             // Last, on the left: a meal counts as made unless someone says it wasn't (decision
             // 662), so the row only offers that once the night is over.
             MealOutcomeRow(entry: entry, holdsSpace: rows.holdsOutcome)
@@ -472,6 +483,8 @@ struct MealCard: View {
     static let cardIDPrefix = "menu.mealCard."
     static let addOnCardIDPrefix = "menu.mealCard.addOn."
     static let ratingRowID = "menu.mealRating"
+    /// The "With Club Crackers" line, for the UI tests.
+    static let addOnsRowID = "menu.mealCardAddOns"
     /// Ends the identifier of a card whose meal asks how it was ("How was it?" over its stars):
     /// made, or its night over. Worked out from the plan alone. Every card shows the stars.
     static let asksSuffix = ".asks"
@@ -849,5 +862,16 @@ struct MealCardMenuPreview: View {
         .padding(DS.Space.m)
         .frame(width: 300, alignment: .leading)
         .background(DS.Colors.menuSurface)
+    }
+}
+
+/// The line on a meal card naming what was added with it from a suggestion.
+enum MealCardAddOns {
+    /// "With Club Crackers", "With Club Crackers and Coleslaw", or nil for none.
+    static func text(_ names: [String]) -> String? {
+        let names = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !names.isEmpty else { return nil }
+        let list = names.formatted(.list(type: .and))
+        return String(localized: "With \(list)")
     }
 }

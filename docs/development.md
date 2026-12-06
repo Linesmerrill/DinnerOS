@@ -285,6 +285,11 @@ project edits.
 - Update the relevant `docs/` page when behavior or architecture changes.
 - Never commit secrets, `.env`, or imported personal data (see README).
 
+## Review checklist
+
+- Accepting a suggestion always shows where it went (meal card, count, or confirmation), never nothing.
+- Store-bought condiments are never suggested as homemade.
+
 ## UI QA matrix (under 30 minutes)
 
 Every build's UI QA runs the 9 configs (iPhone 17 Pro Max, iPhone SE, iPad landscape, iPad

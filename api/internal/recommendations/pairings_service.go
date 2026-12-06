@@ -487,6 +487,9 @@ func (s *Service) AcceptPairing(ctx context.Context, householdID, userID, week, 
 			return PairingAcceptResult{}, fmt.Errorf("%w: no such pairing for this meal", ErrNotFound)
 		}
 		p := all[i]
+		if err := checkAcceptable(p); err != nil {
+			return PairingAcceptResult{}, err
+		}
 		now := s.now().UTC()
 		if res, ok := d.alreadyAccepted(p, *entry, plan, now); ok {
 			return res, nil
@@ -538,7 +541,7 @@ func (s *Service) AcceptPairing(ctx context.Context, householdID, userID, week, 
 			res.Plan, res.Entry = updated, &added[0]
 			accepted.AddedEntryID = added[0].ID
 			s.updateDecision(ctx, householdID, w, entryID, key, func(dec *PairingDecision) { dec.AddedEntryID = added[0].ID })
-		} else {
+		} else if item != nil {
 			accepted.GroceryItemID = item.ID
 		}
 		_ = saved
@@ -550,6 +553,16 @@ func (s *Service) AcceptPairing(ctx context.Context, householdID, userID, week, 
 		return res, nil
 	}
 	return PairingAcceptResult{}, ErrConflict
+}
+
+// checkAcceptable rejects a pairing with neither an add-on recipe nor a grocery
+// item: there is nothing to plan or list, so accepting it must not report it
+// added (or dereference the missing item).
+func checkAcceptable(p Pairing) error {
+	if p.Recipe == nil && p.GroceryItem == nil {
+		return invalidf("This suggestion has nothing to add. Try another one.")
+	}
+	return nil
 }
 
 // alreadyAccepted reports whether the week already has the pairing for the
