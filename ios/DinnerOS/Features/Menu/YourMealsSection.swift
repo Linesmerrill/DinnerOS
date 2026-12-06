@@ -138,7 +138,7 @@ struct YourMealsSection: View {
                 mealCards
             }
             if let proposal = inlineProposal {
-                SuggestedMealsRow(proposal: proposal, isEditable: isEditable) { flow.sheet = .review }
+                SuggestedMealsRow(proposal: proposal, isEditable: isEditable, flow: flow) { flow.sheet = .review }
                     .padding(.top, entries.isEmpty ? 0 : 8)
             } else if autopilot.isGenerating, autopilot.week == plans.week {
                 Label("Autopilot is picking meals for the open nights…", systemImage: "sparkles")

@@ -93,6 +93,33 @@ nonisolated struct AutopilotAPI: Sendable {
             APIRequest.delete(Self.weekPath(householdID, week, "/context")).authorized(with: accessToken))
     }
 
+    // MARK: Ingredients to use up
+
+    /// The pantry items picked to use up in the week; none when nothing is picked.
+    func useIngredients(householdID: String, week: ISOWeek, accessToken: String) async throws
+        -> AutopilotUseIngredients
+    {
+        try await client.send(
+            APIRequest.get(Self.weekPath(householdID, week, "/use-ingredients")).authorized(with: accessToken))
+    }
+
+    /// Replaces the week's picks (at most `AutopilotUseIngredients.maxItems`); an empty list
+    /// clears them. The answer leaves out any the pantry no longer has in stock. Needs `plan.edit`.
+    func saveUseIngredients(
+        householdID: String, week: ISOWeek, pantryItemIDs: [String], accessToken: String
+    ) async throws -> AutopilotUseIngredients {
+        let request = try APIRequest.put(
+            Self.weekPath(householdID, week, "/use-ingredients"),
+            body: AutopilotUseIngredientsRequest(pantryItemIDs: pantryItemIDs))
+        return try await client.send(request.authorized(with: accessToken))
+    }
+
+    /// Clears the week's picks (`204`). Needs `plan.edit`.
+    func clearUseIngredients(householdID: String, week: ISOWeek, accessToken: String) async throws {
+        try await client.sendIgnoringBody(
+            APIRequest.delete(Self.weekPath(householdID, week, "/use-ingredients")).authorized(with: accessToken))
+    }
+
     // MARK: Proposals
 
     func generate(

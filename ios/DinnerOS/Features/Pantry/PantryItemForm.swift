@@ -364,6 +364,9 @@ enum PantrySheetLayout {
 
 /// Adds an ingredient, suggesting catalog matches while the name is typed.
 struct PantryAddSheet: View {
+    /// Told about the item once it's added (Ingredients to Use Up picks it).
+    var onAdded: ((PantryItem) -> Void)?
+
     @Environment(PantryStore.self) private var pantry
     @Environment(\.dismiss) private var dismiss
 
@@ -377,6 +380,18 @@ struct PantryAddSheet: View {
     @State private var errorMessage: String?
     @FocusState private var isNameFocused: Bool
     @FocusState private var isAmountFocused: Bool
+
+    init() {}
+
+    /// Opens with `initialName` filled in, as typed ("asparagus" reads "Asparagus"), so only the
+    /// amount and unit are left; `onAdded` gets the saved item.
+    init(initialName: String, onAdded: ((PantryItem) -> Void)? = nil) {
+        let trimmed = initialName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.prefix(1).localizedUppercase + trimmed.dropFirst()
+        _name = State(initialValue: name)
+        _confirmedName = State(initialValue: name.isEmpty ? nil : name)
+        self.onAdded = onAdded
+    }
 
     /// How long the sheet takes to come up before the name takes the keyboard.
     private static let focusDelay: Duration = .milliseconds(450)
@@ -465,7 +480,12 @@ struct PantryAddSheet: View {
             .task {
                 // Once the sheet is up, so the keyboard comes up with its Done row.
                 try? await Task.sleep(for: Self.focusDelay)
-                isNameFocused = true
+                // A name that came filled in leaves the amount to type.
+                if confirmedName != nil && confirmedName == trimmedName {
+                    isAmountFocused = true
+                } else {
+                    isNameFocused = true
+                }
             }
             .task(id: name) {
                 let model =
@@ -550,7 +570,8 @@ struct PantryAddSheet: View {
             defer { isSaving = false }
             do {
                 let item = try draft.newItem(name: trimmedName, ingredientID: selectedIngredient?.id)
-                try await pantry.add(item)
+                let added = try await pantry.add(item)
+                onAdded?(added)
                 dismiss()
             } catch is CancellationError {
                 // Nothing to report.
