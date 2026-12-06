@@ -44,7 +44,9 @@ struct UseIngredientsTests {
             """#.utf8)
         let decoded = try JSONCoding.makeDecoder().decode(AutopilotUseIngredients.self, from: json)
         #expect(decoded.pantryItemIDs == ["p-asparagus", "p-chives", "p-lemon", "p-salt"])
-        #expect(decoded.items[0] == AutopilotUseIngredient(pantryItemID: "p-asparagus", name: "Asparagus", quantity: "1", unit: "lb"))
+        let expected = AutopilotUseIngredient(
+            pantryItemID: "p-asparagus", name: "Asparagus", quantity: "1", unit: "lb")
+        #expect(decoded.items[0] == expected)
         #expect(decoded.items[1].quantity == nil && decoded.items[1].unit == nil)
         #expect(decoded.items[2].quantity == nil && decoded.items[2].unit == nil)
         #expect(decoded.items[3].quantity == nil)
@@ -126,7 +128,8 @@ struct UseIngredientsTests {
         #expect(selection.isSelected("p-asparagus"))
 
         selection.remove("p-chives")
-        #expect(selection.chips(in: Self.pantry) == [UseIngredientsSelection.Chip(id: "p-asparagus", name: "Asparagus")])
+        let chip = UseIngredientsSelection.Chip(id: "p-asparagus", name: "Asparagus")
+        #expect(selection.chips(in: Self.pantry) == [chip])
         selection.toggle(asparagus)
         #expect(selection.chips(in: Self.pantry).isEmpty)
         #expect(!selection.isSelected("p-asparagus"))
@@ -184,7 +187,8 @@ struct UseIngredientsTests {
             let path = request.url?.path() ?? ""
             let method = request.httpMethod ?? "GET"
             let offline = state.withLock { state -> Bool in
-                state.log.append("\(method) \(path.replacingOccurrences(of: "/api/v1/households/household-1/autopilot", with: ""))")
+                let prefix = "/api/v1/households/household-1/autopilot"
+                state.log.append("\(method) \(path.replacingOccurrences(of: prefix, with: ""))")
                 return state.offline
             }
             if offline { throw URLError(.notConnectedToInternet) }

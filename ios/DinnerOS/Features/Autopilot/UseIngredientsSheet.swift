@@ -41,7 +41,8 @@ struct UseIngredientsSheet: View {
                 .navigationTitle("Use Up")
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(
-                    text: $selection.search, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
+                    text: $selection.search, isPresented: $isSearching,
+                    placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search your pantry"
                 )
                 .autocorrectionDisabled()
