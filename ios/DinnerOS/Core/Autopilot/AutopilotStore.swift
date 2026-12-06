@@ -48,6 +48,10 @@ final class AutopilotStore {
     private(set) var pendingChanges = 0
     /// A short explanation to show once, such as why the suggestions just reloaded.
     var notice: String?
+    /// The pantry items picked to use up in `useIngredientsWeek`.
+    private(set) var useIngredients: AutopilotUseIngredients = .empty
+    /// The week `useIngredients` belongs to; `nil` until loaded.
+    private(set) var useIngredientsWeek: ISOWeek?
 
     var isSaving: Bool { pendingChanges > 0 }
     var isConfigured: Bool { profile?.configured == true }
@@ -83,6 +87,7 @@ final class AutopilotStore {
     @ObservationIgnored private var profileGeneration = 0
     @ObservationIgnored private var proposalGeneration = 0
     @ObservationIgnored private var contextGeneration = 0
+    @ObservationIgnored private var useIngredientsGeneration = 0
 
     private static let logger = Logger(subsystem: "DinnerOS", category: "autopilot")
 
@@ -360,6 +365,73 @@ final class AutopilotStore {
         Self.logger.info("Autopilot week context cleared")
     }
 
+    // MARK: - Ingredients to use up
+
+    /// The picks for `target`, when they're loaded for it.
+    func useIngredients(for target: ISOWeek) -> AutopilotUseIngredients {
+        useIngredientsWeek == target ? useIngredients : .empty
+    }
+
+    /// Loads the week's picks. A failure keeps what's shown (offline, the saved answer stands
+    /// in); a server without the route (`404`) has none.
+    func loadUseIngredients(week target: ISOWeek) async {
+        guard let api, let householdID else { return }
+        useIngredientsGeneration += 1
+        let started = useIngredientsGeneration
+        do {
+            let loaded = try await session.authorized { token in
+                try await api.useIngredients(householdID: householdID, week: target, accessToken: token)
+            }
+            guard started == useIngredientsGeneration, householdID == self.householdID else { return }
+            showUseIngredients(loaded, week: target)
+        } catch let error as APIError where error.status == 404 {
+            guard started == useIngredientsGeneration, householdID == self.householdID else { return }
+            showUseIngredients(.empty, week: target)
+        } catch {
+            if !(error is CancellationError) {
+                Self.logger.notice("Use-up picks load failed: \(Self.describe(error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Saves the week's picks; an empty list clears them.
+    func saveUseIngredients(_ pantryItemIDs: [String], week target: ISOWeek) async throws {
+        let ids = Array(pantryItemIDs.prefix(AutopilotUseIngredients.maxItems))
+        let saved = try await mutate { api, householdID, token in
+            try await api.saveUseIngredients(
+                householdID: householdID, week: target, pantryItemIDs: ids, accessToken: token)
+        }
+        showUseIngredients(saved, week: target)
+        Self.logger.info("Use-up picks saved: \(saved.items.count, privacy: .public)")
+    }
+
+    /// Clears the week's picks.
+    func clearUseIngredients(week target: ISOWeek) async throws {
+        try await mutate { api, householdID, token in
+            try await api.clearUseIngredients(householdID: householdID, week: target, accessToken: token)
+        }
+        showUseIngredients(.empty, week: target)
+        Self.logger.info("Use-up picks cleared")
+    }
+
+    /// Saves the picks, then suggests the week again with them.
+    func useIngredientsAndSuggest(_ pantryItemIDs: [String], week target: ISOWeek) async throws {
+        try await saveUseIngredients(pantryItemIDs, week: target)
+        try await generate(week: target)
+    }
+
+    /// Clears the picks, then suggests the week again without them.
+    func clearUseIngredientsAndSuggest(week target: ISOWeek) async throws {
+        try await clearUseIngredients(week: target)
+        try await generate(week: target)
+    }
+
+    private func showUseIngredients(_ picks: AutopilotUseIngredients, week target: ISOWeek) {
+        useIngredientsGeneration += 1
+        useIngredientsWeek = target
+        useIngredients = picks
+    }
+
     // MARK: - Proposals
 
     /// Called when planning a week needs DinnerOS Plus and someone asked for it.
@@ -551,6 +623,11 @@ final class AutopilotStore {
         chosenPairingIDs = []
         swappingSlotIDs = []
         notice = nil
+        if useIngredientsWeek != newWeek {
+            useIngredientsGeneration += 1
+            useIngredientsWeek = nil
+            useIngredients = .empty
+        }
     }
 
     // MARK: - Helpers

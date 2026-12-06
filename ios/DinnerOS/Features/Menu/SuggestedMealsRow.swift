@@ -6,6 +6,8 @@ import SwiftUI
 struct SuggestedMealsRow: View {
     let proposal: AutopilotProposal
     let isEditable: Bool
+    /// Opens the ingredients menu and its sheet; `nil` leaves the menu out (previews).
+    var flow: WeekAutopilotFlow? = nil
     let review: () -> Void
 
     @Environment(AutopilotStore.self) private var autopilot
@@ -15,6 +17,8 @@ struct SuggestedMealsRow: View {
 
     private var slots: [AutopilotSlot] { proposal.slots.sorted { $0.date < $1.date } }
     private var included: Int { slots.filter { !autopilot.excludedSlotIDs.contains($0.id) }.count }
+    private var week: ISOWeek? { ISOWeek(proposal.week) }
+    private var picks: AutopilotUseIngredients { week.map { autopilot.useIngredients(for: $0) } ?? .empty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
@@ -30,8 +34,19 @@ struct SuggestedMealsRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    if let summary = picks.summary {
+                        Label(summary, systemImage: "carrot")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, DS.Space.xxs)
+                            .accessibilityIdentifier("UseIngredients.summary")
+                    }
                 }
                 Spacer(minLength: 8)
+                if isEditable, let flow {
+                    ingredientsButton(flow)
+                }
                 if isEditable {
                     Button {
                         add()
@@ -62,6 +77,26 @@ struct SuggestedMealsRow: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(failure ?? "")
+        }
+    }
+
+    /// The ingredients menu: Pick Ingredients to Use Up, and Clear Ingredients once some are
+    /// picked. Filled while some are picked.
+    private func ingredientsButton(_ flow: WeekAutopilotFlow) -> some View {
+        DSMenuButton(
+            isPresented: Binding(get: { flow.showsIngredientsMenu }, set: { flow.showsIngredientsMenu = $0 }),
+            anchor: Binding(get: { flow.ingredientsMenuAnchor }, set: { flow.ingredientsMenuAnchor = $0 }),
+            accessibilityLabel: "Ingredients to Use Up"
+        ) {
+            Image(systemName: picks.items.isEmpty ? "carrot" : "carrot.fill")
+                .font(.body.weight(.semibold))
+                .frame(minWidth: DS.Size.tapTarget, minHeight: DS.ButtonSize.small.height)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("UseIngredients.menu")
+        .task(id: proposal.week) {
+            if let week { await autopilot.loadUseIngredients(week: week) }
         }
     }
 
@@ -392,6 +427,7 @@ private struct ReasonLine: View {
         case "rating", "feedback": "star"
         case "calendar", "busyWeek", "dayLimit", "weeknight", "quick", "fit": "clock"
         case "pantry": "refrigerator"
+        case "useIngredient": "carrot"
         case "holiday": "gift"
         case "orderDate": "shippingbox"
         case "familiar", "conversion": "arrow.clockwise"

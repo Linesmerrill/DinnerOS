@@ -6,6 +6,8 @@ import SwiftUI
 final class WeekAutopilotFlow {
     enum Sheet: String, Identifiable {
         case onboarding, review, context
+        /// Pantry items to use up this week ("Pick Ingredients to Use Up").
+        case useIngredients
         /// What calendar and weather context is read, before the system asks the first time.
         case deviceContext
 
@@ -34,6 +36,9 @@ final class WeekAutopilotFlow {
     var sheet: Sheet?
     var alert: Alert?
     var isShowingPreferences = false
+    /// The ingredients menu beside Suggested for You, and where its button is.
+    var showsIngredientsMenu = false
+    var ingredientsMenuAnchor: CGRect = .zero
     /// Set by `WeekAutopilotModifier`; `nil` in previews, which plan without device context.
     @ObservationIgnored var deviceContext: AutopilotDeviceContext?
     /// Set by `WeekAutopilotModifier`; `nil` in previews, where nothing is behind Plus.
@@ -141,6 +146,20 @@ final class WeekAutopilotFlow {
     func accepted(_ result: AutopilotAcceptResult) {
         if !result.skipped.isEmpty || !result.pairingsAdded.isEmpty || !result.pairingsSkipped.isEmpty {
             alert = .accepted(result)
+        }
+    }
+
+    /// The ingredients menu's Clear Ingredients: forgets the week's picks and suggests the week
+    /// again without them.
+    func clearUseIngredients(week: ISOWeek, autopilot: AutopilotStore) {
+        Task {
+            do {
+                try await autopilot.clearUseIngredientsAndSuggest(week: week)
+            } catch is CancellationError {
+                return
+            } catch {
+                handle(error)
+            }
         }
     }
 
@@ -350,6 +369,27 @@ enum WeekAutopilotMenuItems {
     }
 }
 
+/// The rows of the ingredients menu beside Suggested for You (a `DSMenuPopover` card).
+@MainActor
+enum UseIngredientsMenuItems {
+    static func items(flow: WeekAutopilotFlow, autopilot: AutopilotStore, week: ISOWeek) -> [DSMenuItem] {
+        var items = [
+            DSMenuItem(
+                title: String(localized: "Pick Ingredients to Use Up"), systemImage: "carrot",
+                isDisabled: autopilot.isGenerating
+            ) { flow.sheet = .useIngredients }
+        ]
+        if !autopilot.useIngredients(for: week).items.isEmpty {
+            items.append(
+                DSMenuItem(
+                    title: String(localized: "Clear Ingredients"), systemImage: "xmark.circle",
+                    isDisabled: autopilot.isGenerating
+                ) { flow.clearUseIngredients(week: week, autopilot: autopilot) })
+        }
+        return items
+    }
+}
+
 /// Loads Autopilot for the Week tab, offers onboarding on the first visit, and presents
 /// Autopilot's sheets and alerts.
 struct WeekAutopilotModifier: ViewModifier {
@@ -433,6 +473,8 @@ struct WeekAutopilotModifier: ViewModifier {
                     WeekContextSheet(week: plans.week) {
                         flow.alert = .contextChanged(hasSuggestions: autopilot.pendingProposal != nil)
                     }
+                case .useIngredients:
+                    UseIngredientsSheet(week: plans.week)
                 case .deviceContext:
                     AutopilotContextExplainerView(
                         onContinue: { flow.finishExplainer(allowing: true, autopilot: autopilot) },

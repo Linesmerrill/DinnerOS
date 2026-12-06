@@ -264,6 +264,15 @@ struct MenuView: View {
                 anchor: weekMenuAnchor,
                 items: showsWeekMenu ? weekMenuItems : []
             )
+            // The ingredients menu beside Suggested for You, over the page like the week menu.
+            .dsMenuPopover(
+                isPresented: Binding(
+                    get: { autopilotFlow.showsIngredientsMenu }, set: { autopilotFlow.showsIngredientsMenu = $0 }),
+                anchor: autopilotFlow.ingredientsMenuAnchor,
+                items: autopilotFlow.showsIngredientsMenu
+                    ? UseIngredientsMenuItems.items(flow: autopilotFlow, autopilot: autopilot, week: plans.week) : [],
+                flips: true
+            )
             .toolbar { toolbar }
             .notificationsToolbar()
             .modifier(MenuDestinations())

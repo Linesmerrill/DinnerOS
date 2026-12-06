@@ -703,6 +703,82 @@ nonisolated struct AutopilotWeekContextDraft: Encodable, Hashable, Sendable {
     }
 }
 
+/// The pantry items a household picked to use up in a week (`GET`/`PUT
+/// .../weeks/{week}/use-ingredients`). Autopilot favors meals that use them. The server reads
+/// each item's name and amount from the pantry when asked, and drops any that went out of stock
+/// or past their date, so the list is always what can still be used.
+nonisolated struct AutopilotUseIngredients: Decodable, Equatable, Sendable {
+    var items: [AutopilotUseIngredient]
+
+    static let empty = AutopilotUseIngredients(items: [])
+
+    /// At most this many can be picked for a week.
+    static let maxItems = 10
+
+    var pantryItemIDs: [String] { items.map(\.pantryItemID) }
+
+    /// The line under Suggested for You: "Using up: asparagus, chives". `nil` with nothing picked.
+    var summary: String? {
+        guard !items.isEmpty else { return nil }
+        let names = items.map { $0.name.localizedLowercase }.joined(separator: ", ")
+        return String(localized: "Using up: \(names)")
+    }
+
+    init(items: [AutopilotUseIngredient]) {
+        self.items = items
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        items = try container.decodeIfPresent([AutopilotUseIngredient].self, forKey: .items) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case items
+    }
+}
+
+/// One picked pantry item, with its name and amount as the pantry has them now.
+nonisolated struct AutopilotUseIngredient: Decodable, Hashable, Sendable, Identifiable {
+    let pantryItemID: String
+    let name: String
+    /// Exact, as `"n"` or `"n/d"`; `nil` when the pantry has no amount for it.
+    let quantity: String?
+    /// A DinnerOS unit code.
+    let unit: String?
+
+    var id: String { pantryItemID }
+
+    init(pantryItemID: String, name: String, quantity: String? = nil, unit: String? = nil) {
+        self.pantryItemID = pantryItemID
+        self.name = name
+        self.quantity = quantity
+        self.unit = unit
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        pantryItemID = try container.decode(String.self, forKey: .pantryItemID)
+        name = try container.decode(String.self, forKey: .name)
+        quantity = try container.decodeIfPresent(String.self, forKey: .quantity).flatMap { $0.isEmpty ? nil : $0 }
+        unit = try container.decodeIfPresent(String.self, forKey: .unit).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pantryItemID = "pantryItemId"
+        case name, quantity, unit
+    }
+}
+
+/// The body of `PUT .../use-ingredients`: the whole list; empty clears it.
+nonisolated struct AutopilotUseIngredientsRequest: Encodable, Hashable, Sendable {
+    let pantryItemIDs: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case pantryItemIDs = "pantryItemIds"
+    }
+}
+
 /// The three things a week is usually special for, each one tap in "This Week's Plans":
 /// a lot going on, people over, or away.
 ///
