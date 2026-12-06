@@ -12,12 +12,21 @@ struct CompanionsListView: View {
     @State private var editing: Companion?
     @State private var isAdding = false
     @State private var errorMessage: String?
+    @State private var searchText = ""
 
     private var householdID: String? { households.current?.household.id }
 
     private var canEdit: Bool { households.access?.can(.recipesEdit) == true }
 
     private var items: [Companion] { companions?.items ?? [] }
+
+    /// The companions matching the search (`FuzzySearch`); a household has a few dozen at most,
+    /// so they're matched as you type.
+    private var shown: [Companion] {
+        let search = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !search.isEmpty else { return items }
+        return FuzzySearchIndex(companions: items).search(search)
+    }
 
     var body: some View {
         List {
@@ -38,8 +47,12 @@ struct CompanionsListView: View {
                 }
             } else {
                 Section {
-                    ForEach(items) { companion in
+                    ForEach(shown) { companion in
                         row(companion)
+                    }
+                    if shown.isEmpty {
+                        Text("No companions match “\(searchText)”.")
+                            .foregroundStyle(Color.secondary)
                     }
                 } footer: {
                     Text("Autopilot suggests these with the meals they go with, or adds them to your list for you.")
@@ -50,6 +63,10 @@ struct CompanionsListView: View {
                     FormErrorLabel(message: errorMessage)
                 }
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            DSSearchField("Search companions", text: $searchText)
+                .background(DS.Colors.groupedBackground)
         }
         .navigationTitle("Companions")
         .toolbar {

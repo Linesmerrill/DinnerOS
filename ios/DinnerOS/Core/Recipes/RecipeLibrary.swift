@@ -157,6 +157,30 @@ final class RecipeLibrary {
         }
     }
 
+    /// Loads every remaining page, for a search matched here (`search(_:)`). Stops at
+    /// `maxPages` or the first failure.
+    func loadAll(maxPages: Int = 50) async {
+        var pages = 0
+        while hasMore, phase == .loaded, loadMoreError == nil, pages < maxPages {
+            let before = nextCursor
+            await loadMore()
+            if nextCursor == before { break }
+            pages += 1
+        }
+    }
+
+    /// The loaded recipes matching `text` (`FuzzySearch`): typos, word order, headline and tags.
+    func search(_ text: String) -> [RecipeSummary] {
+        if indexedItems != items {
+            indexedItems = items
+            searchIndex = FuzzySearchIndex(recipes: items)
+        }
+        return searchIndex.search(text)
+    }
+
+    @ObservationIgnored private var indexedItems: [RecipeSummary] = []
+    @ObservationIgnored private var searchIndex = FuzzySearchIndex<RecipeSummary>(recipes: [])
+
     /// Retries whatever failed: the first page, or the next one.
     func retry() async {
         switch phase {

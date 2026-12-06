@@ -17,6 +17,8 @@ struct AllMealsSection: View {
     /// The Menu's own All Meals opens its search for the Search Meals quick action
     /// (`TabRouter.mealSearchRequested`). A Show More screen's doesn't.
     var opensSearchOnRequest = false
+    /// `false` where the screen pins its own search above (the Menu).
+    var showsSearch = true
 
     @Environment(MenuStore.self) private var menu
     /// Optional so previews needn't supply one.
@@ -33,7 +35,7 @@ struct AllMealsSection: View {
     @State private var measuredWidth: CGFloat = 0
 
     /// Long enough to skip requests while typing, short enough to feel live.
-    private static let searchDebounce = Duration.milliseconds(350)
+    private static let searchDebounce = DS.searchDebounce
 
     private var options: MenuFilterOptions {
         menu.filterOptions ?? .fallback
@@ -62,7 +64,7 @@ struct AllMealsSection: View {
                     }
                     MenuChipBar(
                         list: list, options: options, isSearching: $isSearching, searchText: $searchText,
-                        focusesSearch: $focusesSearch)
+                        focusesSearch: $focusesSearch, showsSearch: showsSearch)
                 }
                 .padding(.vertical, DS.Space.s)
                 .background(.bar)
@@ -321,6 +323,7 @@ struct MenuChipBar: View {
     @Binding var searchText: String
     /// Set when the search was opened for the keyboard (a quick action); cleared once focused.
     @Binding var focusesSearch: Bool
+    var showsSearch = true
     @State private var isShowingFilters = false
     @FocusState private var isSearchFocused: Bool
 
@@ -379,7 +382,9 @@ struct MenuChipBar: View {
     private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: DS.Space.s) {
-                searchChip
+                if showsSearch {
+                    searchChip
+                }
                 filterChip
                 sortMenu
                 valueMenu(
