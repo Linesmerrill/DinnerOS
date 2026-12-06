@@ -61,6 +61,9 @@ struct MenuView: View {
     /// The meal search is open (All Meals' search chip), and the keyboard is up. Together they
     /// make room for the results above the keyboard (Hark's review item 7, build 122).
     @State private var isSearchOpen = false
+    /// The pinned search at the top of the menu, which searches All Meals.
+    @State private var searchText = ""
+    @FocusState private var isSearchFocused: Bool
     @State private var isKeyboardUp = false
     /// Where a quick action asked the menu to scroll to.
     @State private var jump: MenuJump?
@@ -195,9 +198,12 @@ struct MenuView: View {
         // Let the menu draw (it may have been on By Day) before scrolling to All Meals, whose
         // pinned chips are only made once they're near the screen.
         try? await Task.sleep(for: .milliseconds(150))
-        jump = .allMeals
-        try? await Task.sleep(for: .milliseconds(350))
-        tabs?.mealSearchRequested = true
+        isSearchFocused = true
+    }
+
+    /// The pinned search shows while All Meals does: the menu, for a week that isn't past.
+    private var showsSearch: Bool {
+        mode == .menu && menu.selectedTiming != .past
     }
 
     /// Waits up to 15 seconds for this week's plan: at a cold launch the household is still
@@ -241,9 +247,30 @@ struct MenuView: View {
         followingTheWeek(content)
             .tabHeader(mode == .menu ? String(localized: "Menu") : String(localized: "By Day"))
             .safeAreaInset(edge: .top, spacing: 0) {
-                WeekStrip(isExpanded: isStripExpanded) {
-                    changeStrip { collapse.expand(offset: scrollOffset) }
+                VStack(spacing: 0) {
+                    WeekStrip(isExpanded: isStripExpanded) {
+                        changeStrip { collapse.expand(offset: scrollOffset) }
+                    }
+                    // Pinned under the week, so search is there without scrolling to All Meals.
+                    if showsSearch {
+                        DSSearchField("Search meals", text: $searchText, focus: $isSearchFocused)
+                            .background(DS.Colors.barBackground)
+                    }
                 }
+            }
+            .task(id: searchText) {
+                guard searchText != menu.allMeals.query.search else { return }
+                do {
+                    try await Task.sleep(for: DS.searchDebounce)
+                } catch {
+                    return
+                }
+                var query = menu.allMeals.query
+                query.search = searchText
+                await menu.allMeals.setQuery(query)
+            }
+            .onChange(of: isSearchFocused || !searchText.isEmpty) { _, open in
+                isSearchOpen = open
             }
             // By Day scrolls itself and reports no offset, so leave it showing the strip — and
             // come back to the menu showing it too, rather than in whatever form you left it.
@@ -446,8 +473,7 @@ struct MenuView: View {
                     if menu.selectedTiming != .past {
                         AllMealsSection(
                             list: menu.allMeals, canAdd: canAddMeals, containerWidth: menuWidth,
-                            isKeyboardUp: isKeyboardUp, onSearchChange: { isSearchOpen = $0 },
-                            opensSearchOnRequest: true
+                            isKeyboardUp: isKeyboardUp, showsSearch: false
                         )
                         // A search or filter can leave All Meals one card long at the bottom of
                         // the menu. Closing the keyboard then left too little page to stay

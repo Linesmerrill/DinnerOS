@@ -251,11 +251,12 @@ struct CompanionRecipePicker: View {
 
     @State private var picker: RecipeLibrary?
     @State private var searchText = ""
-
-    private static let searchDebounce = Duration.milliseconds(350)
+    /// `searchText` once typing pauses; what the list is filtered by.
+    @State private var search = ""
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            DSSearchField("Search recipes", text: $searchText)
             if let picker {
                 content(picker)
             } else {
@@ -265,7 +266,6 @@ struct CompanionRecipePicker: View {
         }
         .navigationTitle("Recipes")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "Search recipes")
         .task {
             guard let householdID = households.current?.household.id else { return }
             let picker = picker ?? library.makeIndependentCopy()
@@ -273,19 +273,20 @@ struct CompanionRecipePicker: View {
             await picker.activate(householdID: householdID)
         }
         .task(id: searchText) {
-            guard let picker, searchText != picker.filters.search else { return }
+            guard searchText != search else { return }
             do {
-                try await Task.sleep(for: Self.searchDebounce)
+                try await Task.sleep(for: DS.searchDebounce)
             } catch {
                 return
             }
-            await picker.setSearch(searchText)
+            search = searchText
+            await picker?.loadAll()
         }
     }
 
     @ViewBuilder
     private func content(_ picker: RecipeLibrary) -> some View {
-        let meals = picker.items.filter { !$0.isAddon }
+        let meals = picker.search(search).filter { !$0.isAddon }
         List {
             ForEach(meals) { summary in
                 let isSelected = selection.contains { $0.id == summary.id }
@@ -307,7 +308,7 @@ struct CompanionRecipePicker: View {
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
-            if picker.hasMore {
+            if picker.hasMore, search.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .task(id: picker.nextCursor) {
@@ -316,7 +317,9 @@ struct CompanionRecipePicker: View {
             }
         }
         .overlay {
-            if meals.isEmpty, !picker.hasMore, picker.phase == .loaded {
+            if meals.isEmpty, !search.isEmpty, picker.phase == .loaded {
+                ContentUnavailableView.search(text: search)
+            } else if meals.isEmpty, !picker.hasMore, picker.phase == .loaded {
                 ContentUnavailableView(
                     "No Recipes", systemImage: "fork.knife", description: Text("Add a recipe first."))
             }

@@ -15,6 +15,8 @@ struct AddRecipesSheet: View {
     /// Separate from the Recipes tab's library so searching here doesn't change that list.
     @State private var picker: RecipeLibrary?
     @State private var searchText = ""
+    /// `searchText` once typing pauses; what the list is filtered by.
+    @State private var search = ""
     @State private var day: PlanDay?
     /// How many times each recipe was added from this sheet.
     @State private var addedCounts: [String: Int] = [:]
@@ -25,7 +27,6 @@ struct AddRecipesSheet: View {
     /// spinner nothing would ever replace.
     @State private var couldNotStart = false
 
-    private static let searchDebounce = Duration.milliseconds(350)
 
     private var addedTotal: Int {
         addedCounts.values.reduce(0, +)
@@ -33,7 +34,9 @@ struct AddRecipesSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
+                DSSearchField("Search recipes", text: $searchText)
+                Group {
                 if let picker {
                     content(picker)
                 } else if couldNotStart {
@@ -51,12 +54,10 @@ struct AddRecipesSheet: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                }
             }
             .navigationTitle("Add Recipes")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes"
-            )
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -71,13 +72,14 @@ struct AddRecipesSheet: View {
             }
             .task { await start() }
             .task(id: searchText) {
-                guard let picker, searchText != picker.filters.search else { return }
+                guard searchText != search else { return }
                 do {
-                    try await Task.sleep(for: Self.searchDebounce)
+                    try await Task.sleep(for: DS.searchDebounce)
                 } catch {
                     return
                 }
-                await picker.setSearch(searchText)
+                search = searchText
+                await picker?.loadAll()
             }
             .dsSheet(item: $configuring) { summary in
                 AddEntrySheet(recipeID: summary.id, recipeName: summary.name, fixedWeek: week, initialDay: day) {
@@ -124,6 +126,7 @@ struct AddRecipesSheet: View {
                 .buttonStyle(.dsPrimary(.small))
             }
         case .loaded:
+            let results = picker.search(search)
             List {
                 Section {
                     DayPicker(week: week, selection: $day)
@@ -131,18 +134,20 @@ struct AddRecipesSheet: View {
                     Text("Tap + to add with the usual serving size, or tap a recipe to choose servings and add a note.")
                 }
                 Section {
-                    ForEach(picker.items) { summary in
+                    ForEach(results) { summary in
                         row(summary)
                     }
-                    footer(picker)
+                    if search.isEmpty {
+                        footer(picker)
+                    }
                 }
             }
             .overlay {
-                if picker.items.isEmpty {
-                    if picker.filters.normalizedSearch.isEmpty {
+                if results.isEmpty {
+                    if search.isEmpty {
                         ContentUnavailableView("No Recipes Yet", systemImage: "book.closed")
                     } else {
-                        ContentUnavailableView.search(text: picker.filters.normalizedSearch)
+                        ContentUnavailableView.search(text: search)
                     }
                 }
             }

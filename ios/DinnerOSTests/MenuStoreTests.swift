@@ -273,12 +273,23 @@ struct MenuStoreTests {
         query.protein = "chicken"
         await list.setQuery(query)
 
-        let last = try #require(harness.menuServer.recipeQueries.last)
-        #expect(last["cursor"] == nil)
-        #expect(last["q"] == "taco")
-        #expect(last["protein"] == "chicken")
+        // The search is matched on the phone (FuzzySearch), over every page; the server gets the
+        // filters alone.
+        let first = try #require(
+            harness.menuServer.recipeQueries.last { $0["cursor"] == nil })
+        #expect(first["q"] == nil)
+        #expect(first["protein"] == "chicken")
         #expect(list.items.map(\.id) == ["recipe-1"])
         #expect(!list.hasMore)
+
+        // A typo and a new word order are matched without another request.
+        let sent = harness.menuServer.recipeQueries.count
+        query.search = "takos kitchen"
+        await list.setQuery(query)
+        query.search = "kitchn taco"
+        await list.setQuery(query)
+        #expect(harness.menuServer.recipeQueries.count == sent)
+        #expect(list.items.map(\.id) == ["recipe-1"])
 
         // The same request with trailing spaces isn't sent again.
         let requests = harness.menuServer.recipeQueries.count

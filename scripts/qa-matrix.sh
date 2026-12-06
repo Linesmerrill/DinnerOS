@@ -212,7 +212,7 @@ run_test() {
         "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok ShopBottomBarQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"* | \
         "ok ExpiredPantryQATests"* | "ok PrepPutAwayQATests"* | \
         "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb" | "ok NoStoreListQATests"* | \
-        "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"*) ;;
+        "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"* | "ok SearchOnTopQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
     esac
 }
