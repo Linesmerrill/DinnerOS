@@ -109,7 +109,7 @@ generic option names. Packet sizes are estimates.
 | Southwest Spice Blend | batch (4 tbsp, 180 days), store |
 | Sweet Thai Chili Sauce | store (bottled sweet chili sauce) |
 | Tex-Mex Paste | store (smoky chipotle base with tomato paste), batch |
-| Ponzu Sauce | store (soy with citrus), store (bottled ponzu), batch |
+| Ponzu Sauce | store (soy with citrus), store (bottled ponzu); store-bought, no batch |
 | Cream Sauce Base | store (butter, flour, and milk, made in the pan — no batch by design) |
 | Smoky Red Pepper Crema | store (sour cream with roasted peppers), batch |
 | Fry Seasoning | batch (1:1 paprika and garlic powder), store |
@@ -120,7 +120,7 @@ generic option names. Packet sizes are estimates.
 | Bulgogi Sauce, Umami Ginger Sauce | store, batch |
 | Blackening Spice | store (bought blackening or Cajun blend) |
 | Brown Sugar Bourbon Seasoning | batch, store |
-| Sesame Dressing | store (bottled toasted sesame dressing), batch |
+| Sesame Dressing | store (bottled toasted sesame dressing); store-bought, no batch |
 | Miso Sauce Concentrate, Cheese Roux Concentrate | store |
 | Garlic-Ginger Scallion Paste | store (garlic and ginger paste with scallions), batch |
 | Sweet and Smoky BBQ Seasoning, Tunisian, Cuban Spice Blend | batch, store |
@@ -128,7 +128,7 @@ generic option names. Packet sizes are estimates.
 | Beef Demi-Glace (alias Demi-Glace Concentrate), Chicken Demi-Glace | store (one 37.5 g concentrate sachet per packet; chicken size unverified) |
 | Crème Fraîche | store (sour cream with heavy cream, half and half), store (cream cheese with heavy cream, 2:1), batch (heavy cream cultured with buttermilk); for stores like Walmart that don't carry it |
 
-32 specialty ingredients, 20 with a batch. Plain store products (hoisin, BBQ,
+32 specialty ingredients, 18 with a batch. Plain store products (hoisin, BBQ,
 gochujang, soy sauce, tomato paste, hot sauce, Italian seasoning) and produce
 mixes (coleslaw mix) aren't in it; `TestEmbeddedSeed` enforces that, and that
 no text names a meal-kit brand.
@@ -151,6 +151,22 @@ v2 changed two things rather than adding options:
 
 The rule is a test rather than a one-off review, so a new curated entry can't
 ship batch-only without saying so.
+
+**Store-bought condiments are never homemade.** A bottled sauce people buy
+ready-made carries `"storeBought": true` (seed v7: Ponzu Sauce, Sweet Thai
+Chili Sauce, Sesame Dressing). The app once told a household to make ponzu,
+because the closest strategy prefers a batch. Now:
+
+- `ParseSeed` rejects a `house_made_batch` on a storeBought entry, and
+  `TestSeedStoreBoughtCondimentsHaveNoBatch` requires storeBought on any entry
+  whose name or alias names a bottled condiment (`storeBoughtWords`: ponzu,
+  soy sauce, hoisin, teriyaki, sriracha, fish sauce, oyster sauce, ketchup,
+  mayo, mustard, BBQ sauce, salsa, pesto, chili sauce, dressing, and so on).
+  Add a word there, not a one-off.
+- At runtime `Specialty.Offers` hides any batch for a storeBought entry: no
+  strategy picks one, a choice saved before the rule (or a household's own
+  batch option) falls back to the store default, the grocery list carries no
+  recipe or batch suggestion, and a household can't choose or write one.
 
 **Loading.** The API syncs the embedded seed on startup, after indexes
 (`substitutes.EnsureSeed`). Each specialty carries a SHA-256 of its content, so

@@ -148,8 +148,12 @@ type Specialty struct {
 	// Note is a short shopping note the app can show, for a specialty
 	// ingredient whose store route needs a caveat ("sold in the international
 	// aisle") or that has no honest store equivalent at all. Usually empty.
-	Note      string
-	UnitSizes []UnitSize
+	Note string
+	// StoreBought marks a condiment or bottled sauce people buy ready-made
+	// (ponzu, sweet chili sauce, sesame dressing). It is never suggested as
+	// homemade: no house-made batch is offered, chosen, or made for it.
+	StoreBought bool
+	UnitSizes   []UnitSize
 	// DefaultOptionID is the curated option suggested first.
 	DefaultOptionID string
 	// Options are the curated options, with Source curated.
@@ -164,10 +168,16 @@ type Specialty struct {
 	UpdatedAt time.Time
 }
 
+// Offers reports whether o may be suggested or applied for s. A store-bought
+// condiment never offers a house-made batch, whatever the data says.
+func (s Specialty) Offers(o Option) bool {
+	return !(s.StoreBought && o.Type == TypeHouseMadeBatch)
+}
+
 // option returns the curated option with id.
 func (s Specialty) option(id string) (Option, bool) {
 	for _, o := range s.Options {
-		if o.ID == id {
+		if o.ID == id && s.Offers(o) {
 			return o, true
 		}
 	}

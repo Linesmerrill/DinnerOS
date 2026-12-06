@@ -347,3 +347,73 @@ func TestCremeFraicheBecomesSourCreamAndHeavyCream(t *testing.T) {
 		t.Errorf("options = %v", ids)
 	}
 }
+
+// TestPonzuIsNeverABatch: ponzu is bought, never made. No strategy, earlier
+// choice of the old batch, or household batch option turns it into one, and
+// the grocery list never carries a batch to make for it.
+func TestPonzuIsNeverABatch(t *testing.T) {
+	f := newFixture(t)
+	ponzu := curatedSpecialty(t, f, "ponzu-sauce")
+	if !ponzu.StoreBought {
+		t.Fatal("ponzu-sauce is not storeBought")
+	}
+	// A stored copy from before the rule still carries the old batch.
+	stale := ponzu
+	stale.Options = append(slices.Clone(ponzu.Options), Option{
+		ID: "ponzu-sauce.batch", SpecialtyID: ponzu.ID, Source: SourceCurated, Type: TypeHouseMadeBatch, Name: "Citrus soy sauce (house batch)",
+		Yield: &Measure{Quantity: "1/2", Unit: "cup"}, ShelfLifeDays: 7,
+	})
+	own := Option{ID: "66e5a1f2c3b4a5d6e7f80e02", SpecialtyID: ponzu.ID, Source: SourceHousehold, Type: TypeHouseMadeBatch, Name: "Our ponzu"}
+	for _, sp := range []Specialty{ponzu, stale} {
+		for _, strategy := range []Strategy{StrategySimilar, StrategyClosest, StrategyAsk} {
+			for _, choice := range []*Choice{nil, {SpecialtyID: ponzu.ID, OptionID: "ponzu-sauce.batch"}, {SpecialtyID: ponzu.ID, OptionID: own.ID}} {
+				r := resolve(sp, choice, []Option{own}, strategy)
+				if r.Option != nil && r.Option.Type == TypeHouseMadeBatch {
+					t.Errorf("%s, choice %+v: resolved to the batch %s", strategy, choice, r.Option.ID)
+				}
+				if strategy != StrategyAsk && (r.Option == nil || r.Option.ID != "ponzu-sauce.store") {
+					t.Errorf("%s, choice %+v: = %+v, want the store default", strategy, choice, r.Option)
+				}
+			}
+		}
+	}
+
+	// A household that chose the batch before the rule gets the store default
+	// on its grocery list, with no batch to make.
+	f.catalog = newFakeCatalog("Ponzu Sauce")
+	f.svc.catalog = f.catalog
+	if _, err := f.svc.SetStrategy(f.ctx, f.actor, string(StrategyClosest)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.PutChoice(f.ctx, Choice{HouseholdID: testHousehold, SpecialtyID: ponzu.ID, OptionID: "ponzu-sauce.batch", ChosenBy: testUser, ChosenAt: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	key := f.catalog.id("Ponzu Sauce")
+	specs, err := f.svc.GrocerySpecialties(f.ctx, testHousehold, []grocery.Line{{IngredientKey: key, Name: "Ponzu Sauce"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gs := specs[key]
+	if gs == nil || gs.Choice == nil || gs.Choice.Type != grocery.ChoiceStoreAlternative || gs.Choice.OptionID != "ponzu-sauce.store" || gs.Choice.PantryKey != "" {
+		t.Fatalf("ponzu on the grocery list = %+v", gs)
+	}
+	if gs.HowToMake != nil {
+		t.Errorf("ponzu has a recipe to make: %+v", gs.HowToMake)
+	}
+	for _, s := range gs.Suggestions {
+		if s.Type == grocery.ChoiceHouseMadeBatch {
+			t.Errorf("ponzu suggests the batch %s", s.ID)
+		}
+	}
+
+	// Nor can a household choose or write a batch for it.
+	if _, err := f.svc.SetChoice(f.ctx, f.actor, ponzu.ID, "ponzu-sauce.batch"); !isValidation(err) {
+		t.Errorf("SetChoice(batch) error = %v, want a validation error", err)
+	}
+	if _, err := f.svc.CreateOption(f.ctx, f.actor, ponzu.ID, OptionInput{
+		Type: TypeHouseMadeBatch, Name: "Our ponzu", Yield: &Measure{Quantity: "1/2", Unit: "cup"}, ShelfLifeDays: 7,
+		Steps: []string{"Stir."}, Ingredients: []Component{{Name: "Soy Sauce", Quantity: "1/4", Unit: "cup"}},
+	}); !isValidation(err) {
+		t.Errorf("CreateOption(batch) error = %v, want a validation error", err)
+	}
+}

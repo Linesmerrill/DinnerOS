@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "note": "Generic, general-knowledge approximations written for DinnerOS, except where a per-specialty note records a ratio the household confirmed. Packet sizes are estimates. Amounts are exact fractions in DinnerOS unit codes. Every entry carries a store alternative a normal grocery store can fill; a per-specialty note flags the ones whose store route needs a caveat.",
   "specialties": [
     {
@@ -205,6 +205,7 @@
       "id": "sweet-thai-chili-sauce",
       "name": "Sweet Thai Chili Sauce",
       "category": "condiments",
+      "storeBought": true,
       "note": "Sold bottled with the Asian condiments. Nothing in a basic pantry tastes close, so this one is worth buying rather than improvising.",
       "unitSizes": [
         { "per": "count", "quantity": "2", "unit": "tbsp" },
@@ -287,6 +288,7 @@
       "id": "ponzu-sauce",
       "name": "Ponzu Sauce",
       "category": "condiments",
+      "storeBought": true,
       "note": "Bottled ponzu is in the Asian aisle. If your store doesn't carry it, the soy-and-citrus mix covers the same job.",
       "unitSizes": [
         { "per": "count", "quantity": "2", "unit": "tbsp" },
@@ -311,20 +313,6 @@
           "name": "Bottled ponzu",
           "per": { "quantity": "1", "unit": "tbsp" },
           "ingredients": [{ "name": "Ponzu", "quantity": "1", "unit": "tbsp" }]
-        },
-        {
-          "id": "ponzu-sauce.batch",
-          "type": "house_made_batch",
-          "name": "Citrus soy sauce (house batch)",
-          "ingredients": [
-            { "name": "Soy Sauce", "quantity": "1/4", "unit": "cup" },
-            { "name": "Lemon Juice", "quantity": "2", "unit": "tbsp" },
-            { "name": "Rice Vinegar", "quantity": "1", "unit": "tbsp" },
-            { "name": "Mirin", "quantity": "1", "unit": "tbsp", "category": "condiments" }
-          ],
-          "steps": ["Stir everything together.", "Refrigerate in a sealed jar."],
-          "yield": { "quantity": "1/2", "unit": "cup" },
-          "shelfLifeDays": 7
         }
       ]
     },
@@ -782,6 +770,7 @@
       "id": "sesame-dressing",
       "name": "Sesame Dressing",
       "category": "condiments",
+      "storeBought": true,
       "note": "Bottled toasted sesame dressing sits with the salad dressings or in the Asian aisle, depending on the store.",
       "unitSizes": [
         { "per": "count", "quantity": "2", "unit": "tbsp" },
@@ -795,22 +784,6 @@
           "name": "Bottled toasted sesame dressing",
           "per": { "quantity": "1", "unit": "tbsp" },
           "ingredients": [{ "name": "Toasted Sesame Dressing", "quantity": "1", "unit": "tbsp" }]
-        },
-        {
-          "id": "sesame-dressing.batch",
-          "type": "house_made_batch",
-          "name": "Sesame soy dressing (house batch)",
-          "ingredients": [
-            { "name": "Rice Vinegar", "quantity": "3", "unit": "tbsp" },
-            { "name": "Soy Sauce", "quantity": "2", "unit": "tbsp" },
-            { "name": "Toasted Sesame Oil", "quantity": "2", "unit": "tbsp" },
-            { "name": "Neutral Oil", "quantity": "2", "unit": "tbsp" },
-            { "name": "Honey", "quantity": "1", "unit": "tbsp" },
-            { "name": "Sesame Seeds", "quantity": "1", "unit": "tsp" }
-          ],
-          "steps": ["Shake everything together in a jar until the honey dissolves.", "Refrigerate; shake again before using."],
-          "yield": { "quantity": "10", "unit": "tbsp" },
-          "shelfLifeDays": 14
         }
       ]
     },

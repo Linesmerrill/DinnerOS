@@ -133,6 +133,7 @@ type specialtyDoc struct {
 	AliasKeys       []string           `bson:"aliasKeys"`
 	Category        string             `bson:"category"`
 	Note            string             `bson:"note,omitempty"`
+	StoreBought     bool               `bson:"storeBought,omitempty"`
 	UnitSizes       []unitSizeDoc      `bson:"unitSizes"`
 	DefaultOptionID string             `bson:"defaultOptionId"`
 	Options         []curatedOptionDoc `bson:"options"`
@@ -230,7 +231,7 @@ func (b optionBody) applyTo(o *Option) {
 
 func (d specialtyDoc) toSpecialty() Specialty {
 	sp := Specialty{
-		ID: d.Slug, Key: d.Key, Name: d.Name, Category: d.Category, Note: d.Note, DefaultOptionID: d.DefaultOptionID,
+		ID: d.Slug, Key: d.Key, Name: d.Name, Category: d.Category, Note: d.Note, StoreBought: d.StoreBought, DefaultOptionID: d.DefaultOptionID,
 		SeedVersion: d.SeedVersion, ContentHash: d.ContentHash, Retired: d.Retired,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
@@ -324,7 +325,7 @@ func (s *MongoStore) GetSpecialty(ctx context.Context, id string) (Specialty, er
 func (s *MongoStore) UpsertSpecialty(ctx context.Context, sp Specialty) error {
 	d := specialtyDoc{
 		Slug: sp.ID, Key: sp.Key, Name: sp.Name, Aliases: sp.Aliases, AliasKeys: sp.AliasKeys, Category: sp.Category,
-		Note: sp.Note, DefaultOptionID: sp.DefaultOptionID, SeedVersion: sp.SeedVersion, ContentHash: sp.ContentHash,
+		Note: sp.Note, StoreBought: sp.StoreBought, DefaultOptionID: sp.DefaultOptionID, SeedVersion: sp.SeedVersion, ContentHash: sp.ContentHash,
 		UnitSizes: make([]unitSizeDoc, 0, len(sp.UnitSizes)), Options: make([]curatedOptionDoc, 0, len(sp.Options)),
 	}
 	if d.Aliases == nil {
