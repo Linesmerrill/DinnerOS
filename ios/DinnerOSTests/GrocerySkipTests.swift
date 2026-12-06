@@ -501,7 +501,7 @@ struct GrocerySkipTests {
     /// "Already have", not "Skipped this week" (Merrill's build 125 report).
     @Test func haveItThisWeekIsForOneMealAndSaysHave() throws {
         let request = GrocerySkipRequest.haveThisWeek(
-            ingredientKey: "name:carrot", name: "Carrots", recipeID: "stir-fry", week: week)
+            ingredientKey: "name:carrot", name: "Carrots", recipeID: "stir-fry", week: try #require(week))
         let json = try #require(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
         #expect(json["scope"] as? String == "week")
