@@ -640,8 +640,9 @@ private struct ShopWeekList: View {
             leaveOut(.leaveOut(ingredientKey: key, name: name, recipeID: recipeID), key: key, rowID: row.id)
         }
         options.thisWeek = {
+            // Only this meal's part: the week's other meals that use it still buy it.
             leaveOut(
-                GrocerySkipRequest(ingredientKey: key, name: name, scope: .week, week: shopping.week.description),
+                .haveThisWeek(ingredientKey: key, name: name, recipeID: row.recipeID, week: shopping.week),
                 key: key, rowID: row.id)
         }
         options.alwaysHave = {

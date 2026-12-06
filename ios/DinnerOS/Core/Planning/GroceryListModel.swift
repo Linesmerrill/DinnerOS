@@ -633,6 +633,11 @@ nonisolated enum GrocerySkipMatching {
             if scope == .recipe {
                 return skip.recipeID.map(recipeIDs.contains) ?? false
             }
+            // A week skip can be for one meal ("Have It This Week" under it): it holds back that
+            // meal's part only.
+            if scope == .week, let recipeID = skip.recipeID {
+                return recipeIDs.contains(recipeID)
+            }
             return skip.recipeID == nil
         }
     }

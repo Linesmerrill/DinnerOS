@@ -496,4 +496,31 @@ struct GrocerySkipTests {
         await store.activate(householdID: "household-2")
         #expect(store.items.isEmpty)
     }
+
+    /// "Have It This Week" on a meal's row is for that meal only, and asks to be shown as
+    /// "Already have", not "Skipped this week" (Merrill's build 125 report).
+    @Test func haveItThisWeekIsForOneMealAndSaysHave() throws {
+        let request = GrocerySkipRequest.haveThisWeek(
+            ingredientKey: "name:carrot", name: "Carrots", recipeID: "stir-fry", week: week)
+        let json = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        #expect(json["scope"] as? String == "week")
+        #expect(json["week"] as? String == "2026-W38")
+        #expect(json["recipeId"] as? String == "stir-fry")
+        #expect(json["reason"] as? String == "have")
+        #expect(request.slot == GrocerySkipSlot(ingredientKey: "name:carrot", recipeID: "stir-fry"))
+    }
+
+    /// Put Back on a meal's "Already have" row resumes that meal's week skip, not the other meal's.
+    @Test func aWeekSkipForOneMealHoldsBackOnlyThatMeal() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(GrocerySkip.self, from: Data(json.utf8)) }
+        let stirFry = try decode(
+            #"{"id":"s1","ingredientKey":"name:carrot","key":"carrot","name":"Carrots","scope":"week","week":"2026-W38","text":"Already have","recipeId":"stir-fry","recipeName":"Stir-Fry"}"#
+        )
+        let held = GrocerySkipMatching.skips(
+            scope: .week, keys: ["name:carrot"], recipeIDs: ["stir-fry"], in: [stirFry])
+        #expect(held.map(\.id) == ["s1"])
+        let soup = GrocerySkipMatching.skips(scope: .week, keys: ["name:carrot"], recipeIDs: ["soup"], in: [stirFry])
+        #expect(soup.isEmpty)
+    }
 }

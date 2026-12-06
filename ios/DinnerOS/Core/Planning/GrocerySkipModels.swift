@@ -85,14 +85,26 @@ nonisolated struct GrocerySkipRequest: Encodable, Equatable, Sendable {
     let name: String
     let scope: GrocerySkipScope
     let week: String?
-    /// Required for `recipe`, and absent otherwise.
+    /// Required for `recipe`; with `week`, the one meal it's for (the other meals still buy it).
     var recipeID: String? = nil
+    /// "have" when the household already has it, so the list says "Already have", not "Skipped".
+    var reason: String? = nil
 
     var slot: GrocerySkipSlot { GrocerySkipSlot(ingredientKey: ingredientKey, recipeID: recipeID) }
 
     private enum CodingKeys: String, CodingKey {
-        case ingredientKey, name, scope, week
+        case ingredientKey, name, scope, week, reason
         case recipeID = "recipeId"
+    }
+
+    /// "Have It This Week" on a meal's row: off this week's list for that meal only, and shown as
+    /// "Already have". Without a meal (a line several meals share), it covers every meal.
+    static func haveThisWeek(ingredientKey: String, name: String, recipeID: String?, week: ISOWeek)
+        -> GrocerySkipRequest
+    {
+        GrocerySkipRequest(
+            ingredientKey: ingredientKey, name: name, scope: .week, week: week.description, recipeID: recipeID,
+            reason: "have")
     }
 
     /// Leaves an ingredient out of one recipe, every time it's planned, or only in `week`

@@ -292,7 +292,7 @@ func buildProposal(p providers.GroceryProvider, settings Settings, g planning.Gr
 	// be put back from there.
 	for _, item := range g.SkippedItems {
 		src := lineSource(item.Category, item)
-		src.SkipScope = item.SkipScope
+		src.SkipScope, src.SkipHave = item.SkipScope, item.SkipHave
 		out.Excluded = append(out.Excluded, Excluded{LineSource: src, Reason: ExcludedSkipped})
 	}
 	for _, sel := range in.Lines {
