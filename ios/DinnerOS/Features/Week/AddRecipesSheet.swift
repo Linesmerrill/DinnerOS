@@ -27,7 +27,6 @@ struct AddRecipesSheet: View {
     /// spinner nothing would ever replace.
     @State private var couldNotStart = false
 
-
     private var addedTotal: Int {
         addedCounts.values.reduce(0, +)
     }
@@ -37,23 +36,23 @@ struct AddRecipesSheet: View {
             VStack(spacing: 0) {
                 DSSearchField("Search recipes", text: $searchText)
                 Group {
-                if let picker {
-                    content(picker)
-                } else if couldNotStart {
-                    ContentUnavailableView {
-                        Label("Couldn’t Load Recipes", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text("Couldn’t load your household. Try again in a moment.")
-                    } actions: {
-                        Button("Try Again") {
-                            Task { await start() }
+                    if let picker {
+                        content(picker)
+                    } else if couldNotStart {
+                        ContentUnavailableView {
+                            Label("Couldn’t Load Recipes", systemImage: "exclamationmark.triangle")
+                        } description: {
+                            Text("Couldn’t load your household. Try again in a moment.")
+                        } actions: {
+                            Button("Try Again") {
+                                Task { await start() }
+                            }
+                            .buttonStyle(.dsPrimary(.small))
                         }
-                        .buttonStyle(.dsPrimary(.small))
+                    } else {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
                 }
             }
             .navigationTitle("Add Recipes")
