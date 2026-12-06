@@ -55,12 +55,12 @@ func TestIntegrationOfferCodeTakeIsAtomic(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				ok, err := store.Give(ctx, m.ID, now, now.Add(CodeMinLife))
+				got, err := store.Give(ctx, m.ID, now, now.Add(CodeMinLife))
 				if err != nil {
 					t.Error(err)
 					return
 				}
-				if ok {
+				if got == GiveGiven {
 					mu.Lock()
 					given++
 					mu.Unlock()
@@ -116,8 +116,8 @@ func TestIntegrationOfferCodeTakeIsAtomic(t *testing.T) {
 	}
 	owedNow, _ := store.Owed(ctx, 100)
 	for _, m := range owedNow[:2] {
-		if ok, err := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); !ok || err != nil {
-			t.Errorf("fill = %v %v", ok, err)
+		if r, err := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); r != GiveGiven || err != nil {
+			t.Errorf("fill = %v %v", r, err)
 		}
 	}
 	if st, _ := store.Stock(ctx, now); st.Owed != 8 || st.Available != 0 {
@@ -132,14 +132,14 @@ func TestIntegrationOfferCodeExpiry(t *testing.T) {
 	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	_, _ = store.Import(ctx, []string{"SOON00000001"}, OfferBatch{Offer: "o", Batch: "soon", ExpiresAt: now.Add(3 * 24 * time.Hour)}, now)
 	m, _ := store.AddMonth(ctx, FreeMonth{HouseholdID: hh, ReferralID: "r", Role: RoleReferred, EarnedAt: now})
-	if ok, _ := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); ok {
+	if r, _ := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); r == GiveGiven {
 		t.Fatal("gave a code that ends in 3 days")
 	}
 	if st, _ := store.Stock(ctx, now); st.Available != 0 || st.Expired != 1 {
 		t.Errorf("stock = %+v", st)
 	}
 	_, _ = store.Import(ctx, []string{"LATE00000001"}, OfferBatch{Offer: "o", Batch: "late", ExpiresAt: now.Add(20 * 24 * time.Hour)}, now)
-	if ok, _ := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); !ok {
+	if r, _ := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); r != GiveGiven {
 		t.Fatal("no code given")
 	}
 	later := now.Add(21 * 24 * time.Hour)
@@ -154,7 +154,7 @@ func TestIntegrationOfferCodeExpiry(t *testing.T) {
 		t.Errorf("requeued = %+v", ms[0])
 	}
 	_, _ = store.Import(ctx, []string{"NEXT00000001"}, OfferBatch{Offer: "o", Batch: "next", ExpiresAt: later.Add(90 * 24 * time.Hour)}, later)
-	if ok, _ := store.Give(ctx, m.ID, later, later.Add(CodeMinLife)); !ok {
+	if r, _ := store.Give(ctx, m.ID, later, later.Add(CodeMinLife)); r != GiveGiven {
 		t.Fatal("no fresh code")
 	}
 	if code, _, _ := store.Reveal(ctx, hh, m.ID, later); code != "NEXT00000001" {
@@ -211,12 +211,14 @@ func TestIntegrationOfferCodePurge(t *testing.T) {
 	store, client := mongoOfferCodes(t)
 	ctx := t.Context()
 	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
-	_, _ = store.Import(ctx, []string{"PURGE0000001", "PURGE0000002", "PURGE0000003"}, OfferBatch{Offer: "o", Batch: "b", ExpiresAt: now.Add(90 * 24 * time.Hour)}, now)
+	_, _ = store.Import(ctx, []string{"PURGE0000001", "PURGE0000003"}, OfferBatch{Offer: "o", Batch: "b", ExpiresAt: now.Add(90 * 24 * time.Hour)}, now)
+	// hh's second month needs a second offer: Apple takes one code per offer.
+	_, _ = store.Import(ctx, []string{"PURGE0000002"}, OfferBatch{Offer: "o2", Batch: "b", ExpiresAt: now.Add(90 * 24 * time.Hour)}, now)
 	seen, _ := store.AddMonth(ctx, FreeMonth{HouseholdID: hh, ReferralID: "r1", Role: RoleReferred, EarnedAt: now})
 	unseen, _ := store.AddMonth(ctx, FreeMonth{HouseholdID: hh, ReferralID: "r2", Role: RoleReferrer, EarnedAt: now.Add(time.Minute)})
 	other, _ := store.AddMonth(ctx, FreeMonth{HouseholdID: hhB, ReferralID: "r1", Role: RoleReferrer, EarnedAt: now})
 	for _, m := range []FreeMonth{seen, unseen, other} {
-		if ok, _ := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); !ok {
+		if r, _ := store.Give(ctx, m.ID, now, now.Add(CodeMinLife)); r != GiveGiven {
 			t.Fatal("no code")
 		}
 	}
@@ -243,7 +245,7 @@ func TestIntegrationOfferCodePurge(t *testing.T) {
 	}
 	// The code that went back is given to the next month.
 	next, _ := store.AddMonth(ctx, FreeMonth{HouseholdID: hhC, ReferralID: "r3", Role: RoleReferred, EarnedAt: now})
-	if ok, _ := store.Give(ctx, next.ID, now, now.Add(CodeMinLife)); !ok {
+	if r, _ := store.Give(ctx, next.ID, now, now.Add(CodeMinLife)); r != GiveGiven {
 		t.Error("the returned code wasn't given again")
 	}
 }

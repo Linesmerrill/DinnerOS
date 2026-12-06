@@ -29,6 +29,10 @@ type HandlerOptions struct {
 	// Operators are the user IDs who may read referral totals across
 	// households (OPERATOR_USER_IDS).
 	Operators []string
+	// AdminToken lets a machine (the daily GitHub workflow) call the free
+	// month code admin routes with the AdminTokenHeader header
+	// (OFFER_CODES_ADMIN_TOKEN, decision 772). Empty: operators only.
+	AdminToken string
 	// MemberName returns a member's name for "Started by"; empty if unknown.
 	MemberName func(ctx context.Context, userID string) string
 	// CodeRateLimit limits the code change and availability routes, keyed
@@ -65,9 +69,12 @@ func NewHandler(opts HandlerOptions) *Handler {
 func (h *Handler) Mount(r chi.Router) {
 	r.Post("/webhooks/revenuecat", h.webhook)
 	r.With(auth.RequireAuth(h.opts.Tokens)).Get("/plus/referrals/summary", h.referralSummary)
-	// Operators stock the free month code pool (decision 755).
-	r.With(auth.RequireAuth(h.opts.Tokens), httpx.OverrideBodyLimit(offerImportMaxBytes)).Post("/admin/plus/offer-codes", h.importOfferCodes)
-	r.With(auth.RequireAuth(h.opts.Tokens)).Get("/admin/plus/offer-codes/stock", h.offerStock)
+	// Operators, or the workflow with the admin token, stock the free month
+	// code pool (decisions 755 and 772).
+	r.With(httpx.OverrideBodyLimit(offerImportMaxBytes)).Post("/admin/plus/offer-codes", h.adminOrOperator(h.importOfferCodes))
+	r.Get("/admin/plus/offer-codes/stock", h.adminOrOperator(h.offerStock))
+	r.Post("/admin/plus/offer-codes/refill", h.adminOrOperator(h.refillOfferCodes))
+	r.Get("/admin/plus/free-months/report", h.adminOrOperator(h.freeMonthReport))
 	// Public: an invite link opens the app before anyone signs in.
 	r.Group(func(r chi.Router) {
 		if h.opts.InviteRateLimit != nil {

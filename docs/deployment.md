@@ -291,12 +291,13 @@ app that is live on the App Store.
 - Through the running API, which gives waiting months their codes at once:
 
   ```bash
-  OPERATOR_TOKEN=<an operator's access token> scripts/offer-codes.sh \
+  OFFER_CODES_ADMIN_TOKEN=<token> scripts/offer-codes.sh \
     import ~/Downloads/codes.csv "Invite free month" 2026-11-a 2027-05-15
-  OPERATOR_TOKEN=<token> scripts/offer-codes.sh stock
+  OFFER_CODES_ADMIN_TOKEN=<token> scripts/offer-codes.sh stock
   ```
 
-  The token is an access token of a user in `OPERATOR_USER_IDS`. Behind it is
+  The token is `OFFER_CODES_ADMIN_TOKEN`, or set `OPERATOR_TOKEN` to an access
+  token of a user in `OPERATOR_USER_IDS` instead. Behind it is
   `POST /api/v1/admin/plus/offer-codes?offer=&batch=&expiresAt=` with the CSV
   as the body, and `GET /api/v1/admin/plus/offer-codes/stock`.
 - Straight into MongoDB, with no token (waiting months get codes at the API's
@@ -312,38 +313,96 @@ Both read one code per line (the first column of a CSV row), skip a header
 and blank lines, and skip any code the pool has ever held, so importing the
 same file twice adds nothing. They print counts only.
 
-**Stock.** `available` is what can still be given, `owed` is months waiting,
-`expired` is unused codes past or within 14 days of their end. Import a new
-batch when `available` gets near a month's invites, and before a batch
-expires. A code given to a household that never opened it goes back to the
+**Stock.** `available` is what can still be given (`ready` now, plus
+`notYetReady` from a batch under an hour old), `lasting` the part with more
+than 30 days left, `owed` is months waiting (`late`: over 2 hours), `held` is
+months waiting for a code from another offer, `expired` is unused codes past or
+within 14 days of their end. With the automatic refill off, import a new batch
+when `available` gets near a month's invites, and before a batch expires. A code given to a household that never opened it goes back to the
 pool when the household is deleted.
 
-**Making codes with the App Store Connect API** (researched, not set up).
-The API has `POST /v1/subscriptionOfferCodes` (an offer on a subscription:
-name, customer eligibilities `NEW`/`EXISTING`/`EXPIRED`, offer mode free,
-duration one month, with per-territory prices) and
-`POST /v1/subscriptionOfferCodeOneTimeUseCodes` (a batch: number of codes and
-expiration date, related to the offer). The batch's codes come back as CSV
-from `GET /v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values`. Managing
-in-app purchases needs a key with the **Admin** or **App Manager** role; a
-Developer key can't. The fastlane key in CI (`APP_STORE_CONNECT_KEY_ID`,
-`APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY`) uploads builds,
-which App Manager covers, but its role isn't recorded here: check it in App
-Store Connect → Users and Access → Integrations before relying on it. A job
-could then:
+**Automatic refill** (decision 772; built, **off until Merrill says yes**).
+The API keeps the pool stocked itself through the App Store Connect API:
 
-1. `workflow_dispatch` with inputs `quantity` and `expires`.
-2. Sign a JWT with the existing key, look up the `Invite free month` offer
-   (`GET /v1/subscriptions/{id}/offerCodes`), and `POST` a one-time-use batch.
-3. Poll the batch until Apple marks it active, then `GET .../values`.
-4. Pipe the CSV straight into `POST /api/v1/admin/plus/offer-codes` with an
-   operator token from a new GitHub secret. Nothing in the job may print the
-   CSV or write it to a file or an artifact: the repo and its Actions logs are
-   public.
+- **When.** The moment a code is given (and with the hourly sweep in the web
+  dyno), the API counts the codes with more than 30 days left, plus codes in
+  batches Apple hasn't handed over yet. Under **1,000**, it makes a batch of
+  **2,000** one-time-use codes on the `Invite free month` offer of
+  `com.linesmerrill.dinneros.plus.monthly`, expiring six months out less a day
+  (five months if Apple refuses that). It never creates an offer. The first run
+  on an empty pool makes the first 2,000.
+- **Import.** Apple can take a while to hand a new batch's codes over; each run
+  imports every live production batch on the offer that isn't in the pool yet
+  (batches made by hand too), so a batch made now is imported by a later run.
+  Each code records its batch (Apple's ID), its expiry, and "redeemable from"
+  = the batch's creation + 1 hour. **No code is given before that hour, none
+  ending within 14 days, and the soonest-ending code that qualifies goes
+  first.** Re-importing a batch adds nothing.
+- **Guards.** One run at a time: a 15-minute lease in `plus_locks`
+  (`offercodes:refill`) across dynos and the workflow, and one per process. At
+  most 2 batches a day, so a broken import can't burn Apple's quarterly limit
+  (1,000,000 codes per app per quarter; 2,000 every few months is far below).
+- **Never dropped.** Each earned month is a `plus_free_months` row before
+  anything else happens (owed → ready → redeemed). A code is taken in one
+  atomic `findOneAndUpdate` (unique `monthId`: no code goes to two months).
+  Owed months get codes after every import, refill and hourly sweep. The app
+  shows "Your free month is on its way" while it's owed, and the month on the
+  Plus and Give a Free Month screens once ready, whether or not the push went
+  through; a ready month nobody was told about gets its notification at the
+  next sweep (`notifiedAt`).
+- **One code per offer per household.** Apple lets an Apple ID redeem one code
+  per offer, so a household never gets a second code from the same offer
+  (unique `holderOffer`). Its later months are **held**: recorded, not shown,
+  not promised ("Thanks for sharing DinnerOS."), and given a code as soon as
+  the pool has one from an offer the household hasn't used. What to do for
+  repeat sharers is open for Merrill (docs/free-month-offer-codes.md, Repeat
+  sharers).
+- **Alerts** to `REPORT_ALERT_EMAIL`, each kind at most once a day: the refill
+  failed (with the step and Apple's error code, never a code), fewer than 50
+  codes ready, or a month waiting more than 2 hours for a code. The old "out of
+  codes" email still goes once per run-dry.
+- **Backstop.** `.github/workflows/offer-codes.yml` runs daily (15:17 UTC) and
+  by hand, and calls `POST /api/v1/admin/plus/offer-codes/refill` with the
+  admin token (`scripts/offer-codes.sh refill`). The App Store Connect key
+  stays on the API; no code ever passes through the workflow, which prints
+  counts only. With the refill off it answers "off" and passes.
 
-It would need one new secret (the operator token, which expires, so a
-long-lived operator credential would have to be designed first). Until then,
-the download and `scripts/offer-codes.sh` are the way.
+**Turning it on** (after the API with decision 772 is deployed, and only once
+Merrill has said yes to Apple making codes):
+
+1. Make sure the App Store Connect key has the **Admin** or **App Manager**
+   role (App Store Connect → Users and Access → Integrations → Team Keys).
+   Offer code batches need one of them; a Developer key gets 403. Either reuse
+   CI's TestFlight key or (better) make a separate App Manager key for the API,
+   so it can be revoked on its own.
+2. Generate the admin token once: `openssl rand -hex 32`.
+3. Set on Heroku (`heroku config:set -a dinneros-api ...`):
+   `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`,
+   `APP_STORE_CONNECT_PRIVATE_KEY` (the `.p8`, PEM or base64 like CI's),
+   `OFFER_CODES_ADMIN_TOKEN`, and `APP_STORE_APP_ID` if it isn't set. The
+   startup log says `offerCodeRefill="off: ..."` with the reason if a value is
+   wrong (never the key), and `offerCodesAdminToken=true`.
+4. Set the GitHub secret `OFFER_CODES_ADMIN_TOKEN` to the same token.
+5. Check the switch is still off and the pool reads:
+   `OFFER_CODES_ADMIN_TOKEN=<token> scripts/offer-codes.sh stock`
+   (`"refillOn": false`).
+6. When Merrill says yes: `heroku config:set -a dinneros-api
+   OFFER_CODES_AUTO_REFILL=true`, wait for the restart, then run the first
+   batch: Actions → Free month codes → Run workflow (or
+   `OFFER_CODES_ADMIN_TOKEN=<token> scripts/offer-codes.sh refill`). The
+   answer shows `"created": 2000` and `"waiting": 1`. Run it again 10 to 60
+   minutes later: `"imported": 2000`. An hour after the batch was made the
+   codes are given out; owed months get theirs at that point (next sweep or
+   run).
+7. Turn it off any time with `OFFER_CODES_AUTO_REFILL=false`: nothing else
+   changes, and staff can import by hand as above.
+
+**Counting.** `OFFER_CODES_ADMIN_TOKEN=<token> scripts/offer-codes.sh report
+2026-11-30` (`GET /api/v1/admin/plus/free-months/report?since=`) or, straight
+from MongoDB and read-only, `heroku run -a dinneros-api -- /offercodes -report
+-since 2026-11-30`: referrals qualified since that day, the months they earned,
+how many have a code (`ready`, `redeemed`) and how many have nothing yet
+(`owed`, `held`, `missing`, summed in `gotNothing`).
 
 ### Removed: meal-kit recipe import
 
@@ -651,6 +710,10 @@ vars or GitHub Secrets.
 | `AUTH_RATE_BURST` | optional | Sign-in requests one address may make at once, default 10 (refills one every 6 seconds). Raise only for local QA. Not a secret. |
 | `REFERRAL_QUALIFY_DAYS`, `REFERRAL_MIN_DINNERS`, `REFERRAL_MIN_RECIPES`, `REFERRAL_MAX_PER_30_DAYS` | optional | Referral thresholds, defaults 14, 1, 1, and 3. Not secrets. |
 | `APP_STORE_APP_ID` | optional (free month codes) | The app's numeric **Apple ID**: App Store Connect → the app → App Information → General Information → Apple ID. With it, a revealed free month code also carries Apple's redeem link that fills the code in. Not a secret. Digits only; a bundle ID is refused at boot. |
+| `OFFER_CODES_ADMIN_TOKEN` | free month codes | **A secret.** `openssl rand -hex 32` (at least 32 characters; shorter is ignored with a startup warning). The `X-DinnerOS-Admin-Token` header for the free month code admin routes (stock, import, refill, report), so the daily GitHub workflow can call them. Same value as the GitHub secret of the same name. Unset: operators only. |
+| `OFFER_CODES_AUTO_REFILL` | free month codes | `true` lets the API make batches of offer codes in App Store Connect (decision 772). Off by default: **set it only once Merrill has said yes.** Needs the three `APP_STORE_CONNECT_*` values and `APP_STORE_APP_ID`; a missing or bad one leaves it off and the startup log (`offerCodeRefill`) says why. See [Free month codes](#free-month-codes-apple-offer-codes). |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY` | with `OFFER_CODES_AUTO_REFILL` | An App Store Connect API key with the **Admin** or **App Manager** role (Users and Access → Integrations → Team Keys): its key ID, the issuer ID at the top of that page, and the `.p8` (PEM, or base64 of it as CI stores it). **The private key is a secret.** Same names as CI's GitHub secrets; a separate App Manager key for the API is better, so it can be revoked on its own. |
+| `OFFER_CODES_PRODUCT_ID`, `OFFER_CODES_OFFER_NAME` | optional | The subscription and the offer's reference name the refill makes codes on: `com.linesmerrill.dinneros.plus.monthly` and `Invite free month` by default. The offer must exist; the API never makes one. |
 | `STARTER_RECIPES_HOUSEHOLD_ID` | optional | The 24-character hex ID of the household whose recipes every new household receives as a starter library. Empty (the default) disables it; a malformed value stops the API at startup. Not a secret. See [Starter recipe library](#starter-recipe-library). |
 | `TESTFLIGHT_PUBLIC_URL` | optional | The public beta's TestFlight link, `https://testflight.apple.com/join/6YfBsjF8` (the Public Beta group). Served at `GET /api/v1/app-config`; the app shows **Join the Beta** on the Household tab's Account page only when it's set, so it can change or go away without an App Store release. Must be an `https://testflight.apple.com/join/<code>` link; anything else stops the API at startup. Not a secret. |
 | `GOOGLE_VISION_API_KEY` | required for Shared Recipes photos | Google Cloud console → APIs & Services → enable **Cloud Vision API** → Credentials → Create API key, restricted to the Cloud Vision API. **A secret.** Every photo in Shared Recipes, uploaded or picked from Google Images, goes through Vision's SafeSearch before it shows; adult or violence LIKELY or VERY_LIKELY, or racy VERY_LIKELY, keeps it off and puts the recipe on the report list (`GET /api/v1/admin/catalog/reports`) with an email to `REPORT_ALERT_EMAIL`. **Fail-closed:** while it's unset, no photo is checked and Shared Recipes shows placeholder art for every photo (the startup log warns, and says `photoCheck=false`). A household's own recipe always shows its own photo. Checks run 200 ms apart; recipes shared before build 124 are queued by the `shared-photo-checks-124` migration. Local APIs with development login use a stand-in that flags addresses containing `qa-explicit`. |
@@ -669,6 +732,7 @@ vars or GitHub Secrets.
 | `DEVELOPMENT_TEAM` | secret | Apple Team ID (as above) |
 | `TESTFLIGHT_ENABLED` | variable | Set to `true` once the setup above is complete |
 | `TESTFLIGHT_EXTERNAL_GROUPS` | variable | Optional. Comma-separated external TestFlight group names (e.g. `Friends & Family`). When set, every main build is also distributed to those groups and submitted for Beta App Review, with the commit subject as "What to Test". The job then waits for build processing, so it takes longer. Empty keeps builds internal-only. To ship one build to internal testers only, run iOS CI from main by hand with `internal_only` checked (and push that commit with `[skip ci]` so the push run doesn't also send it out). |
+| `OFFER_CODES_ADMIN_TOKEN` | secret | The same value as the Heroku config var. Used by `.github/workflows/offer-codes.yml`, the daily free month code refill backstop (decision 772). Until it's set, that job's daily run fails with "No admin token". |
 | `PRODUCTION_API_BASE_URL` | variable | The production API URL, e.g. `https://<app>.herokuapp.com` |
 
 Cloudflare Pages also skips a push whose newest commit says `[skip ci]`, so the website does not deploy with an internal-only release. Deploy it by pushing a website-only commit to main without `[skip ci]` afterwards: it touches no `ios/` or `api/` path, so no CI runs and nothing goes to TestFlight.

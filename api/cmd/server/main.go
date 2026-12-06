@@ -18,6 +18,7 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/account"
 	"github.com/Linesmerrill/DinnerOS/api/internal/appconfig"
 	"github.com/Linesmerrill/DinnerOS/api/internal/applinks"
+	"github.com/Linesmerrill/DinnerOS/api/internal/appstoreconnect"
 	"github.com/Linesmerrill/DinnerOS/api/internal/auth"
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot/baseline"
 	"github.com/Linesmerrill/DinnerOS/api/internal/catalog"
@@ -325,6 +326,17 @@ func run() error {
 		AllowWithoutToken: cfg.Env == config.Development,
 		Logger:            logger,
 	})
+	// The free month code pool refills itself through App Store Connect
+	// once Merrill turns it on (OFFER_CODES_AUTO_REFILL, decision 772).
+	if oc := cfg.OfferCodes; oc.RefillEnabled() {
+		plusService.WithRefill(plus.RefillOptions{
+			Maker: &plus.AppStoreOfferCodes{
+				Client: appstoreconnect.New(appstoreconnect.Options{KeyID: oc.KeyID, IssuerID: oc.IssuerID, PrivateKey: oc.PrivateKey}),
+				AppID:  cfg.Plus.AppStoreID, ProductID: oc.ProductID, OfferName: oc.OfferName,
+			},
+			Offer: oc.OfferName, Locks: plus.NewMongoLocks(db.Database()),
+		})
+	}
 	householdService.SetMemberListener(plusService)
 	planService.WithDinnerListener(plusService)
 	recipeService.WithSaveListener(plusService)
@@ -333,7 +345,7 @@ func run() error {
 	plusHandler := plus.NewHandler(plus.HandlerOptions{
 		Service:    plusService,
 		Authorizer: householdService, Tokens: tokens, WebhookSecret: cfg.Plus.WebhookSecret,
-		Operators: cfg.OperatorUserIDs, Logger: logger,
+		Operators: cfg.OperatorUserIDs, AdminToken: cfg.OfferCodes.AdminToken, Logger: logger,
 		CodeRateLimit: ratelimit.New(ratelimit.Options{
 			Burst: referralCodeRateBurst, Every: referralCodeRateEvery, Message: "Slow down a moment, then try again.",
 		}).MiddlewareBy(plus.RateLimitKey),

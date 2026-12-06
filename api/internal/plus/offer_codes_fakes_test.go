@@ -11,21 +11,27 @@ import (
 // memoryOfferCodes is an in-memory OfferCodeStore following the Mongo
 // contract.
 type memoryOfferCodes struct {
-	mu     sync.Mutex
-	codes  []memoryCode
-	keys   map[string]bool
-	months []FreeMonth
-	alerts bool
-	next   int
+	mu      sync.Mutex
+	codes   []memoryCode
+	keys    map[string]bool
+	months  []FreeMonth
+	alerts  bool
+	daily   map[string]time.Time
+	batches []BatchRecord
+	next    int
+	// refs are qualified referrals for Report: ID -> rewarded.
+	refs map[string]bool
 }
 
 type memoryCode struct {
-	code, key, state, household, month string
-	expires                            time.Time
-	revealed                           bool
+	code, key, state, household, month, offer, batch string
+	expires, redeemable                              time.Time
+	revealed                                         bool
 }
 
-func newMemoryOfferCodes() *memoryOfferCodes { return &memoryOfferCodes{keys: map[string]bool{}} }
+func newMemoryOfferCodes() *memoryOfferCodes {
+	return &memoryOfferCodes{keys: map[string]bool{}, daily: map[string]time.Time{}, refs: map[string]bool{}}
+}
 
 // stock adds n codes ending at expires.
 func (s *memoryOfferCodes) stock(n int, expires time.Time) {
@@ -83,29 +89,148 @@ func (s *memoryOfferCodes) monthLocked(id string) int {
 	return -1
 }
 
-func (s *memoryOfferCodes) Give(_ context.Context, monthID string, now, notBefore time.Time) (bool, error) {
+func (s *memoryOfferCodes) Give(_ context.Context, monthID string, now, notBefore time.Time) (GiveResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.monthLocked(monthID)
 	if i < 0 {
-		return false, ErrFreeMonthNotFound
+		return GiveEmpty, ErrFreeMonthNotFound
 	}
-	if s.months[i].State != MonthOwed {
-		return true, nil
+	if st := s.months[i].State; st != MonthOwed && st != MonthHeld {
+		return GiveGiven, nil
+	}
+	used := map[string]bool{}
+	for _, c := range s.codes {
+		if c.household == s.months[i].HouseholdID && c.month != monthID && (c.state == codeGiven || c.state == codeRedeemed) {
+			used[c.offer] = true
+		}
 	}
 	best := -1
 	for j, c := range s.codes {
-		if c.state == codeAvailable && c.expires.After(notBefore) && (best < 0 || c.expires.Before(s.codes[best].expires)) {
+		if c.state == codeAvailable && c.expires.After(notBefore) && !c.redeemable.After(now) && !used[c.offer] &&
+			(best < 0 || c.expires.Before(s.codes[best].expires)) {
 			best = j
 		}
 	}
 	if best < 0 {
-		return false, nil
+		if len(used) == 0 {
+			return GiveEmpty, nil
+		}
+		if s.months[i].State == MonthOwed {
+			s.months[i].State = MonthHeld
+		}
+		return GiveHeld, nil
 	}
 	c := &s.codes[best]
 	c.state, c.household, c.month = codeGiven, s.months[i].HouseholdID, monthID
 	s.months[i].State, s.months[i].GivenAt, s.months[i].CodeExpiresAt = MonthReady, now, c.expires
+	return GiveGiven, nil
+}
+
+func (s *memoryOfferCodes) Held(_ context.Context, limit int) ([]FreeMonth, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []FreeMonth
+	for _, m := range s.months {
+		if m.State == MonthHeld && len(out) < limit {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (s *memoryOfferCodes) MarkNotified(_ context.Context, monthID string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.monthLocked(monthID); i >= 0 && s.months[i].NotifiedAt.IsZero() {
+		s.months[i].NotifiedAt = at
+	}
+	return nil
+}
+
+func (s *memoryOfferCodes) Unnotified(_ context.Context, before time.Time, limit int) ([]FreeMonth, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []FreeMonth
+	for _, m := range s.months {
+		if m.State == MonthReady && m.NotifiedAt.IsZero() && m.GivenAt.Before(before) && len(out) < limit {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (s *memoryOfferCodes) ClaimAlert(_ context.Context, kind string, now time.Time, every time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if last, ok := s.daily[kind]; ok && now.Sub(last) < every {
+		return false, nil
+	}
+	s.daily[kind] = now
 	return true, nil
+}
+
+func (s *memoryOfferCodes) RecordBatch(_ context.Context, b BatchRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.batches {
+		if s.batches[i].ID == b.ID {
+			made := s.batches[i].MadeByAPI
+			imported, added := s.batches[i].ImportedAt, s.batches[i].Added
+			s.batches[i] = b
+			s.batches[i].MadeByAPI = made || b.MadeByAPI
+			if b.ImportedAt.IsZero() {
+				s.batches[i].ImportedAt, s.batches[i].Added = imported, added
+			}
+			return nil
+		}
+	}
+	s.batches = append([]BatchRecord{b}, s.batches...)
+	return nil
+}
+
+func (s *memoryOfferCodes) Batches(context.Context) ([]BatchRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.batches), nil
+}
+
+func (s *memoryOfferCodes) Report(_ context.Context, since time.Time) (FreeMonthReport, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := FreeMonthReport{Since: since}
+	for id, rewarded := range s.refs {
+		out.Referrals++
+		roles := []string{RoleReferred}
+		if rewarded {
+			roles = append(roles, RoleReferrer)
+		}
+		for _, role := range roles {
+			out.Months++
+			found := false
+			for _, m := range s.months {
+				if MonthKey(m.ReferralID, m.Role) != MonthKey(id, role) {
+					continue
+				}
+				found = true
+				switch m.State {
+				case MonthReady:
+					out.Ready++
+				case MonthRedeemed:
+					out.Redeemed++
+				case MonthHeld:
+					out.Held++
+				default:
+					out.Owed++
+				}
+			}
+			if !found {
+				out.Missing++
+			}
+		}
+	}
+	out.GotNothing = out.Owed + out.Held + out.Missing
+	return out, nil
 }
 
 func (s *memoryOfferCodes) ExpiredGiven(_ context.Context, now time.Time, limit int) ([]FreeMonth, error) {
@@ -192,7 +317,7 @@ func (s *memoryOfferCodes) Import(_ context.Context, codes []string, b OfferBatc
 			continue
 		}
 		s.keys[k] = true
-		s.codes = append(s.codes, memoryCode{code: c, key: k, state: codeAvailable, expires: b.ExpiresAt})
+		s.codes = append(s.codes, memoryCode{code: c, key: k, state: codeAvailable, expires: b.ExpiresAt, redeemable: b.RedeemableAt, offer: b.Offer, batch: b.Batch})
 		res.Added++
 	}
 	if res.Added > 0 {
@@ -210,6 +335,14 @@ func (s *memoryOfferCodes) Stock(_ context.Context, now time.Time) (OfferStock, 
 		case codeAvailable:
 			if c.expires.After(now.Add(CodeMinLife)) {
 				st.Available++
+				if c.redeemable.After(now) {
+					st.NotYetReady++
+				} else {
+					st.Ready++
+				}
+				if c.expires.After(now.Add(RefillMinLife)) {
+					st.Lasting++
+				}
 			} else {
 				st.Expired++
 			}
@@ -223,9 +356,18 @@ func (s *memoryOfferCodes) Stock(_ context.Context, now time.Time) (OfferStock, 
 		}
 	}
 	for _, m := range s.months {
-		if m.State == MonthOwed {
+		switch m.State {
+		case MonthOwed:
 			st.Owed++
+			if !m.EarnedAt.After(now.Add(-LateAfter)) {
+				st.Late++
+			}
+		case MonthHeld:
+			st.Held++
 		}
+	}
+	if len(s.codes) > 0 {
+		st.Batches = []BatchStock{{Offer: "test", Batch: "test"}}
 	}
 	return st, nil
 }

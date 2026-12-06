@@ -47,13 +47,18 @@ func TestReferralInvites(t *testing.T) {
 	if !info.Recent[0].At.Equal(now.Add(24*time.Hour)) || info.Recent[0].ReferredID != hhC {
 		t.Errorf("newest first: %+v", info.Recent)
 	}
-	// Each earned month is a code now, never a date (decision 755).
-	if !info.FreeUntil.IsZero() || len(info.FreeMonths) != 2 || info.FreeMonths[0].State != MonthReady {
-		t.Errorf("free until %v, months %+v; want two ready months and no date", info.FreeUntil, info.FreeMonths)
+	// Each earned month is a code now, never a date (decision 755). The
+	// second is held, not shown: Apple takes one code per offer per customer
+	// (decision 772).
+	if !info.FreeUntil.IsZero() || len(info.FreeMonths) != 1 || info.FreeMonths[0].State != MonthReady {
+		t.Errorf("free until %v, months %+v; want one ready month and no date", info.FreeUntil, info.FreeMonths)
+	}
+	if held := harnessOf(s).countState(hh, MonthHeld); held != 1 {
+		t.Errorf("held months = %d, want 1", held)
 	}
 	resp := invitesResponse(info, s.rules)
 	if resp.Joined != 2 || resp.MonthsEarned != 2 || resp.MonthsCap != MaxReferralMonths || resp.CapText != "2 of 12" ||
-		resp.FreeUntil != nil || resp.UsedCode != nil || len(resp.FreeMonths) != 2 || resp.FreeMonths[0].RedeemText != FreeMonthRedeemText {
+		resp.FreeUntil != nil || resp.UsedCode != nil || len(resp.FreeMonths) != 1 || resp.FreeMonths[0].RedeemText != FreeMonthRedeemText {
 		t.Errorf("response = %+v", resp)
 	}
 	for _, j := range resp.Joins {

@@ -324,9 +324,13 @@ func TestReferralFourthIn30DaysWaitsForTheWindow(t *testing.T) {
 		t.Fatalf("fourth at 30 days = %q, want qualified", h.state(last))
 	}
 	h.oneReadyMonth(last)
-	// Four months, each its own code.
-	if n := h.readyMonths(hh); n != 4 {
-		t.Errorf("sharer has %d ready months, want 4", n)
+	// Four months recorded. One has a code; Apple takes one code per offer
+	// per customer, so the other three are held (decision 772).
+	if n := len(h.stored(hh)); n != 4 {
+		t.Errorf("sharer has %d months, want 4", n)
+	}
+	if r, held := h.readyMonths(hh), h.countState(hh, MonthHeld); r != 1 || held != 3 {
+		t.Errorf("sharer has %d ready and %d held months, want 1 and 3", r, held)
 	}
 }
 
