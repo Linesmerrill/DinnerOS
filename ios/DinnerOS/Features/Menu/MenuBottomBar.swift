@@ -5,13 +5,18 @@ import SwiftUI
 struct MenuBottomBar: View {
     @Environment(PlanStore.self) private var plans
     @Environment(MenuStore.self) private var menu
+    @Environment(PairingsStore.self) private var pairings
     @Environment(HouseholdStore.self) private var households
     /// `nil` outside the tab shell, where there is no Shop tab to switch to.
     @Environment(TabRouter.self) private var tabs: TabRouter?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Main meals and add-ons counted apart, so an add-on never reads as a sixth dinner.
-    private var counts: MealCounts { menu.mealCounts(of: plans.plan?.entries ?? []) }
+    /// Grocery add-ons accepted from a suggestion count too.
+    private var counts: MealCounts {
+        let entries = plans.plan?.entries ?? []
+        return menu.mealCounts(of: entries).addingGroceryAddOns(pairings.pairings.groceryItems, entries: entries)
+    }
 
     private var canShop: Bool {
         tabs != nil && households.access?.can(.shoppingEdit) == true

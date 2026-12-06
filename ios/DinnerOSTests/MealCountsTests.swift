@@ -118,6 +118,56 @@ struct MealCountFormattingTests {
     }
 }
 
+/// An accepted grocery add-on ("Club Crackers" with the pasta) goes on the list, not the plan,
+/// so the plan alone never counted it and Add showed nothing (Merrill, Dec 6).
+struct GroceryAddOnCountTests {
+    private let week = [
+        entry(id: "e1", recipeID: "r1", name: "Rigatoni"),
+        entry(id: "e2", recipeID: "r2", name: "Onion Soup"),
+        entry(id: "e3", recipeID: "addon-1", name: "Garlic Bread", isAddon: true),
+    ]
+
+    private func line(_ id: String, name: String, entryID: String) -> PairingGroceryLine {
+        PairingGroceryLine(
+            id: id, key: "companion:\(id)", groceryItem: PairingGroceryItem(name: name), entryID: entryID,
+            recipe: PairingMealRecipe(id: "r1", name: "Rigatoni"))
+    }
+
+    @Test func aGroceryAddOnCountsInTheHeader() {
+        let base = MealCounts.of(week) { $0.recipe.isAddon }
+        let counts = base.addingGroceryAddOns([line("g1", name: "Club Crackers", entryID: "e1")], entries: week)
+        #expect(counts.meals == 2)
+        #expect(counts.addOns == 2)
+        #expect(MenuFormat.yourMealsSubtitle(counts: counts) == "2 meals planned · 2 add-ons")
+    }
+
+    @Test func noGroceryAddOnsLeavesTheCountAlone() {
+        let base = MealCounts.of(week) { $0.recipe.isAddon }
+        #expect(base.addingGroceryAddOns([], entries: week) == base)
+    }
+
+    @Test func aLineForAMealNoLongerPlannedIsNotCounted() {
+        let base = MealCounts.of(week) { $0.recipe.isAddon }
+        let counts = base.addingGroceryAddOns([line("g1", name: "Club Crackers", entryID: "gone")], entries: week)
+        #expect(counts.addOns == 1)
+    }
+
+    @Test func theMealCardNamesWhatWasAdded() {
+        #expect(MealCardAddOns.text([]) == nil)
+        #expect(MealCardAddOns.text(["Club Crackers"]) == "With Club Crackers")
+        #expect(MealCardAddOns.text(["Club Crackers", "Coleslaw"]) == "With Club Crackers and Coleslaw")
+    }
+
+    @Test func addingSaysWhereItWent() {
+        #expect(
+            PairingsStore.acceptedMessage(name: "Club Crackers", status: .added)
+                == "Added Club Crackers to your Shop list")
+        #expect(
+            PairingsStore.acceptedMessage(name: "Club Crackers", status: .alreadyAdded)
+                == "Club Crackers is already on your Shop list")
+    }
+}
+
 struct MenuCardShapeTests {
     @Test func showsAtMostOneBadgeAndTheMostUsefulOne() {
         let badges = [

@@ -300,6 +300,11 @@ final class MealPlanner {
         }
     }
 
+    /// Shows a short confirmation with no undo, for a change made elsewhere (a suggestion's Add).
+    func confirm(_ message: String, week: ISOWeek) {
+        toast = Toast(message: message, week: week, undo: nil)
+    }
+
     /// Hides the toast when it's still `id`, so a newer one isn't dismissed early.
     func dismissToast(_ id: UUID) {
         if toast?.id == id {

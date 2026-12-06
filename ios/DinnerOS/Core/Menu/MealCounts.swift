@@ -18,6 +18,17 @@ nonisolated struct MealCounts: Equatable, Sendable {
         self.mealsFromAutopilot = mealsFromAutopilot
     }
 
+    /// The counts with the week's accepted grocery add-ons ("Club Crackers" with the soup)
+    /// counted as add-ons too. They go on the list rather than the plan, so the plan alone
+    /// missed them and accepting one changed nothing on screen (Merrill, Dec 6). Only those
+    /// for a meal in `entries` count, so a line for an unplanned meal never adds one.
+    func addingGroceryAddOns(_ lines: [PairingGroceryLine], entries: [PlanEntry]) -> MealCounts {
+        let planned = Set(entries.map(\.id))
+        var counts = self
+        counts.addOns += lines.filter { planned.contains($0.entryID) }.count
+        return counts
+    }
+
     /// Every entry in the week, add-ons included.
     var total: Int { meals + addOns }
 
