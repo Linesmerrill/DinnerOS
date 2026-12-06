@@ -341,6 +341,7 @@ func (s *MongoStore) UpsertSpecialty(ctx context.Context, sp Specialty) error {
 		{Key: "$set", Value: bson.D{
 			{Key: "key", Value: d.Key}, {Key: "name", Value: d.Name}, {Key: "aliases", Value: d.Aliases},
 			{Key: "aliasKeys", Value: d.AliasKeys}, {Key: "category", Value: d.Category}, {Key: "note", Value: d.Note},
+			{Key: "storeBought", Value: d.StoreBought},
 			{Key: "unitSizes", Value: d.UnitSizes},
 			{Key: "defaultOptionId", Value: d.DefaultOptionID}, {Key: "options", Value: d.Options},
 			{Key: "seedVersion", Value: d.SeedVersion}, {Key: "contentHash", Value: d.ContentHash},
