@@ -44,14 +44,17 @@ final class MovedMealBoughtQATests: XCTestCase {
         app.buttons["Shop"].firstMatch.tap()
 
         // The stir-fry asks; the soup, planned this week, doesn't.
-        let prompt = app.descendants(matching: .any)["MovedMealPrompt"].firstMatch
-        XCTAssertTrue(prompt.waitForExistence(timeout: 30), "The moved stir-fry doesn’t ask on Shop")
-        reveal(prompt, in: app)
+        // The question is found by its words: a list row doesn't keep its container's identifier.
+        let prompt = app.staticTexts["Already bought these last week?"].firstMatch
+        // The stir-fry has no day, so it's under the soup: on a small iPhone it's below the fold.
         XCTAssertTrue(
-            app.staticTexts["Already bought these last week?"].firstMatch.exists, "The question’s wording changed")
+            app.buttons["Remove Carrots"].firstMatch.waitForExistence(timeout: 30), "Shop didn’t load the meals")
+        if !prompt.waitForExistence(timeout: 3) { reveal(prompt, in: app, maxSwipes: 10) }
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10), "The moved stir-fry doesn’t ask on Shop")
+        reveal(prompt, in: app)
         XCTAssertEqual(
-            app.descendants(matching: .any).matching(identifier: "MovedMealPrompt").count, 1,
-            "More than one meal asks")
+            app.buttons.matching(identifier: "MovedMealHaveThem").count, 1, "More than one meal asks")
+        XCTAssertTrue(app.buttons["MovedMealNo"].firstMatch.exists, "The question has no No")
         let header = app.staticTexts[stirFry].firstMatch
         if header.exists {
             XCTAssertGreaterThan(prompt.frame.minY, header.frame.minY, "The question isn’t under the stir-fry")

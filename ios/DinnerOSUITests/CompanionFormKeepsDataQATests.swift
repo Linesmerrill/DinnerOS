@@ -93,7 +93,10 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         XCTAssertTrue(
             app.navigationBars["New Companion"].waitForExistence(timeout: 10), "The form closed after \(step)")
         let field = app.textFields["CompanionName"]
-        if !field.exists { scrollBack(app) }
+        // The form scrolled down to Recipes; on a small iPhone the name is a few swipes up.
+        for _ in 0..<8 where !field.exists {
+            app.swipeDown()
+        }
         XCTAssertEqual(field.value as? String, name, "The name was lost after \(step)")
         let recipes = app.buttons["CompanionRecipes"].firstMatch
         reveal(recipes, in: app)

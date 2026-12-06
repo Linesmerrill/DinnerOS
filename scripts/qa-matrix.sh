@@ -212,7 +212,8 @@ run_test() {
         "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok ShopBottomBarQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"* | \
         "ok ExpiredPantryQATests"* | "ok PrepPutAwayQATests"* | \
         "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb" | "ok NoStoreListQATests"* | \
-        "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"* | "ok SearchOnTopQATests"*) ;;
+        "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"* | "ok SearchOnTopQATests"* | \
+        "ok CompanionFormKeepsDataQATests"* | "ok MovedMealBoughtQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
     esac
 }
@@ -284,9 +285,9 @@ runs_on() {
     # Garlic Bread had no Made badge beside its dinner's). Seconds a config.
     MenuMadeQAChecksTests) return 0 ;;
     # The companion form keeps its data through the Recipes picker, and a meal moved from a
-    # bought week asks on Shop (Merrill, Dec 6): one iPhone and one iPad.
+    # bought week asks on Shop (Merrill, Dec 6): both iPhone sizes and one iPad.
     CompanionFormKeepsDataQATests | MovedMealBoughtQATests)
-        case $config in small-light | ipadL-light) return 0 ;; *) return 1 ;; esac ;;
+        case $config in small-light | large-light | ipadL-light) return 0 ;; *) return 1 ;; esac ;;
     esac
     local placed
     case $test in
