@@ -2982,6 +2982,12 @@ paths:
         week, then recipe). A household may skip at most 500 ingredients;
         changing a skip it already has still works at the cap.
 
+        A `week` skip may also carry `recipeId` (only that meal's lines that
+        week; without it, every meal that week, as before) and `reason: "have"`
+        (the household already has it: the line reads "Already have" instead
+        of "Skipped this week"). `reason` comes back on the skip; an `always`
+        skip with `reason: "have"` is refused.
+
         A recipe skip of a specialty ingredient the household makes from store
         ingredients (a component, such as a crema) leaves out every
         ingredient it became, and only for that recipe. A `name:` key is
