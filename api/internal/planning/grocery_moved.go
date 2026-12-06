@@ -14,7 +14,7 @@ import (
 // listed everything again). The list doesn't guess: it marks the meal
 // (GroceryMeal.MovedFromBoughtWeek) and the app asks, with one tap to mark the
 // meal's lines Have It for this week. Older apps ignore the field, so their
-// lists are unchanged.
+// lists are unchanged; the app hides the question once every line is had.
 
 // BoughtWeekSource says whether a household's groceries for a week were
 // bought: the week marked ordered, or its list sent to a store's cart.
