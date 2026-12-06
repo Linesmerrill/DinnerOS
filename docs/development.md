@@ -289,6 +289,7 @@ project edits.
 
 - Accepting a suggestion always shows where it went (meal card, count, or confirmation), never nothing.
 - Store-bought condiments are never suggested as homemade.
+- A form with unsaved edits never closes on a swipe; pickers inside it push and come back with the data kept.
 
 ## UI QA matrix (under 30 minutes)
 

@@ -87,6 +87,26 @@ struct CompanionsTests {
         #expect(json["productUrl"] as? String == "https://example.com/chips")
     }
 
+    /// The editor keeps a swipe from closing it once something was typed or picked (Merrill,
+    /// Dec 6); a fresh form, or spaces alone, close as usual.
+    @Test func draftKnowsWhenThereAreEditsToLose() {
+        let start = CompanionDraft()
+        var draft = start
+        #expect(!draft.hasEdits(from: start))
+        draft.name = "   "
+        #expect(!draft.hasEdits(from: start))
+        draft.name = "Tortilla chips"
+        #expect(draft.hasEdits(from: start))
+        var picked = start
+        picked.toggleRecipe(CompanionRecipe(id: "r1", name: "Beef Tacos"))
+        #expect(picked.hasEdits(from: start))
+        picked.toggleRecipe(CompanionRecipe(id: "r1", name: "Beef Tacos"))
+        #expect(!picked.hasEdits(from: start))
+        var cuisine = start
+        cuisine.toggleCuisine("mexican")
+        #expect(cuisine.hasEdits(from: start))
+    }
+
     @Test func editingKeepsWhatMigrationCarriedOver() throws {
         let list = try JSONCoding.makeDecoder().decode(CompanionList.self, from: Data(Self.listJSON.utf8))
         let draft = CompanionDraft(list.items[1])

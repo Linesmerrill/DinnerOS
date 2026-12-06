@@ -192,6 +192,18 @@ nonisolated struct CompanionDraft: Hashable, Sendable {
 
     var canSave: Bool { !Self.trimmed(name).isEmpty }
 
+    /// Whether closing now would lose something typed or picked since `start`. Spaces alone
+    /// don't count.
+    func hasEdits(from start: CompanionDraft) -> Bool {
+        var mine = self
+        var theirs = start
+        for field in [\Self.name, \Self.storeItem, \Self.productLink] {
+            mine[keyPath: field] = Self.trimmed(mine[keyPath: field])
+            theirs[keyPath: field] = Self.trimmed(theirs[keyPath: field])
+        }
+        return mine != theirs
+    }
+
     /// Whether it goes with anything, so "Only With Meals It Goes With" means something.
     var goesWithSomething: Bool { !cuisines.isEmpty || !recipes.isEmpty || !mealCategories.isEmpty }
 

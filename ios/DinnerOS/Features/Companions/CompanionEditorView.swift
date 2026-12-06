@@ -1,41 +1,65 @@
 import SwiftUI
 
-/// Quick setup for a companion: a name, then everything else optional. Opened from Add a
-/// Recipe ("Add a Companion") and from the Companions list, as a sheet.
+/// Quick setup for a companion: a name, then everything else optional. Pushed in the
+/// Companions list's stack, and opened as a sheet from Add a Recipe ("Add a Companion").
+///
+/// With unsaved edits it never closes on a swipe: the sheet can't be swiped down, and pushed,
+/// Back becomes Cancel, which asks first (Merrill, Dec 6: swiping down from the Recipes picker
+/// closed the whole form and lost what he'd typed). The Recipes picker pushes inside the same
+/// stack, so Back returns here with the draft kept.
 struct CompanionEditorView: View {
+    /// How it's shown: in its own sheet, or pushed onto the caller's navigation stack.
+    enum Presentation {
+        case sheet
+        case pushed
+    }
+
     let householdID: String
     private let existing: Companion?
     private let onSaved: (Companion) -> Void
+    private let presentation: Presentation
 
     @Environment(CompanionsStore.self) private var companions: CompanionsStore?
     @Environment(AutopilotStore.self) private var autopilot: AutopilotStore?
     @Environment(\.dismiss) private var dismiss
 
     @State private var draft: CompanionDraft
+    /// The draft as it opened, so it knows when there's something to lose.
+    private let initialDraft: CompanionDraft
+    @State private var confirmsDiscard = false
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var confirmsDelete = false
 
     /// A new companion.
-    init(householdID: String, onSaved: @escaping (Companion) -> Void) {
+    init(householdID: String, presentation: Presentation = .sheet, onSaved: @escaping (Companion) -> Void) {
         self.householdID = householdID
         existing = nil
         self.onSaved = onSaved
-        _draft = State(initialValue: CompanionDraft())
+        self.presentation = presentation
+        initialDraft = CompanionDraft()
+        _draft = State(initialValue: initialDraft)
     }
 
     /// A new companion, for a caller that only needs to know it was saved.
-    init(householdID: String, onSaved: @escaping () -> Void) {
-        self.init(householdID: householdID, onSaved: { (_: Companion) in onSaved() })
+    init(householdID: String, presentation: Presentation = .sheet, onSaved: @escaping () -> Void) {
+        self.init(householdID: householdID, presentation: presentation, onSaved: { (_: Companion) in onSaved() })
     }
 
     /// Changes a saved companion.
-    init(householdID: String, companion: Companion, onSaved: @escaping (Companion) -> Void = { _ in }) {
+    init(
+        householdID: String, companion: Companion, presentation: Presentation = .sheet,
+        onSaved: @escaping (Companion) -> Void = { _ in }
+    ) {
         self.householdID = householdID
         existing = companion
         self.onSaved = onSaved
-        _draft = State(initialValue: CompanionDraft(companion))
+        self.presentation = presentation
+        initialDraft = CompanionDraft(companion)
+        _draft = State(initialValue: initialDraft)
     }
+
+    private var hasEdits: Bool { draft.hasEdits(from: initialDraft) }
 
     private var frequencies: [CompanionOption] { companions?.frequencies ?? CompanionOption.fallbackFrequencies }
     private var modes: [CompanionOption] { companions?.modes ?? CompanionOption.fallbackModes }
@@ -46,101 +70,125 @@ struct CompanionEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $draft.name, prompt: Text("Tortilla chips"))
-                        .textInputAutocapitalization(.sentences)
-                        .accessibilityIdentifier("CompanionName")
-                } header: {
-                    Text("Name")
-                } footer: {
-                    if let recipe = draft.linkedRecipe {
-                        Text("Made from your \(recipe.name) recipe. Adding it plans that recipe with the meal.")
-                    }
-                }
-                if draft.linkedRecipe == nil {
-                    storeSection
-                }
-                goesWithSection
-                Section {
-                    Picker("How Often", selection: $draft.frequency) {
-                        ForEach(frequencies) { option in
-                            Text(option.label).tag(option.value)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } header: {
-                    Text("How Often")
-                } footer: {
-                    if draft.frequency == Companion.onlyWithMeals, !draft.goesWithSomething {
-                        Text("Pick what it goes with, or how often you buy it.")
-                    }
-                }
-                Section("When It’s Due") {
-                    Picker("When It’s Due", selection: $draft.mode) {
-                        ForEach(modes) { option in
-                            Text(option.label).tag(option.value)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
-                if let errorMessage {
-                    Section {
-                        FormErrorLabel(message: errorMessage)
-                    }
-                }
-                if existing != nil {
-                    Section {
-                        Button("Delete Companion", role: .destructive) {
-                            confirmsDelete = true
-                        }
-                        .accessibilityIdentifier("CompanionDelete")
-                    }
+        switch presentation {
+        case .sheet:
+            NavigationStack { form }
+        case .pushed:
+            form
+                // Back, or the edge swipe, would lose the edits: Cancel asks first instead.
+                .navigationBarBackButtonHidden(hasEdits)
+        }
+    }
+
+    private var form: some View {
+        Form {
+            Section {
+                TextField("Name", text: $draft.name, prompt: Text("Tortilla chips"))
+                    .textInputAutocapitalization(.sentences)
+                    .accessibilityIdentifier("CompanionName")
+            } header: {
+                Text("Name")
+            } footer: {
+                if let recipe = draft.linkedRecipe {
+                    Text("Made from your \(recipe.name) recipe. Adding it plans that recipe with the meal.")
                 }
             }
-            .dsReadableForm()
-            .navigationTitle(existing == nil ? "New Companion" : "Edit Companion")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            if draft.linkedRecipe == nil {
+                storeSection
+            }
+            goesWithSection
+            Section {
+                Picker("How Often", selection: $draft.frequency) {
+                    ForEach(frequencies) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("How Often")
+            } footer: {
+                if draft.frequency == Companion.onlyWithMeals, !draft.goesWithSomething {
+                    Text("Pick what it goes with, or how often you buy it.")
+                }
+            }
+            Section("When It’s Due") {
+                Picker("When It’s Due", selection: $draft.mode) {
+                    ForEach(modes) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            if let errorMessage {
+                Section {
+                    FormErrorLabel(message: errorMessage)
+                }
+            }
+            if existing != nil {
+                Section {
+                    Button("Delete Companion", role: .destructive) {
+                        confirmsDelete = true
+                    }
+                    .accessibilityIdentifier("CompanionDelete")
+                }
+            }
+        }
+        .dsReadableForm()
+        .navigationTitle(existing == nil ? "New Companion" : "Edit Companion")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if presentation == .sheet || hasEdits {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isSaving {
-                        ProgressView()
-                    } else {
-                        Button("Save") { save() }
-                            .disabled(!draft.canSave)
-                            .accessibilityIdentifier("CompanionSave")
-                    }
+                    Button("Cancel") { cancel() }
+                        .accessibilityIdentifier("CompanionCancel")
                 }
             }
-            .confirmationDialog(
-                "Delete \(draft.name)?", isPresented: $confirmsDelete, titleVisibility: .visible
-            ) {
-                Button("Delete", role: .destructive) { delete() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                if draft.linkedRecipe != nil {
-                    Text("Your recipe stays. It just won’t be suggested as a companion.")
+            ToolbarItem(placement: .confirmationAction) {
+                if isSaving {
+                    ProgressView()
+                } else {
+                    Button("Save") { save() }
+                        .disabled(!draft.canSave)
+                        .accessibilityIdentifier("CompanionSave")
                 }
             }
-            // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
-            .dsCoverScreenConfirm(
-                "Save", isBusy: isSaving, isEnabled: draft.canSave, identifier: CoverScreenConfirmID.save
-            ) { save() }
-            .interactiveDismissDisabled(isSaving)
-            .task {
-                if autopilot?.vocabulary == nil {
-                    await autopilot?.activate(householdID: householdID)
-                }
-                if companions?.householdID != householdID {
-                    await companions?.load(householdID: householdID)
-                }
+        }
+        .confirmationDialog(
+            "Delete \(draft.name)?", isPresented: $confirmsDelete, titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if draft.linkedRecipe != nil {
+                Text("Your recipe stays. It just won’t be suggested as a companion.")
             }
+        }
+        // The bar's Save scrolls out of reach on the Duo's cover screen (build 124).
+        .dsCoverScreenConfirm(
+            "Save", isBusy: isSaving, isEnabled: draft.canSave, identifier: CoverScreenConfirmID.save
+        ) { save() }
+        .confirmationDialog("Discard your changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+            Button("Discard Changes", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
+        .interactiveDismissDisabled(isSaving || hasEdits)
+        .task {
+            if autopilot?.vocabulary == nil {
+                await autopilot?.activate(householdID: householdID)
+            }
+            if companions?.householdID != householdID {
+                await companions?.load(householdID: householdID)
+            }
+        }
+    }
+
+    private func cancel() {
+        if hasEdits {
+            confirmsDiscard = true
+        } else {
+            dismiss()
         }
     }
 

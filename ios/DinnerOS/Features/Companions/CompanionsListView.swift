@@ -76,14 +76,16 @@ struct CompanionsListView: View {
                 }
             }
         }
-        .dsSheet(isPresented: $isAdding) {
+        // Pushed, not sheets: the Recipes picker pushes in this same stack, so going back from it
+        // (or a swipe) never closes the form and loses what was typed (Merrill, Dec 6).
+        .navigationDestination(isPresented: $isAdding) {
             if let householdID {
-                CompanionEditorView(householdID: householdID, onSaved: { (_: Companion) in })
+                CompanionEditorView(householdID: householdID, presentation: .pushed, onSaved: { (_: Companion) in })
             }
         }
-        .dsSheet(item: $editing) { companion in
+        .navigationDestination(item: $editing) { companion in
             if let householdID {
-                CompanionEditorView(householdID: householdID, companion: companion)
+                CompanionEditorView(householdID: householdID, companion: companion, presentation: .pushed)
             }
         }
         .task(id: householdID) {
