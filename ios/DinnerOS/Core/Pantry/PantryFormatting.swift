@@ -189,28 +189,36 @@ nonisolated enum PantryList {
         return lhs.id < rhs.id
     }
 
-    /// Whether the display name or normalized key contains `search`, ignoring case and
-    /// accents, so "jalapeno" finds "Jalapeño". Blank search matches everything.
+    /// Whether the item matches `search` (`FuzzySearch`): its name, ingredient, aisle, other
+    /// names, or note, with typos and in any word order, so "jalapeno" finds "Jalapeño" and
+    /// "toamto paste" finds "Tomato Paste". Blank search matches everything.
     static func matches(_ item: PantryItem, search: String) -> Bool {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return true }
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        return item.displayName.range(of: query, options: options) != nil
-            || item.key.range(of: query, options: options) != nil
+        !FuzzySearchIndex(pantryItems: [item]).search(search).isEmpty
     }
 
-    /// Matching items grouped by category in aisle order. Empty categories are left out.
+    /// `items` matching `search`, best match first (`FuzzySearch`); all of them, sorted, when
+    /// the search is blank.
+    static func search(_ items: [PantryItem], for search: String) -> [PantryItem] {
+        let ordered = sorted(items)
+        guard !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return ordered }
+        return FuzzySearchIndex(pantryItems: ordered).search(search)
+    }
+
+    /// Matching items grouped by category, in aisle order; while searching, the aisle with the
+    /// best match comes first and each aisle lists its best matches first. Empty categories are
+    /// left out.
     static func sections(
         _ items: [PantryItem], search: String = "", status: PantryStatusFilter = .all, today: Date = .now,
         timeZone: TimeZone = .autoupdatingCurrent
     ) -> [PantrySection] {
-        let visible = sorted(
-            items.filter { status.includes($0, today: today, timeZone: timeZone) && matches($0, search: search) })
+        let visible = Self.search(items.filter { status.includes($0, today: today, timeZone: timeZone) }, for: search)
         var sections: [PantrySection] = []
+        var indexByCategory: [String: Int] = [:]
         for item in visible {
-            if let last = sections.indices.last, sections[last].category == item.category {
-                sections[last].items.append(item)
+            if let index = indexByCategory[item.category] {
+                sections[index].items.append(item)
             } else {
+                indexByCategory[item.category] = sections.count
                 sections.append(PantrySection(category: item.category, items: [item]))
             }
         }

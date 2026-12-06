@@ -172,7 +172,7 @@ struct PantryView: View {
             }
             // What was just bought that might not be worth keeping: a can that can't be sealed
             // again, something for one recipe (build 124).
-            KeepWhatsLeftSection(inList: true)
+            KeepWhatsLeftSection(inList: true, search: searchText)
                 .selectionDisabled()
             // A list row, not a top safe-area inset: an inset hides the large navigation title.
             if !pantry.items.isEmpty {

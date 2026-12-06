@@ -8,14 +8,16 @@ struct TimeZonePicker: View {
     @State private var query = ""
 
     private static let identifiers = TimeZone.knownTimeZoneIdentifiers.sorted()
+    /// Worked out once: every keystroke then only compares words.
+    private static let index = FuzzySearchIndex(
+        identifiers, name: { cityName(for: $0) }, other: { [$0, localizedName(for: $0)] })
 
-    private var results: [String] {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return Self.identifiers }
-        return Self.identifiers.filter {
-            $0.replacing("_", with: " ").localizedStandardContains(trimmed)
-                || Self.localizedName(for: $0).localizedStandardContains(trimmed)
-        }
+    private var results: [String] { Self.results(for: query) }
+
+    /// Time zones matching `query` by city, region, or zone name (`FuzzySearch`: typos, any word
+    /// order, so "york new" finds New York), best match first; all of them when blank.
+    static func results(for query: String) -> [String] {
+        index.search(query)
     }
 
     var body: some View {

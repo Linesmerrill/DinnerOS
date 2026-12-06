@@ -133,11 +133,10 @@ nonisolated struct SameItemChoice: Decodable, Hashable, Sendable, Identifiable {
         return out
     }
 
-    /// Choices whose name contains `query`, ignoring case and accents; all of them when empty.
+    /// Choices whose name matches `query` (`FuzzySearch`: typos, any word order), best match
+    /// first; all of them, in order, when empty.
     static func filter(_ choices: [SameItemChoice], by query: String) -> [SameItemChoice] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return choices }
-        return choices.filter { $0.name.localizedStandardContains(trimmed) }
+        FuzzySearchIndex(choices, name: \.name).search(query)
     }
 
     private static func folded(_ name: String) -> String {

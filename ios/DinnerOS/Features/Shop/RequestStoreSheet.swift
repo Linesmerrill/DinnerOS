@@ -38,7 +38,7 @@ struct RequestStoreSheet: View {
     /// Catalog stores matching the search that aren't already in the nearby list.
     private var catalogMatches: [ShoppingCatalogItem] {
         let shown = Set(nearby.compactMap { catalogItem(for: $0)?.key })
-        return shopping.catalogWithRequests.filter { $0.matches(query) && !shown.contains($0.key) }
+        return ShoppingCatalogItem.search(shopping.catalogWithRequests, for: query).filter { !shown.contains($0.key) }
     }
 
     /// Before anyone types: what other households want most.

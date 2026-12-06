@@ -78,14 +78,16 @@ nonisolated struct ShoppingCatalogItem: Decodable, Hashable, Sendable, Identifia
 
     var id: String { key }
 
-    /// Whether `query` matches the name or an alias. Case- and diacritic-insensitive, so
-    /// "traders" finds "Trader Joe's".
+    /// Whether `query` matches the name or an alias (`FuzzySearch`), so "traders" finds
+    /// "Trader Joe's" and "walmrat" finds "Walmart".
     func matches(_ query: String) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return true }
-        return ([name] + aliases).contains {
-            $0.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-        }
+        !Self.search([self], for: query).isEmpty
+    }
+
+    /// `items` matching `query` by name or alias (`FuzzySearch`), best match first; all of them
+    /// when blank.
+    static func search(_ items: [ShoppingCatalogItem], for query: String) -> [ShoppingCatalogItem] {
+        FuzzySearchIndex(items, name: \.name, other: \.aliases).search(query)
     }
 
     /// Quiet social proof, shown only when more than one household asked.

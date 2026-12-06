@@ -50,11 +50,12 @@ nonisolated struct UseIngredientsSelection: Equatable, Sendable {
             }
     }
 
-    /// The rows to show: the pickable items matching the search.
+    /// The rows to show: the pickable items matching the search (`FuzzySearch`: typos, any word
+    /// order, aisle and other names), best match first.
     func results(
         in items: [PantryItem], today: Date = .now, timeZone: TimeZone = .autoupdatingCurrent
     ) -> [PantryItem] {
-        Self.selectable(items, today: today, timeZone: timeZone).filter { PantryList.matches($0, search: search) }
+        FuzzySearchIndex(pantryItems: Self.selectable(items, today: today, timeZone: timeZone)).search(search)
     }
 
     /// The search when it finds nothing to pick, for "No results for “asparagus”" and Add to

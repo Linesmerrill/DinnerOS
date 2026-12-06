@@ -46,13 +46,10 @@ nonisolated enum RecipeCuisines {
         return missing + list
     }
 
-    /// Options whose label or value contains `query`, ignoring case and accents.
+    /// Options matching `query` by label, value, or description (`FuzzySearch`: typos, any word
+    /// order), best match first; all of them when blank.
     static func filter(_ options: [AutopilotOption], query: String) -> [AutopilotOption] {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return options }
-        return options.filter {
-            $0.label.localizedStandardContains(query) || $0.value.localizedStandardContains(query)
-        }
+        FuzzySearchIndex(options, name: \.label, other: { [$0.value, $0.description ?? ""] }).search(query)
     }
 }
 
