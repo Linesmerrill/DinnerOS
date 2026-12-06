@@ -415,12 +415,41 @@ func (m *model) score(s *slot, it *item) cand {
 		c.reasons = append(c.reasons, reason{code: "guests", text: fmt.Sprintf("Serves %d for your guests", c.servings), value: 0.05})
 	}
 
+	// What the household asked to use this week ("Use these ingredients"):
+	// a strong boost, half when the recipe needs more than they have. A meal
+	// had within the last two weeks gets none, so the boost never brings back
+	// a dish they just had.
+	var chosen float64
+	var chosenNames []string
+	if recent := st.nearest >= 0 && st.nearest <= chosenRecentWeeks; !recent {
+		for _, h := range m.ctx.onHand {
+			if !h.chosen || !usesIngredient(it, h.tokens) {
+				continue
+			}
+			chosenNames = append(chosenNames, h.chosenName)
+			if h.needsMore[it.id] {
+				chosen += 0.5
+			} else {
+				chosen++
+			}
+		}
+	}
+	if chosen > 0 {
+		add(SignalChosen, math.Min(chosen, maxChosen), w.Chosen)
+	}
+
 	// What the household already has: the meal that uses the frozen pork and
-	// the extra poblanos beats one that needs everything bought.
+	// the extra poblanos beats one that needs everything bought. A chosen
+	// ingredient is never counted here: it is counted by the chosen boost,
+	// or, for a meal had too recently, not at all, so choosing it can't help
+	// bring back a dish they just had.
 	var pantry float64
 	var pantryText string
 	var used []onHandItem
 	for _, h := range m.ctx.onHand {
+		if h.chosen {
+			continue
+		}
 		for _, name := range it.ingredients {
 			if containsPhrase(name, h.tokens) {
 				pantry += h.weight
@@ -465,7 +494,50 @@ func (m *model) score(s *slot, it *item) cand {
 		c.signals[SignalObjective] = round3(boost)
 		c.base += boost
 	}
+
+	// The household asked for this: it is the first reason, ahead of the
+	// day's rule, so the card's subtitle says it.
+	if len(chosenNames) > 0 {
+		c.reasons = append([]reason{{
+			code: ReasonUseIngredient, text: "Uses your " + listText(chosenNames), value: chosen * w.Chosen, priority: true,
+		}}, c.reasons...)
+	}
 	return c
+}
+
+// ReasonUseIngredient is the reason code of a meal that uses an ingredient
+// the household asked to use this week.
+const ReasonUseIngredient = "useIngredient"
+
+// chosenRecentWeeks: a meal had within this many weeks of the planned week
+// gets no chosen boost. maxChosen caps SignalChosen.
+const (
+	chosenRecentWeeks = 2
+	maxChosen         = 2
+)
+
+// usesIngredient reports whether one of the item's ingredients names the
+// phrase.
+func usesIngredient(it *item, phrase []string) bool {
+	for _, name := range it.ingredients {
+		if containsPhrase(name, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// listText joins names for a sentence: "a", "a and b", "a, b, and c".
+func listText(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
 }
 
 // explanation returns up to three reasons — priority reasons in order, then

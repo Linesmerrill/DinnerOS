@@ -118,15 +118,16 @@ var accountDeletionKinds = map[string]collectionKind{
 	plus.FreeMonthsCollection: householdData,
 	// Hashed sign-in identities and IDs, kept so a deleted account can't
 	// farm referrals again (decision 698).
-	plus.HistoryCollection:                 global,
-	ratings.Collection:                     userRatings,
-	ratings.NotesCollection:                userRatings,
-	events.Collection:                      userHistory,
-	recommendations.ProfilesCollection:     householdData,
-	recommendations.WeekContextsCollection: householdData,
-	recommendations.ProposalsCollection:    householdData,
-	recommendations.OverridesCollection:    householdData,
-	recommendations.WeekPairingsCollection: householdData,
+	plus.HistoryCollection:                   global,
+	ratings.Collection:                       userRatings,
+	ratings.NotesCollection:                  userRatings,
+	events.Collection:                        userHistory,
+	recommendations.ProfilesCollection:       householdData,
+	recommendations.WeekContextsCollection:   householdData,
+	recommendations.ProposalsCollection:      householdData,
+	recommendations.OverridesCollection:      householdData,
+	recommendations.WeekPairingsCollection:   householdData,
+	recommendations.UseIngredientsCollection: householdData,
 }
 
 // seedDoc fills every plain indexed field with a unique value, so documents

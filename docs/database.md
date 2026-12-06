@@ -560,6 +560,7 @@ Implemented in Phase 10 (`internal/recommendations`; see [autopilot.md](autopilo
 | `autopilot_week_contexts` | householdId, week, skip, busy, mealsPerWeek, maxMinutes, servings, days[] (day, skip, maxMinutes, servings), note, version, updatedBy, updatedAt | **unique** `{householdId, week}` |
 | `autopilot_proposals` | householdId, week, proposalId, status (`proposed`/`accepted`/`rejected`), version, attempt, modelVersion, inputsHash, requested, planned, candidates, coldStart, slots[] (id = day, day, recipeId, recipeName, recipeImageUrl, cookMinutes, timeBand, servings, score, signals{}, reasons[] (code, text), swapCount, rejectedRecipeIds[]), unfilled[], messages[], objective{}, swapCount, excludedSlots[], generatedBy, generatedAt, updatedAt, decidedBy, decidedAt | **unique** `{householdId, week}` |
 | `autopilot_recipe_overrides` | householdId, recipeId, methods{<method>: bool}, mealCategories{<category>: bool}, updatedBy, updatedAt | **unique** `{householdId, recipeId}` |
+| `autopilot_use_ingredients` | householdId, week, pantryItemIds[] (pantry item IDs as hex strings, in the order chosen, at most 10), updatedBy, updatedAt | **unique** `{householdId, week}` |
 | `autopilot_week_pairings` | householdId, week, decisions[] (entryId, key, status (`accepted`/`dismissed`), addedEntryId, groceryItemId, decidedBy, decidedAt), groceryItems[] (id, key, name, quantity, unit, forEntryId, forRecipeId, forRecipeName, source, ruleId, addedBy, addedAt), version, updatedAt | **unique** `{householdId, week}` |
 
 - Every read is by its unique key, so no other indexes are needed. User and
@@ -578,6 +579,12 @@ Implemented in Phase 10 (`internal/recommendations`; see [autopilot.md](autopilo
   `autopilot.*`), so there is no separate history collection.
 - An override with no methods and no meal categories is deleted rather than
   stored empty.
+- **Use these ingredients** (`autopilot_use_ingredients`) is a week's list of
+  pantry items to cook with. It isn't versioned: a save replaces it (upsert),
+  and an empty list deletes it. The ids are checked against the pantry when
+  saved and again on every read, so an item that ran out or expired drops out
+  without the document changing. It is apart from the week context, so
+  clearing the context keeps it. It is deleted with the household.
 - **Pairings** ([autopilot.md](autopilot.md#add-on-pairings)) are stored in
   three places: the profile's `pairings[]` rules (id, label, when{mealCategories,
   cuisines, tags, proteins}, recipeId + recipeName **or** groceryItem{name,

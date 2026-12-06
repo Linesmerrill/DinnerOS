@@ -44,6 +44,12 @@ const (
 	// SignalPantry favors meals that use what the household has on hand (and
 	// ingredients running low), 0..1.
 	SignalPantry = "pantry"
+	// SignalChosen favors meals that use the ingredients the household asked
+	// to use this week: 1 for each one used, 0.5 when the recipe needs more
+	// of it than they have, at most 2. It is left out when zero, as for a
+	// meal had within the last two weeks. SignalPantry never counts a chosen
+	// ingredient.
+	SignalChosen = "chosen"
 	// SignalAvoid penalizes meals the caller asked to steer away from, -1..0.
 	SignalAvoid = "avoid"
 	// SignalObjective is the bounded business boost, when present.
@@ -94,7 +100,11 @@ type Weights struct {
 	Novelty             float64
 	ServingsFit         float64
 	Pantry              float64
-	Avoid               float64
+	// Chosen weights SignalChosen. It is well above Pantry, so a meal using
+	// an ingredient the household asked for outranks an otherwise similar
+	// meal, even at half credit.
+	Chosen float64
+	Avoid  float64
 	// Learned bounds learning from feedback: a meal's learned adjustment is
 	// at most ±Learned, and never more than half its taste contribution in
 	// the other direction. Zero turns learning off.
@@ -150,6 +160,7 @@ func DefaultWeights() Weights {
 		Novelty:             0.15,
 		ServingsFit:         0.25,
 		Pantry:              0.30,
+		Chosen:              0.75,
 		Avoid:               0.35,
 		Learned:             0.10,
 		Context:             0.15,

@@ -267,6 +267,13 @@ func addOnHand(totals map[string]*grocery.Amount, unknown map[string]bool, key s
 	total.Quantity = total.Quantity.Add(converted)
 }
 
+// ConvertNeed puts a recipe's amount of an ingredient (name) in unit to for
+// item, the way cooking deducts it (convertNeed). ok is false when the units
+// can't be compared.
+func ConvertNeed(item Item, name string, q *big.Rat, from, to string) (*big.Rat, bool) {
+	return convertNeed(item, name, q, from, to)
+}
+
 // convertNeed puts a recipe amount in unit to for item the way cooking
 // deducts it (matchNeeds): exactly through the item's package size, else a
 // meal kit's packet as what it holds ("1 tomato paste" is 2 Tbsp, "1 black

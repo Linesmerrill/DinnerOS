@@ -5817,6 +5817,90 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/households/{householdId}/autopilot/weeks/{week}/use-ingredients:
+    parameters:
+      - $ref: "#/components/parameters/HouseholdID"
+      - $ref: "#/components/parameters/Week"
+    get:
+      summary: Get the week's ingredients to use
+      description: |
+        The pantry items the household wants Autopilot to cook with this week
+        (decision 773). Requires `household.view`. Items are read from the
+        pantry each time, in the order chosen: only In Stock items that are
+        not expired or past their best-by date come back, with the pantry's
+        name and amount now. A week without a list returns `{"items": []}`.
+      operationId: getAutopilotUseIngredients
+      tags: [autopilot]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The week's list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutopilotUseIngredients"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      summary: Choose the week's ingredients to use
+      description: |
+        Requires `plan.edit`. Not behind Plus. Replaces the list and returns
+        it as stored. Unknown, out of stock, and expired ids are dropped
+        without an error. `[]` clears the list. More than 10 different ids is
+        400 `validation_failed`. The list is separate from the week context:
+        saving or clearing the context never changes it. Generating the week
+        gives meals that use a chosen ingredient the `chosen` signal and the
+        first reason `useIngredient` ("Uses your asparagus").
+      operationId: saveAutopilotUseIngredients
+      tags: [autopilot]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutopilotUseIngredientsRequest"
+      responses:
+        "200":
+          description: The list as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutopilotUseIngredients"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Clear the week's ingredients to use
+      description: Requires `plan.edit`. Also 204 when the week had no list.
+      operationId: clearAutopilotUseIngredients
+      tags: [autopilot]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Cleared.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/households/{householdId}/autopilot/weeks/{week}/generate:
     parameters:
       - $ref: "#/components/parameters/HouseholdID"
@@ -12215,6 +12299,44 @@ components:
           type: [string, "null"]
           format: date-time
           description: Null when the week has no saved context.
+    AutopilotUseIngredients:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/AutopilotUseIngredient"
+    AutopilotUseIngredient:
+      type: object
+      required: [pantryItemId, name, quantity, unit]
+      properties:
+        pantryItemId:
+          type: string
+          example: 66e5a1f2c3b4a5d6e7f84001
+        name:
+          type: string
+          description: The pantry item's name now.
+          example: Asparagus
+        quantity:
+          type: string
+          description: The pantry item's amount now, "n" or "n/d"; empty when the pantry has none.
+          example: "1"
+        unit:
+          type: string
+          description: The pantry item's unit code; empty when the pantry has no amount.
+          example: lb
+    AutopilotUseIngredientsRequest:
+      type: object
+      additionalProperties: false
+      required: [pantryItemIds]
+      properties:
+        pantryItemIds:
+          type: array
+          description: Pantry item ids, in the order chosen. A repeated id counts once; at most 10 different ids. Empty clears the list.
+          items:
+            type: string
     AutopilotWeekContextRequest:
       type: object
       additionalProperties: false

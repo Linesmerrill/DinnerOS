@@ -405,6 +405,19 @@ type OnHand struct {
 	Weight float64
 	// Label names it in a reason ("your frozen ground pork"); Name when empty.
 	Label string
+	// Chosen marks an ingredient the household asked to use this week. A
+	// meal that uses it gets the strong "chosen" boost instead of the
+	// ordinary pantry credit (Weight is then unused), unless the meal was had
+	// within the last two weeks: then it gets neither.
+	Chosen bool
+	// ChosenName names a chosen ingredient in its reason, lowercase
+	// ("asparagus" in "Uses your asparagus"); Name when empty.
+	ChosenName string
+	// NeedsMore are the item IDs whose recipe needs more of a chosen
+	// ingredient than the household has. They get half the chosen boost. An
+	// item whose amount couldn't be compared isn't listed and gets the full
+	// boost.
+	NeedsMore []string
 }
 
 // DayContext overrides the week context for one day.

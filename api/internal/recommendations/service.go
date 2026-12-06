@@ -69,7 +69,10 @@ type ServiceOptions struct {
 	// Pairings stores each week's pairing state. When nil, Store is used if
 	// it implements PairingStore; without either, pairings are off.
 	Pairings PairingStore
-	Logger   *slog.Logger
+	// UseIngredients stores each week's chosen pantry items. When nil, Store
+	// is used if it implements UseIngredientStore.
+	UseIngredients UseIngredientStore
+	Logger         *slog.Logger
 	// Now is the clock. Default time.Now.
 	Now func() time.Time
 }
@@ -86,7 +89,9 @@ type Service struct {
 	plans      Planner
 	pantry     PantryReader
 	pairings   PairingStore
-	companions CompanionSource
+	// useIngredients keeps each week's "Use these ingredients" list.
+	useIngredients UseIngredientStore
+	companions     CompanionSource
 	// leftoverCatalog keeps the catalog's derived attributes for the
 	// leftover suggestions the prep checklist asks for on every Done.
 	leftoverCatalog *catalogCache
@@ -114,6 +119,10 @@ func NewService(opts ServiceOptions) *Service {
 	s.pairings = opts.Pairings
 	if s.pairings == nil {
 		s.pairings, _ = opts.Store.(PairingStore)
+	}
+	s.useIngredients = opts.UseIngredients
+	if s.useIngredients == nil {
+		s.useIngredients, _ = opts.Store.(UseIngredientStore)
 	}
 	return s
 }

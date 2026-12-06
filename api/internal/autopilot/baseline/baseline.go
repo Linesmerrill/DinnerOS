@@ -19,7 +19,7 @@ import (
 
 // ModelVersion identifies this implementation and DefaultWeights. Bump it when
 // features, weights, or the optimizer change.
-const ModelVersion = "baseline-2026.11"
+const ModelVersion = "baseline-2026.12"
 
 // Search defaults.
 const (

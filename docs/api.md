@@ -205,6 +205,9 @@ bodies, malformed JSON, unknown fields, wrong types, and trailing data with
 | GET | `/api/v1/households/{householdId}/autopilot/weeks/{week}/context` → week context | `household.view` | 10 | ✅ |
 | PUT | `/api/v1/households/{householdId}/autopilot/weeks/{week}/context` `{skip?, busy?, mealsPerWeek?, maxMinutes?, servings?, days?, note?}` → week context | `plan.edit` | 10 | ✅ |
 | DELETE | `/api/v1/households/{householdId}/autopilot/weeks/{week}/context` → `204` | `plan.edit` | 10 | ✅ |
+| GET | `/api/v1/households/{householdId}/autopilot/weeks/{week}/use-ingredients` → `{items}` | `household.view` | 10 | ✅ |
+| PUT | `/api/v1/households/{householdId}/autopilot/weeks/{week}/use-ingredients` `{pantryItemIds}` → `{items}` | `plan.edit` | 10 | ✅ |
+| DELETE | `/api/v1/households/{householdId}/autopilot/weeks/{week}/use-ingredients` → `204` | `plan.edit` | 10 | ✅ |
 | POST | `/api/v1/households/{householdId}/autopilot/weeks/{week}/generate` `{avoidPrevious?, signals?}` → `201` proposal | `plan.edit` | 10–11 | ✅ |
 | GET | `/api/v1/households/{householdId}/autopilot/weeks/{week}/proposal` → proposal | `household.view` | 10 | ✅ |
 | POST | `/api/v1/households/{householdId}/autopilot/weeks/{week}/proposal/slots/{slotId}/swap` `{version}` → proposal | `plan.edit` | 10 | ✅ |
@@ -3652,6 +3655,43 @@ derives from a recipe:
 - Numbers are `null` or positive: `0` is `400 validation_failed`. Day overrides
   with nothing set are dropped.
 
+### Use these ingredients
+
+The pantry items the household wants Autopilot to cook with this week
+(decision 773).
+
+`GET .../autopilot/weeks/{week}/use-ingredients`
+
+```json
+{
+  "items": [
+    { "pantryItemId": "66e5a1f2c3b4a5d6e7f84001", "name": "Asparagus", "quantity": "1", "unit": "lb" },
+    { "pantryItemId": "66e5a1f2c3b4a5d6e7f84004", "name": "Chives", "quantity": "", "unit": "" }
+  ]
+}
+```
+
+- `PUT` with `{"pantryItemIds": ["..."]}` replaces the list and returns it as
+  stored. At most 10 items (a repeated id counts once); more is
+  `400 validation_failed` ("Choose up to 10 ingredients."). `[]` clears the
+  list. A body without `pantryItemIds` is `400 validation_failed`.
+- `DELETE` clears the list (`204`, also when there was none).
+- Items are read from the pantry each time, in the order chosen. Only items
+  that are In Stock and not expired or past their best-by date (the Pantry's
+  In Stock rule) come back. Unknown, out of stock, and expired ids are dropped
+  without an error, and `PUT` stores only the valid ones. `name`, `quantity`,
+  and `unit` are the pantry item's now, so an edited amount shows; `quantity`
+  and `unit` are empty when the pantry has no amount.
+- The list is kept per household and week until it is cleared. It is separate
+  from the week context: `PUT` and `DELETE` on `.../context` don't touch it.
+  It isn't behind Plus (generating is).
+- Generating the week reads it. A meal that uses a chosen ingredient gets the
+  `chosen` signal (weight 0.75, half when the recipe needs more than the
+  pantry has) and the first reason `{"code": "useIngredient", "text": "Uses
+  your asparagus"}` ("Uses your asparagus and chives" for two). A meal had in
+  the last two weeks gets no boost. See
+  [autopilot.md](autopilot.md#use-these-ingredients).
+
 ### Proposals
 
 `POST .../autopilot/weeks/{week}/generate` (body optional:
@@ -3699,7 +3739,7 @@ for unknown fields).
   "status": "proposed",
   "version": 2,
   "attempt": 1,
-  "modelVersion": "baseline-2026.11",
+  "modelVersion": "baseline-2026.12",
   "inputsHash": "9f2c4b1d0a7e6c35",
   "requestedMeals": 5,
   "plannedMeals": 3,
@@ -3820,7 +3860,7 @@ week. Nothing is stored: they are recomputed from events each time.
 
 ```json
 {
-  "modelVersion": "baseline-2026.11",
+  "modelVersion": "baseline-2026.12",
   "interactions": 214,
   "adjustments": [
     { "kind": "item", "key": "66e5a1f2c3b4a5d6e7f80915", "label": "Beef Tacos", "recipeId": "66e5a1f2c3b4a5d6e7f80915",

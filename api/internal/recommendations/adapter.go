@@ -225,6 +225,14 @@ func (s *Service) buildInputFrom(
 	}
 	data := inputData{byID: make(map[string]recipes.Recipe, len(prepared)), context: weekContext(w, first, household.TimeZone, household.OrderDay, device)}
 	data.context.apply(&in.Context)
+	// The pantry items the household asked to use this week (decision 773).
+	if chosen := s.chosenOnHand(ctx, householdID, w.String()); len(chosen) > 0 {
+		servings := in.Context.Servings
+		if servings <= 0 {
+			servings = in.Preferences.DefaultServings
+		}
+		in.Context.OnHand = withChosen(in.Context.OnHand, chosen, prepared, servings)
+	}
 	addonIDs := map[string]bool{}
 	for _, cr := range prepared {
 		r := cr.recipe

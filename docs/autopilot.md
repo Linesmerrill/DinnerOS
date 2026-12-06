@@ -310,6 +310,7 @@ keep today's spelling — the most common one the catalog uses.
 | This week's plan | `weekly_plans` for the week | fixed meals (occupy days, count toward meals and variety) |
 | Pantry running low | pantry items with status `low` | `context.pantryLow` |
 | On hand | in-stock pantry items that aren't staples or spices, weighted: frozen or meat 1, produce 0.7, dairy 0.5, bread 0.4, the rest 0.2, +0.3 when expiring within 5 days | `context.onHand` (the `pantry` signal, weight 0.30, reason "Uses your frozen ground pork and your poblano peppers") |
+| Use these ingredients | the week's chosen pantry items (`autopilot_use_ingredients`) that are still In Stock and not expired | `context.onHand` entries with `Chosen`, `ChosenName`, and `NeedsMore` (the `chosen` signal, [below](#use-these-ingredients)) |
 
 ## Hard constraints
 
@@ -349,10 +350,31 @@ signals.
 | `novelty` | −0.6…0.6 | new meal: favorites −0.6, balanced +0.1, adventurous +0.6; familiar: favorites +0.2, adventurous −0.1 | 0.15 |
 | `servingsFit` | −1…0 | when no authored size feeds the day's servings: −shortfall/servings | 0.25 |
 | `pantry` | 0…1 | ingredients running low it uses, /2 | 0.05 |
+| `chosen` | 0…2 | [use these ingredients](#use-these-ingredients): +1 for each chosen ingredient it uses, +0.5 when the recipe needs more of it than the pantry has. Left out when 0, and 0 for a meal had within 2 weeks | 0.75 |
 | `avoid` | −1…0 | a previous pending proposal's meal (regenerate) | 0.35 |
 | `learned` | −1…1 | [learning from feedback](#learning-from-feedback), never more than half the meal's `taste` contribution in the other direction | 0.10 |
 | `context` | −1…1 | [context calculators](#context-engine), clamped sum | 0.15 |
 | `objective` | ±0.2 | tenant business boost (DinnerOS sends none) | 1 |
+
+### Use these ingredients
+
+The household can pick up to 10 pantry items to use this week
+(`.../weeks/{week}/use-ingredients`, decision 773). Each one that is still In
+Stock and not expired reaches the provider as an `OnHand` with `Chosen` set.
+
+- A meal using a chosen ingredient gets the `chosen` signal: 1 for each one it
+  uses, capped at 2, times weight 0.75. That is well above the `pantry` weight
+  (0.30), so it outranks an otherwise similar meal.
+- When the recipe's amount of it compares with the pantry's (same unit, or
+  one that converts the way cooking deducts it), a recipe that needs more than
+  they have is listed in `NeedsMore` and gets 0.5 for it. An unknown amount
+  gets the full 1.
+- A meal had (ordered, planned, or cooked) within 2 weeks of the planned week,
+  or planned within 2 weeks after it, gets no `chosen` signal, so the boost
+  never brings back a dish they just had.
+- A chosen ingredient is never counted by the `pantry` signal, boosted or not.
+- The reason `useIngredient` ("Uses your asparagus and chives") is put first,
+  ahead of the day's rule, so the card's subtitle says it.
 
 ### The rotation
 
@@ -437,6 +459,7 @@ more than five. The app joins them with " · ".
 
 | Code | Example |
 | --- | --- |
+| `useIngredient` | Uses your asparagus / Uses your asparagus and chives: always first |
 | `rule` | Sunday smoker night · Pork · Long cook OK: the label only when the meal suits the rule's method, or fully matches a rule without methods. A partial match lists only what matches ("Mexican"); a meal that misses the method has no `rule` reason |
 | `busyWeek` | Quick for your busy week (15 min), on weeknights only |
 | `dayLimit` | Ready in 12 min for Wednesday: a day's cap, or the week's cap on other days |
@@ -494,7 +517,7 @@ couldn't be filled are listed as `unfilled` (`no_candidates`,
   household ID, week, attempt, model version, and item ID. Learning sorts
   the interactions it uses before summing, and a test shuffles history and
   catalog with learning and every context signal present.
-- `modelVersion` (`baseline-2026.11`) is stored on every proposal and event.
+- `modelVersion` (`baseline-2026.12`) is stored on every proposal and event.
   `inputsHash` fingerprints the provider request, so identical inputs can be
   recognized.
 - **Tuning:** change `baseline.DefaultWeights` (or pass `Options.Weights`) and

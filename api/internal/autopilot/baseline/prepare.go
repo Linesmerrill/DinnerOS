@@ -578,14 +578,27 @@ func normalizeContext(in autopilot.WeekContext) (weekCtx, error) {
 	}
 	for _, h := range in.OnHand {
 		tokens := tokenize(h.Name)
-		if len(tokens) == 0 || h.Weight <= 0 {
+		if len(tokens) == 0 || (h.Weight <= 0 && !h.Chosen) {
 			continue
 		}
 		label := strings.TrimSpace(h.Label)
 		if label == "" {
 			label = strings.Join(tokens, " ")
 		}
-		c.onHand = append(c.onHand, onHandItem{tokens: tokens, weight: min(h.Weight, 1), label: label})
+		item := onHandItem{tokens: tokens, weight: min(max(h.Weight, 0), 1), label: label, chosen: h.Chosen}
+		if h.Chosen {
+			item.chosenName = strings.ToLower(strings.TrimSpace(h.ChosenName))
+			if item.chosenName == "" {
+				item.chosenName = strings.Join(tokens, " ")
+			}
+			for _, id := range h.NeedsMore {
+				if item.needsMore == nil {
+					item.needsMore = map[string]bool{}
+				}
+				item.needsMore[id] = true
+			}
+		}
+		c.onHand = append(c.onHand, item)
 	}
 	return c, nil
 }
@@ -595,6 +608,12 @@ type onHandItem struct {
 	tokens []string
 	weight float64
 	label  string
+	// chosen marks an ingredient the household asked to use this week;
+	// chosenName names it in the reason, and needsMore are the items whose
+	// recipe needs more of it than the household has.
+	chosen     bool
+	chosenName string
+	needsMore  map[string]bool
 }
 
 // --- small helpers ------------------------------------------------------------

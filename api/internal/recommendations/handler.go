@@ -68,6 +68,9 @@ func (h *Handler) Mount(r chi.Router) {
 		r.With(view).Get(base+"/weeks/{week}/context", h.getContext)
 		r.With(edit).Put(base+"/weeks/{week}/context", h.putContext)
 		r.With(edit).Delete(base+"/weeks/{week}/context", h.deleteContext)
+		r.With(view).Get(base+"/weeks/{week}/use-ingredients", h.getUseIngredients)
+		r.With(edit).Put(base+"/weeks/{week}/use-ingredients", h.putUseIngredients)
+		r.With(edit).Delete(base+"/weeks/{week}/use-ingredients", h.deleteUseIngredients)
 		r.With(edit, h.opts.RequirePlus).Post(base+"/weeks/{week}/generate", h.generate)
 		r.With(view).Get(base+"/weeks/{week}/proposal", h.getProposal)
 		r.With(edit).Post(base+"/weeks/{week}/proposal/slots/{slotId}/swap", h.swap)
@@ -1175,6 +1178,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, msg string,
 		httpx.WriteError(w, r, http.StatusConflict, "conflict", "the preferences kept changing; try again")
 	case errors.Is(err, ErrLearningUnsupported):
 		httpx.WriteError(w, r, http.StatusNotImplemented, "not_supported", "the recommendation provider doesn’t report what it learned")
+	case errors.Is(err, ErrUseIngredientsUnavailable):
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "unavailable", "Choosing ingredients isn’t working right now. Try again later.")
 	case errors.Is(err, ErrPairingsUnavailable):
 		httpx.WriteError(w, r, http.StatusServiceUnavailable, "unavailable", "pairings are unavailable")
 	default:

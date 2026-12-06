@@ -39,6 +39,7 @@ func Indexes() []mongodb.IndexSet {
 			Options: options.Index().SetUnique(true).SetName("householdId_recipeId_unique"),
 		}}},
 		weekPairingsIndexes(),
+		useIngredientsIndexes(),
 	}
 }
 
@@ -50,6 +51,8 @@ type MongoStore struct {
 	proposals *mongo.Collection
 	overrides *mongo.Collection
 	pairings  *mongo.Collection
+	// useIngredients holds each week's chosen pantry items.
+	useIngredients *mongo.Collection
 }
 
 var _ Store = (*MongoStore)(nil)
@@ -59,7 +62,7 @@ func NewMongoStore(db *mongo.Database) *MongoStore {
 	return &MongoStore{
 		profiles: db.Collection(ProfilesCollection), contexts: db.Collection(WeekContextsCollection),
 		proposals: db.Collection(ProposalsCollection), overrides: db.Collection(OverridesCollection),
-		pairings: db.Collection(WeekPairingsCollection),
+		pairings: db.Collection(WeekPairingsCollection), useIngredients: db.Collection(UseIngredientsCollection),
 	}
 }
 
