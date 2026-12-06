@@ -255,6 +255,8 @@ private struct ShopWeekList: View {
     @State private var leaveOutError: String?
     /// The skip revision this list already re-matched for, so its own changes don't match twice.
     @State private var handledSkipRevision: Int?
+    /// Moved meals whose "Already bought these?" got a No on this phone (`MovedMealDeclines`).
+    @State private var declinedMovedMeals = MovedMealDeclines().keys
 
     /// Leaving something out changes what the week buys, so it needs `plan.edit`, as on the
     /// grocery list. Everyone else sees what's left out, read-only.
@@ -447,6 +449,16 @@ private struct ShopWeekList: View {
         let layout = ShopMealLayout(proposal: proposal)
         ForEach(Array(layout.groups.enumerated()), id: \.element.id) { index, group in
             Section {
+                if canLeaveOut, let movedFrom = group.meal?.movedFromBoughtWeek,
+                    MovedMealPrompt.shows(
+                        for: group, declined: declinedMovedMeals, householdID: shopping.householdID,
+                        week: shopping.week)
+                {
+                    ShopMovedMealPrompt(
+                        question: MovedMealPrompt.question(movedFrom: movedFrom, week: shopping.week),
+                        isWorking: working.contains(movedMealRowID(group)),
+                        yes: { haveMovedMeal(group) }, no: { declineMovedMeal(group) })
+                }
                 ForEach(group.rows) { row in
                     mealRow(row, in: group)
                 }
@@ -728,6 +740,28 @@ private struct ShopWeekList: View {
     private func putBack(component: ShopMealLayout.Component, in group: ShopMealLayout.Group) {
         let skips = component.notMadeSkips(in: grocerySkips.items, recipeID: group.meal?.recipeID)
         resume(skips, keys: Set(component.rows.map(\.ingredientKey)), rowID: component.id)
+    }
+
+    private func movedMealRowID(_ group: ShopMealLayout.Group) -> String { "moved|\(group.id)" }
+
+    /// "Yes, I have them" on a moved meal: each of its lines Have It This Week, that meal only.
+    private func haveMovedMeal(_ group: ShopMealLayout.Group) {
+        let requests = MovedMealPrompt.haveRequests(for: group, week: shopping.week)
+        guard !requests.isEmpty else { return }
+        change(rowID: movedMealRowID(group), keys: Set(requests.map(\.ingredientKey))) {
+            for request in requests {
+                try await grocerySkips.skip(request, householdID: shopping.householdID)
+            }
+        }
+    }
+
+    /// "No": the meal's lines stay to buy, and the question doesn't come back for it this week.
+    private func declineMovedMeal(_ group: ShopMealLayout.Group) {
+        guard let meal = group.meal else { return }
+        let key = MovedMealPrompt.declineKey(
+            householdID: shopping.householdID, week: shopping.week, recipeID: meal.recipeID)
+        MovedMealDeclines().decline(key)
+        declinedMovedMeals.insert(key)
     }
 
     private func leaveOut(_ request: GrocerySkipRequest, key: String, rowID: String) {
@@ -1453,6 +1487,37 @@ private struct ShopComponentHeader: View {
                 .accessibilityLabel("Don’t Make \(component.name)")
             }
         }
+    }
+}
+
+/// The question on a meal moved from a week whose groceries were already bought, with its two
+/// answers (`MovedMealPrompt`).
+private struct ShopMovedMealPrompt: View {
+    let question: String
+    let isWorking: Bool
+    let yes: () -> Void
+    let no: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            Label(question, systemImage: "bag")
+                .font(.subheadline.weight(.semibold))
+            HStack(spacing: DS.Space.s) {
+                if isWorking {
+                    ProgressView()
+                } else {
+                    Button("Yes, I have them", action: yes)
+                        .buttonStyle(.dsPrimary(.small))
+                        .accessibilityIdentifier("MovedMealHaveThem")
+                    Button("No", action: no)
+                        .buttonStyle(.dsSecondary(.small))
+                        .accessibilityIdentifier("MovedMealNo")
+                }
+            }
+        }
+        .padding(.vertical, DS.Space.xs)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("MovedMealPrompt")
     }
 }
 

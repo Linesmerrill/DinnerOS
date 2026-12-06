@@ -95,6 +95,9 @@ func (s *Service) MoveEntryToWeek(ctx context.Context, householdID, week, entryI
 	moving := make([]Entry, 0, len(group))
 	for _, e := range group {
 		e.ID, e.Day, e.AddedAt = "", newDay, now
+		// The Shop list asks whether a meal moved from a week whose
+		// groceries were bought still needs buying (grocery_moved.go).
+		e.MovedFromWeek = from.String()
 		e.Customizations = slices.Clone(e.Customizations)
 		moving = append(moving, e)
 	}

@@ -348,6 +348,10 @@ nonisolated struct GroceryMeal: Decodable, Hashable, Sendable, Identifiable {
     var isAddon = false
     /// The first day it's planned on; `nil` when unscheduled.
     var day: String? = nil
+    /// The earlier week ("2026-W49") it was moved from when that week's groceries were bought or
+    /// sent to a store and some of its lines are still to buy, so Shop asks whether they were
+    /// bought then (`MovedMealPrompt`). `nil` otherwise, and from an older server.
+    var movedFromBoughtWeek: String? = nil
 
     var id: String { recipeID }
 
@@ -355,7 +359,7 @@ nonisolated struct GroceryMeal: Decodable, Hashable, Sendable, Identifiable {
         case recipeID = "recipeId"
         case recipeName
         case imageURL = "imageUrl"
-        case isAddon, day
+        case isAddon, day, movedFromBoughtWeek
     }
 }
 
@@ -367,7 +371,8 @@ extension GroceryMeal {
             recipeName: try container.decode(String.self, forKey: .recipeName),
             imageURL: container.decodeLenient(String.self, forKey: .imageURL),
             isAddon: container.decodeLenientBool(forKey: .isAddon) ?? false,
-            day: container.decodeLenient(String.self, forKey: .day))
+            day: container.decodeLenient(String.self, forKey: .day),
+            movedFromBoughtWeek: container.decodeLenient(String.self, forKey: .movedFromBoughtWeek))
     }
 }
 

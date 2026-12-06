@@ -107,8 +107,11 @@ type Service struct {
 	settled settled
 	// dinners hears how many meals a household planned (WithDinnerListener).
 	dinners DinnerListener
-	logger  *slog.Logger
-	now     func() time.Time
+	// boughtWeeks is optional; without it no moved meal asks whether it was
+	// bought already (grocery_moved.go).
+	boughtWeeks BoughtWeekSource
+	logger      *slog.Logger
+	now         func() time.Time
 }
 
 // NewService returns a Service.
@@ -783,6 +786,7 @@ func (s *Service) GroceryList(ctx context.Context, householdID, week string) (Gr
 	g.Batches = batches
 	g.PantryApplied = s.pantry != nil
 	g.SpecialtiesApplied = s.specialties != nil
+	s.markMovedFromBoughtWeeks(ctx, householdID, w, &g)
 	return g, nil
 }
 

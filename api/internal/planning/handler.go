@@ -172,6 +172,11 @@ type GroceryMealResponse struct {
 	IsAddon    bool    `json:"isAddon"`
 	// Day is the first day the recipe is planned on, null when unscheduled.
 	Day *Day `json:"day"`
+	// MovedFromBoughtWeek is the earlier week ("2026-W49") the meal was moved
+	// from when that week's groceries were ordered or sent to a store and
+	// some of its lines are still to buy, so the app can ask whether they
+	// were bought then. Null otherwise. Added in build C; older apps ignore it.
+	MovedFromBoughtWeek *string `json:"movedFromBoughtWeek"`
 }
 
 // GroceryShareResponse is the part of an item one meal needs.
@@ -553,6 +558,10 @@ func GroceryMeals(meals []GroceryMeal) []GroceryMealResponse {
 		if m.Day != "" {
 			day := m.Day
 			mr.Day = &day
+		}
+		if m.MovedFromBoughtWeek != "" {
+			week := m.MovedFromBoughtWeek
+			mr.MovedFromBoughtWeek = &week
 		}
 		out = append(out, mr)
 	}

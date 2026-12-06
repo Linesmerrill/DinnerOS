@@ -508,6 +508,9 @@ func run() error {
 	notificationService.AddRefresher(shoppingService)
 	// Items a member added by hand join the week's list beside pairings.
 	planService.WithExtras(shoppingService)
+	// A meal moved from a week whose groceries were bought asks on Shop
+	// whether its ingredients were bought then.
+	planService.WithBoughtWeeks(shoppingService)
 	shoppingHandler := shopping.NewHandler(shopping.HandlerOptions{
 		RequirePlus:  requirePlus,
 		Service:      shoppingService,

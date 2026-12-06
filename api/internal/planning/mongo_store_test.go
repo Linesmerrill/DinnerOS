@@ -302,4 +302,19 @@ func TestIntegrationMoveEntryToWeek(t *testing.T) {
 	if raw := loadRawPlan(t, db, hhAda, testWeek); len(raw.Entries) != 0 {
 		t.Errorf("raw old week = %+v", raw)
 	}
+	// It remembers the week it came from, so Shop can ask whether that week
+	// bought it (Dec 6), and forgets it when the recipe is swapped.
+	if raw := loadRawPlan(t, db, hhAda, "2026-W39"); raw.Entries[0]["movedFromWeek"] != testWeek {
+		t.Errorf("raw movedFromWeek = %v, want %s", raw.Entries[0]["movedFromWeek"], testWeek)
+	}
+	got, err := store.GetPlan(ctx, hhAda, mustWeek(t, "2026-W39"))
+	if err != nil || got.Entries[0].MovedFromWeek != testWeek {
+		t.Fatalf("read back = %+v, %v; want MovedFromWeek %s", got.Entries, err, testWeek)
+	}
+	if _, _, _, err := svc.ReplaceEntryRecipe(ctx, hhAda, "2026-W39", m.Entry.ID, recipeTacos, OriginManual); err != nil {
+		t.Fatal(err)
+	}
+	if raw := loadRawPlan(t, db, hhAda, "2026-W39"); raw.Entries[0]["movedFromWeek"] != nil {
+		t.Errorf("raw movedFromWeek after a swap = %v, want none", raw.Entries[0]["movedFromWeek"])
+	}
 }

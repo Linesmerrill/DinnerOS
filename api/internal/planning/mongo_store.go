@@ -72,6 +72,8 @@ type entryDoc struct {
 	ProposalID string `bson:"proposalId,omitempty"`
 	// Customizations is absent when the meal isn't customized.
 	Customizations []customizationDoc `bson:"customizations,omitempty"`
+	// MovedFromWeek is set only on a meal moved from another week.
+	MovedFromWeek string `bson:"movedFromWeek,omitempty"`
 	// WeekStartMark is set only while a change of the household's first day
 	// of the week is moving entries between weeks (week_start.go).
 	WeekStartMark string `bson:"weekStartMark,omitempty"`
@@ -126,6 +128,7 @@ func (d planDoc) toPlan() (Plan, error) {
 			RecipeIsAddon: e.RecipeIsAddon, Day: Day(e.Day), Servings: e.Servings, Note: e.Note,
 			AddedBy: e.AddedBy.Hex(), AddedAt: e.AddedAt.UTC(),
 			Origin: origin, ProposalID: e.ProposalID, Customizations: customizationsOf(e.Customizations),
+			MovedFromWeek: e.MovedFromWeek,
 		})
 	}
 	return p, nil
@@ -242,7 +245,7 @@ func (s *MongoStore) AddEntries(ctx context.Context, householdID string, w Week,
 			ID: id, RecipeID: recipeID, RecipeName: e.RecipeName, RecipeImageURL: e.RecipeImageURL,
 			RecipeIsAddon: e.RecipeIsAddon, Day: string(e.Day), Servings: e.Servings, Note: e.Note,
 			AddedBy: addedBy, AddedAt: e.AddedAt,
-			ProposalID: e.ProposalID,
+			ProposalID: e.ProposalID, MovedFromWeek: e.MovedFromWeek,
 		}
 		// A meal moved from another week brings its customizations.
 		if len(e.Customizations) > 0 {
@@ -388,6 +391,8 @@ func (s *MongoStore) UpdateEntry(ctx context.Context, householdID string, w Week
 		setOrUnset("recipeImageUrl", c.Recipe.ImageURL, c.Recipe.ImageURL == "")
 		setOrUnset("recipeIsAddon", c.Recipe.IsAddon, !c.Recipe.IsAddon)
 		setOrUnset("proposalId", c.Recipe.ProposalID, c.Recipe.ProposalID == "")
+		// Another recipe wasn't bought in the week the meal came from.
+		unset = append(unset, bson.E{Key: "entries.$.movedFromWeek", Value: ""})
 		// The old recipe's customized ingredient lines don't exist on the new
 		// recipe, so the swap drops them.
 		if c.Customizations == nil {

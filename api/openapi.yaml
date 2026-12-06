@@ -9982,6 +9982,13 @@ components:
           oneOf:
             - $ref: "#/components/schemas/PlanDay"
             - type: "null"
+        movedFromBoughtWeek:
+          description: >-
+            The earlier ISO week the meal was moved from, when that week's groceries were marked
+            ordered or sent to a store and some of this meal's lines are still to buy here. The
+            app asks whether they were bought then; "yes" adds week skips with recipeId and reason
+            have for the meal's lines. Null otherwise, and absent from older servers.
+          type: [string, "null"]
     GroceryShare:
       type: object
       required: [recipeId, recipeName, amounts, quantityText, unquantified, combined, extra, component]

@@ -115,6 +115,9 @@ type Entry struct {
 	// Customizations are the member's protein choices for this meal (package
 	// customize). Empty when the meal is cooked as written.
 	Customizations []Customization
+	// MovedFromWeek is the week the meal was moved here from (MoveEntryToWeek),
+	// empty for a meal planned in its own week. Swapping the recipe clears it.
+	MovedFromWeek string
 }
 
 // Customization is one customized ingredient line of a planned meal: the

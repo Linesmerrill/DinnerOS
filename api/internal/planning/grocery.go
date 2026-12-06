@@ -46,6 +46,14 @@ type GroceryMeal struct {
 	IsAddon    bool
 	// Day is the first day it is planned on, empty when unscheduled.
 	Day Day
+	// MovedFromWeek is the week one of its entries was moved from, empty when
+	// none was.
+	MovedFromWeek string
+	// MovedFromBoughtWeek is MovedFromWeek when that week's groceries were
+	// ordered or sent to a store and some of this meal's lines are still to
+	// buy here, so the Shop list can ask whether they were bought then
+	// (grocery_moved.go). Empty otherwise.
+	MovedFromBoughtWeek string
 }
 
 // groceryMeals lists p's recipes once each, in plan order.
@@ -69,10 +77,16 @@ func groceryMeals(p Plan) []GroceryMeal {
 			if order < o.order {
 				o.order, o.meal.Day = order, e.Day
 			}
+			if o.meal.MovedFromWeek == "" {
+				o.meal.MovedFromWeek = e.MovedFromWeek
+			}
 			continue
 		}
 		o := &ordered{
-			meal:  GroceryMeal{RecipeID: e.RecipeID, RecipeName: e.RecipeName, ImageURL: e.RecipeImageURL, IsAddon: e.RecipeIsAddon, Day: e.Day},
+			meal: GroceryMeal{
+				RecipeID: e.RecipeID, RecipeName: e.RecipeName, ImageURL: e.RecipeImageURL, IsAddon: e.RecipeIsAddon, Day: e.Day,
+				MovedFromWeek: e.MovedFromWeek,
+			},
 			order: order, index: i,
 		}
 		byRecipe[e.RecipeID] = o
