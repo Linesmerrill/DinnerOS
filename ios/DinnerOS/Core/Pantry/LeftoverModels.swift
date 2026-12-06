@@ -73,6 +73,13 @@ nonisolated struct LeftoverItem: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension LeftoverItem {
+    /// `items` matching `search` (`FuzzySearch`), best match first; all of them when blank.
+    nonisolated static func matching(_ items: [LeftoverItem], search: String) -> [LeftoverItem] {
+        FuzzySearchIndex(items, name: \.name, other: { [$0.key] }).search(search)
+    }
+}
+
 /// One of the household's own per-item choices.
 nonisolated struct LeftoverChoiceRecord: Decodable, Equatable, Identifiable, Sendable {
     let key: String

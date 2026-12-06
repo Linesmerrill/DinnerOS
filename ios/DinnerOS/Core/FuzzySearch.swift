@@ -1,11 +1,12 @@
 import Foundation
 
-/// The app's one search matcher, for recipes, meals and companions.
+/// The app's one search matcher, for every list searched on the device: recipes, meals,
+/// companions, the pantry, leftovers, stores, cuisines and time zones.
 ///
 /// Ignores case, accents and punctuation ("Liège" finds "liege", "shepherds" finds
 /// "Shepherd's", "lemon herb" finds "Lemon-Herb"). Query words match in any order, as whole
 /// words, prefixes or parts of words, with a typo allowed: none for words under 4 letters, 1 for
-/// 4 to 7, 2 for 8 or more. Every query word must match the name or one of the other fields
+/// 4 to 7, 2 for 8 or more; two letters swapped count as one typo. Every query word must match the name or one of the other fields
 /// (ingredients, cuisine, tags); items whose name matches rank first.
 nonisolated enum FuzzySearch {
     /// Lowercased, accents folded, apostrophes dropped, other punctuation turned to spaces.
@@ -58,10 +59,12 @@ nonisolated enum FuzzySearch {
         return nil
     }
 
-    /// Levenshtein distance, stopping early once every path is over `limit`.
+    /// Edit distance counting a swap of two neighboring letters as one typo ("toamto" for
+    /// "tomato", "walmrat" for "walmart"), stopping early once every path is over `limit`.
     static func editDistance(_ a: [Character], _ b: [Character], limit: Int) -> Int {
         if a.isEmpty { return b.count }
         if b.isEmpty { return a.count }
+        var beforePrevious = [Int](repeating: 0, count: b.count + 1)
         var previous = Array(0...b.count)
         var current = [Int](repeating: 0, count: b.count + 1)
         for i in 1...a.count {
@@ -69,11 +72,15 @@ nonisolated enum FuzzySearch {
             var rowMin = current[0]
             for j in 1...b.count {
                 let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-                rowMin = min(rowMin, current[j])
+                var best = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                    best = min(best, beforePrevious[j - 2] + 1)
+                }
+                current[j] = best
+                rowMin = min(rowMin, best)
             }
             if rowMin > limit { return limit + 1 }
-            swap(&previous, &current)
+            (beforePrevious, previous, current) = (previous, current, beforePrevious)
         }
         return previous[b.count]
     }
@@ -159,5 +166,15 @@ extension FuzzySearchIndex where Item == Companion {
                 [$0.storeItem ?? "", $0.linkedRecipe?.name ?? "", $0.summary] + $0.cuisines + $0.recipes.map(\.name)
                     + $0.mealCategories
             })
+    }
+}
+
+extension FuzzySearchIndex where Item == PantryItem {
+    /// Pantry items by name, then the ingredient they are, their aisle, other names they go by,
+    /// and their note.
+    nonisolated init(pantryItems: [PantryItem]) {
+        self.init(
+            pantryItems, name: \.displayName,
+            other: { [$0.key, PantryCategory.title($0.category), $0.note] + $0.alsoCountsAs })
     }
 }

@@ -184,6 +184,8 @@ struct LeftoverSettingsView: View {
 struct KeepWhatsLeftSection: View {
     /// A section of a List (the Pantry tab), or a card in a scroll view (Put the Groceries Away).
     var inList = false
+    /// The Pantry tab's search: only the items it finds are asked about while it's typed.
+    var search = ""
 
     @Environment(LeftoversStore.self) private var leftovers: LeftoversStore?
     @Environment(HouseholdStore.self) private var households
@@ -191,7 +193,7 @@ struct KeepWhatsLeftSection: View {
 
     var body: some View {
         if let leftovers, households.access?.can(.pantryEdit) == true {
-            let items = leftovers.keepWhatsLeft
+            let items = LeftoverItem.matching(leftovers.keepWhatsLeft, search: search)
             Group {
                 if items.isEmpty {
                     EmptyView()

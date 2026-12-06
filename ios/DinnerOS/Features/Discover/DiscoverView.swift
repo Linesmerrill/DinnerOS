@@ -47,6 +47,14 @@ struct DiscoverView: View {
             } action: {
                 pageWidth = $0
             }
+            // Pinned at the top, so search is there without scrolling to Browse All. The server
+            // does the matching (typos, word order); the results show under Browse All.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                searchField
+                    .padding(.horizontal, max(margin, DS.Space.l))
+                    .padding(.vertical, DS.Space.s)
+                    .background(DS.Colors.barBackground)
+            }
             // The fade into the solid band under the tab bar, as on the tab roots.
             .tabBarEdge()
             .onChange(of: searchFocused) { _, focused in
@@ -144,8 +152,6 @@ struct DiscoverView: View {
             Text(discover.home?.browseTitle ?? String(localized: "Browse All"))
                 .font(DS.Typography.sectionTitle)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, margin)
-            searchField
                 .padding(.horizontal, margin)
             filterChips
             browseResults

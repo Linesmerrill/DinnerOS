@@ -72,7 +72,9 @@ struct AllMealsSection: View {
             }
         }
         .task(id: searchText) {
-            guard searchText != list.query.search else { return }
+            // Where the screen pins its own field, that field owns the search: this one's empty
+            // text must not clear it when the lazy stack makes the section again.
+            guard showsSearch, searchText != list.query.search else { return }
             // A newer keystroke cancels this task during the sleep.
             do {
                 try await Task.sleep(for: Self.searchDebounce)
@@ -630,17 +632,23 @@ struct AllMealsView: View {
 
     @Environment(MenuStore.self) private var menu
     @State private var list: MenuRecipeList?
+    @State private var searchText = ""
 
     var body: some View {
         ScrollView {
             if let list {
-                AllMealsSection(list: list, title: nil, canAdd: menu.selectedTiming != .past)
+                AllMealsSection(list: list, title: nil, canAdd: menu.selectedTiming != .past, showsSearch: false)
                     .padding(.vertical, DS.Space.s)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.top, DS.Space.huge)
             }
+        }
+        // Pinned at the top like the Menu's, so search is there without scrolling.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            DSSearchField("Search meals", text: $searchText)
+                .background(DS.Colors.barBackground)
         }
         .navigationTitle(route.title)
         .recipeUndoToast()
@@ -649,6 +657,17 @@ struct AllMealsView: View {
             if list == nil {
                 list = menu.makeList(query: route.query)
             }
+        }
+        .task(id: searchText) {
+            guard let list, searchText != list.query.search else { return }
+            do {
+                try await Task.sleep(for: DS.searchDebounce)
+            } catch {
+                return
+            }
+            var query = list.query
+            query.search = searchText
+            await list.setQuery(query)
         }
     }
 }
