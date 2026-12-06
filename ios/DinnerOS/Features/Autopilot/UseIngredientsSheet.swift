@@ -22,6 +22,8 @@ struct UseIngredientsSheet: View {
     @State private var failure: String?
     /// The name Add to Pantry opens with.
     @State private var adding: AddingItem?
+    /// The search is active; ended after Add to Pantry so Done shows again.
+    @State private var isSearching = false
 
     private struct AddingItem: Identifiable {
         let name: String
@@ -36,10 +38,10 @@ struct UseIngredientsSheet: View {
     var body: some View {
         NavigationStack {
             list
-                .navigationTitle("Ingredients to Use Up")
+                .navigationTitle("Use Up")
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(
-                    text: $selection.search, placement: .navigationBarDrawer(displayMode: .always),
+                    text: $selection.search, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search your pantry"
                 )
                 .autocorrectionDisabled()
@@ -66,6 +68,7 @@ struct UseIngredientsSheet: View {
                             hasEdited = true
                         }
                         selection.search = ""
+                        isSearching = false
                     }
                 }
         }
