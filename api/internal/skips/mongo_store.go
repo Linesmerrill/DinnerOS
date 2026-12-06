@@ -57,6 +57,7 @@ type skipDoc struct {
 	// null rather than left out, which the unique index treats the same.
 	RecipeID   *bson.ObjectID `bson:"recipeId"`
 	RecipeName string         `bson:"recipeName,omitempty"`
+	Have       bool           `bson:"have,omitempty"`
 	CreatedBy  bson.ObjectID  `bson:"createdBy"`
 	CreatedAt  time.Time      `bson:"createdAt"`
 	UpdatedBy  bson.ObjectID  `bson:"updatedBy"`
@@ -66,7 +67,7 @@ type skipDoc struct {
 func (d skipDoc) toSkip() Skip {
 	s := Skip{
 		ID: d.ID.Hex(), HouseholdID: d.HouseholdID.Hex(), IngredientKey: d.IngredientKey,
-		Key: d.Key, Name: d.Name, Scope: Scope(d.Scope), Week: d.Week, RecipeName: d.RecipeName,
+		Key: d.Key, Name: d.Name, Scope: Scope(d.Scope), Week: d.Week, RecipeName: d.RecipeName, Have: d.Have,
 		CreatedBy: d.CreatedBy.Hex(), CreatedAt: d.CreatedAt.UTC(),
 		UpdatedBy: d.UpdatedBy.Hex(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
@@ -166,6 +167,7 @@ func (s *MongoStore) PutSkip(ctx context.Context, skip Skip) (Skip, bool, error)
 			{Key: "scope", Value: string(skip.Scope)},
 			{Key: "week", Value: skip.Week},
 			{Key: "recipeName", Value: skip.RecipeName},
+			{Key: "have", Value: skip.Have},
 			{Key: "updatedBy", Value: by},
 			{Key: "updatedAt", Value: skip.UpdatedAt},
 		}},

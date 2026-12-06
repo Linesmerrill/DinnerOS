@@ -604,6 +604,9 @@ func skipText(item grocery.Item) string {
 		}
 		return "Skipped in " + strings.Join(names, ", ")
 	}
+	if item.SkipHave {
+		return "Already have"
+	}
 	return "Skipped this week"
 }
 

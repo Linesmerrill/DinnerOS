@@ -123,7 +123,11 @@ type Skip struct {
 	// one week a ScopeRecipe skip covers ("just this once"), and is empty for
 	// ScopeAlways and a lasting recipe skip. A skip for a past week simply
 	// stops matching; nothing is deleted behind the household's back.
-	Week      string
+	Week string
+	// Have is true for a week skip the household made because it already has
+	// the ingredient ("Have It This Week"), rather than choosing not to buy it.
+	// It changes only the words the app shows.
+	Have      bool
 	CreatedBy string
 	CreatedAt time.Time
 	UpdatedBy string
@@ -178,6 +182,9 @@ func (s Skip) Text() string {
 		}
 		return text
 	}
+	if s.Have {
+		return "Already have"
+	}
 	return "Skipped this week"
 }
 
@@ -194,8 +201,13 @@ type Input struct {
 	// week), and must be empty for ScopeAlways.
 	Week string
 	// RecipeID is required for ScopeRecipe and must be empty otherwise. The
-	// recipe must be the household's.
+	// recipe must be the household's. With ScopeWeek it is optional and
+	// makes the week skip about that one meal: the ingredient stays on the
+	// list for the week's other meals. Builds before that never send one, so
+	// their week skips stay household-wide.
 	RecipeID string
+	// Have marks a week skip made because the household already has it.
+	Have bool
 }
 
 // normalize validates in and fills in what the store needs.
@@ -227,8 +239,10 @@ func (in Input) normalize() (Input, string, error) {
 		return Input{}, "", invalid("week must be empty when scope is always")
 	case in.Scope == ScopeRecipe && in.RecipeID == "":
 		return Input{}, "", invalid("recipeId is required when scope is recipe")
-	case in.Scope != ScopeRecipe && in.RecipeID != "":
-		return Input{}, "", invalid("recipeId must be empty unless scope is recipe")
+	case in.Scope == ScopeAlways && in.RecipeID != "":
+		return Input{}, "", invalid("recipeId must be empty when scope is always")
+	case in.Have && in.Scope != ScopeWeek:
+		return Input{}, "", invalid("reason have needs scope week")
 	}
 	// The name is what the review screen shows, so a skip without one is only
 	// useful when the key itself carries the name.

@@ -1086,6 +1086,9 @@ func skippedText(e Excluded) string {
 	case grocery.SkipAlways:
 		return "Never buying this"
 	case grocery.SkipThisWeek:
+		if e.SkipHave {
+			return "Already have"
+		}
 		return "Skipped this week"
 	case grocery.SkipRecipe:
 		names := make([]string, 0, len(e.Recipes))

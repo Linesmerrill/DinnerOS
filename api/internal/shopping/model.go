@@ -379,6 +379,9 @@ type LineSource struct {
 	AlsoCalled []grocery.AlsoCalled
 	// SkipScope is set on an ExcludedSkipped line. Not stored.
 	SkipScope grocery.SkipScope
+	// SkipHave is set with a week skip the household made because it
+	// already has the ingredient (grocery.Item.SkipHave). Not stored.
+	SkipHave bool
 	// OnHand and Needed are set when the pantry has some but not enough
 	// (grocery.Item.OnHand): Amounts are then the rest to buy, which sizes
 	// the packages, while the line says "you have 12 oz of the 20 oz needed".

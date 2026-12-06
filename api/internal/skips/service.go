@@ -86,7 +86,7 @@ func (s *Service) Set(ctx context.Context, actor households.Membership, in Input
 		return Skip{}, false, err
 	}
 	var recipeName string
-	if normalized.Scope == ScopeRecipe {
+	if normalized.RecipeID != "" {
 		if recipeName, err = s.recipeName(ctx, actor.HouseholdID, normalized.RecipeID); err != nil {
 			return Skip{}, false, err
 		}
@@ -111,7 +111,7 @@ func (s *Service) Set(ctx context.Context, actor households.Membership, in Input
 	stored, created, err := s.store.PutSkip(ctx, Skip{
 		HouseholdID: actor.HouseholdID, IngredientKey: normalized.IngredientKey, Key: key,
 		Name: normalized.Name, Scope: normalized.Scope, Week: normalized.Week,
-		RecipeID: normalized.RecipeID, RecipeName: recipeName,
+		RecipeID: normalized.RecipeID, RecipeName: recipeName, Have: normalized.Have,
 		CreatedBy: actor.UserID, CreatedAt: now, UpdatedBy: actor.UserID, UpdatedAt: now,
 	})
 	if err != nil {
@@ -173,8 +173,23 @@ func (s *Service) GrocerySkips(ctx context.Context, householdID, week string) (g
 	if err != nil {
 		return grocery.SkipRules{}, err
 	}
-	rules := grocery.SkipRules{Ingredients: grocery.SkipSet{}, Recipes: map[string]map[string]bool{}}
+	rules := grocery.SkipRules{
+		Ingredients: grocery.SkipSet{}, Recipes: map[string]map[string]bool{},
+		Have: map[string]bool{}, MealsThisWeek: map[string]map[string]bool{},
+	}
 	for _, skip := range applies {
+		// A week skip made for one meal holds back only that meal's lines.
+		if skip.Scope == ScopeWeek && skip.RecipeID != "" {
+			keys := rules.MealsThisWeek[skip.RecipeID]
+			if keys == nil {
+				keys = map[string]bool{}
+				rules.MealsThisWeek[skip.RecipeID] = keys
+			}
+			for _, key := range keysOf(skip) {
+				keys[key] = skip.Have
+			}
+			continue
+		}
 		if skip.Scope == ScopeRecipe {
 			keys := rules.Recipes[skip.RecipeID]
 			if keys == nil {
@@ -190,6 +205,7 @@ func (s *Service) GrocerySkips(ctx context.Context, householdID, week string) (g
 		for _, key := range keysOf(skip) {
 			if current, ok := rules.Ingredients[key]; !ok || scope.Outranks(current) {
 				rules.Ingredients[key] = scope
+				rules.Have[key] = scope == grocery.SkipThisWeek && skip.Have
 			}
 		}
 	}

@@ -145,6 +145,9 @@ type Item struct {
 	// SkipScope is set only on an item the household skipped, and says which
 	// lifetime skipped it. Empty on every item in List.Items.
 	SkipScope SkipScope
+	// SkipHave is set with SkipThisWeek when the household said it already
+	// has the ingredient this week, rather than that it chose not to buy it.
+	SkipHave bool
 	// OnHand is set when the pantry has some but not enough: what's at home.
 	// The item is then toBuy, and its convertible amount is the rest still
 	// to buy (decision 623).
@@ -369,10 +372,39 @@ type RecipeSkips interface {
 type SkipRules struct {
 	Ingredients SkipSet
 	Recipes     map[string]map[string]bool
+	// Have marks the ingredient-wide week skips that mean "already have it".
+	Have map[string]bool
+	// MealsThisWeek are week skips made for one meal, by recipe ID, then
+	// key; the value is true for "already have it". They hold back only that
+	// meal's lines (SkipThisWeek), never the whole item.
+	MealsThisWeek map[string]map[string]bool
 }
 
 // Skip implements Skips.
 func (r SkipRules) Skip(key string) (SkipScope, bool) { return r.Ingredients.Skip(key) }
+
+// SkipHave implements HaveSkips.
+func (r SkipRules) SkipHave(key string) bool { return r.Have[key] }
+
+// SkipInMealThisWeek implements MealWeekSkips.
+func (r SkipRules) SkipInMealThisWeek(recipeID, key string) (have, ok bool) {
+	have, ok = r.MealsThisWeek[recipeID][key]
+	return have, ok
+}
+
+// HaveSkips is Skips that knows which ingredient-wide week skips mean "we
+// already have it" rather than "we chose not to buy it".
+type HaveSkips interface {
+	SkipHave(ingredientKey string) bool
+}
+
+// MealWeekSkips is Skips that knows the week skips made for one meal: the
+// ingredient stays off this week's list for that meal only, while the other
+// meals that use it still buy it. have is true when the household said it
+// already has it.
+type MealWeekSkips interface {
+	SkipInMealThisWeek(recipeID, ingredientKey string) (have, ok bool)
+}
 
 // SkipInRecipe implements RecipeSkips.
 func (r SkipRules) SkipInRecipe(recipeID, key string) bool { return r.Recipes[recipeID][key] }
@@ -479,6 +511,7 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 	// in SkippedItems, by key and scope.
 	held := map[string]*accumulator{}
 	heldScope := map[string]SkipScope{}
+	heldHave := map[string]bool{}
 
 	for _, sel := range selections {
 		if sel.RecipeServings <= 0 || sel.TargetServings <= 0 {
@@ -496,8 +529,12 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 				lineSources = []Source{{RecipeID: sel.RecipeID, RecipeName: sel.RecipeName}}
 			}
 			into, accKey := acc, key
-			if scope, ok := lineHeld(skips, key, line.Via, lineSources); ok {
+			if scope, have, ok := lineHeld(skips, key, line.Via, lineSources); ok {
 				into, accKey = held, key+"\x00"+string(scope)
+				if have {
+					accKey += "\x00have"
+					heldHave[accKey] = true
+				}
 				heldScope[accKey] = scope
 			}
 			if err := accumulate(into, accKey, key, line, lineSources, sel, factor); err != nil {
@@ -519,6 +556,9 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 		// asked for this ingredient to stay off the list.
 		case isSkipped:
 			item.Status, item.SkipScope = StatusSkipped, skipScope
+			if hs, ok := skips.(HaveSkips); ok && skipScope == SkipThisWeek {
+				item.SkipHave = hs.SkipHave(a.key)
+			}
 		// A member added it by hand, so it's bought whatever the pantry
 		// says: they know they're out.
 		case a.added:
@@ -554,7 +594,7 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 	// this item says how much was left out, and of which meals.
 	for k, a := range held {
 		item := a.item()
-		item.Status, item.SkipScope = StatusSkipped, heldScope[k]
+		item.Status, item.SkipScope, item.SkipHave = StatusSkipped, heldScope[k], heldHave[k]
 		list.SkippedItems = append(list.SkippedItems, item)
 	}
 
@@ -574,12 +614,12 @@ func AggregateWith(selections []RecipeSelection, pantry Pantry, skips Skips) (Li
 //   - Otherwise it is left out when every recipe it is for leaves out its
 //     ingredient, or its component (SkipRecipe). A line for several recipes
 //     (a batch) stays while any of them still wants it.
-func lineHeld(skips Skips, key string, via *Via, sources []Source) (SkipScope, bool) {
+func lineHeld(skips Skips, key string, via *Via, sources []Source) (SkipScope, bool, bool) {
 	if skips == nil {
-		return "", false
+		return "", false, false
 	}
 	if _, ok := skips.Skip(key); ok {
-		return "", false
+		return "", false, false
 	}
 	componentKeys := via.componentKeys()
 	var best SkipScope
@@ -589,18 +629,37 @@ func lineHeld(skips Skips, key string, via *Via, sources []Source) (SkipScope, b
 		}
 	}
 	if best != "" {
-		return best, true
+		return best, false, true
 	}
-	recipeSkips, ok := skips.(RecipeSkips)
-	if !ok || len(sources) == 0 {
-		return "", false
+	if len(sources) == 0 {
+		return "", false, false
 	}
+	recipeSkips, _ := skips.(RecipeSkips)
+	mealSkips, _ := skips.(MealWeekSkips)
+	if recipeSkips == nil && mealSkips == nil {
+		return "", false, false
+	}
+	// Every meal the line is for must leave it out. A recipe skip (out of
+	// the dish) outranks a week skip for one meal (not bought this week);
+	// "already have" holds only when every meal said so.
+	anyRecipe, allHave := false, true
 	for _, src := range sources {
-		if !skipsInRecipe(recipeSkips, src.RecipeID, key, componentKeys) {
-			return "", false
+		if recipeSkips != nil && skipsInRecipe(recipeSkips, src.RecipeID, key, componentKeys) {
+			anyRecipe = true
+			continue
 		}
+		if mealSkips != nil {
+			if have, ok := mealSkips.SkipInMealThisWeek(src.RecipeID, key); ok {
+				allHave = allHave && have
+				continue
+			}
+		}
+		return "", false, false
 	}
-	return SkipRecipe, true
+	if anyRecipe {
+		return SkipRecipe, false, true
+	}
+	return SkipThisWeek, allHave, true
 }
 
 func skipsInRecipe(skips RecipeSkips, recipeID, key string, componentKeys []string) bool {

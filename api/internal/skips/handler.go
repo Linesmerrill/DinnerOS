@@ -68,6 +68,9 @@ type SkipResponse struct {
 	// ingredient out of, and null otherwise.
 	RecipeID   *string `json:"recipeId"`
 	RecipeName *string `json:"recipeName"`
+	// Reason is "have" for a week skip made because the household already
+	// has it, and absent otherwise.
+	Reason string `json:"reason,omitempty"`
 	// Text says what the skip does, in the words the app shows.
 	Text      string    `json:"text"`
 	CreatedBy string    `json:"createdBy"`
@@ -87,6 +90,9 @@ type setSkipRequest struct {
 	Scope         string `json:"scope"`
 	Week          string `json:"week"`
 	RecipeID      string `json:"recipeId"`
+	// Reason is "have" for a week skip made because the household already
+	// has it; anything else (or absent, from older builds) is a plain skip.
+	Reason string `json:"reason"`
 }
 
 func newSkipResponse(s Skip) SkipResponse {
@@ -102,6 +108,9 @@ func newSkipResponse(s Skip) SkipResponse {
 	if s.RecipeID != "" {
 		id, name := s.RecipeID, s.RecipeName
 		resp.RecipeID, resp.RecipeName = &id, &name
+	}
+	if s.Have {
+		resp.Reason = "have"
 	}
 	resp.Text = s.Text()
 	return resp
@@ -131,7 +140,7 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 	}
 	skip, created, err := h.opts.Service.Set(r.Context(), actor, Input{
 		IngredientKey: req.IngredientKey, Name: req.Name, Scope: Scope(req.Scope), Week: req.Week,
-		RecipeID: req.RecipeID,
+		RecipeID: req.RecipeID, Have: req.Reason == "have",
 	})
 	if err != nil {
 		h.writeError(w, r, "skip ingredient failed", err)

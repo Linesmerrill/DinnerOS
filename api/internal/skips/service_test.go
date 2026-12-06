@@ -448,3 +448,65 @@ func mustSet(t *testing.T, svc *Service, in Input) Skip {
 	}
 	return skip
 }
+
+// "Skip carrots in the stir-fry this week" holds back only that meal's
+// carrots; a week skip without a meal (every build before this one) still
+// covers every meal.
+func TestWeekSkipForOneMealIsKeyedByMealAndIngredient(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTestService(t, nil)
+	skip := mustSet(t, svc, Input{IngredientKey: "name:carrot", Name: "Carrots", Scope: ScopeWeek, Week: "2026-W49", RecipeID: testRecipe})
+	if skip.RecipeID != testRecipe || skip.Text() != "Skipped this week" {
+		t.Errorf("skip = %+v (%q), want for the recipe, Skipped this week", skip, skip.Text())
+	}
+	rules, err := svc.GrocerySkips(ctx, testHousehold, "2026-W49")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rules.Skip("name:carrot"); ok {
+		t.Error("a week skip for one meal must not skip carrots for every meal")
+	}
+	if have, ok := rules.SkipInMealThisWeek(testRecipe, "name:carrot"); !ok || have {
+		t.Errorf("SkipInMealThisWeek(recipe) = %v, %v, want a plain skip", have, ok)
+	}
+	if _, ok := rules.SkipInMealThisWeek(tacoRecipe, "name:carrot"); ok {
+		t.Error("the other meal must still buy carrots")
+	}
+	if next, _ := svc.GrocerySkips(ctx, testHousehold, "2026-W50"); len(next.MealsThisWeek) != 0 {
+		t.Error("a week skip for one meal must end with its week")
+	}
+
+	// An older build's week skip: no meal, so every meal.
+	mustSet(t, svc, Input{IngredientKey: "name:onion", Name: "Onion", Scope: ScopeWeek, Week: "2026-W49"})
+	rules, _ = svc.GrocerySkips(ctx, testHousehold, "2026-W49")
+	if scope, ok := rules.Skip("name:onion"); !ok || scope != grocery.SkipThisWeek || rules.SkipHave("name:onion") {
+		t.Errorf("household week skip = %v, %v, want week for every meal, not have", scope, ok)
+	}
+}
+
+func TestHaveItThisWeekSaysAlreadyHave(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTestService(t, nil)
+	meal := mustSet(t, svc, Input{IngredientKey: "name:carrot", Name: "Carrots", Scope: ScopeWeek, Week: "2026-W49", RecipeID: testRecipe, Have: true})
+	if meal.Text() != "Already have" {
+		t.Errorf("text = %q, want Already have", meal.Text())
+	}
+	whole := mustSet(t, svc, Input{IngredientKey: "name:onion", Name: "Onion", Scope: ScopeWeek, Week: "2026-W49", Have: true})
+	if newSkipResponse(whole).Reason != "have" || whole.Text() != "Already have" {
+		t.Errorf("response = %+v, want reason have, Already have", newSkipResponse(whole))
+	}
+	rules, err := svc.GrocerySkips(ctx, testHousehold, "2026-W49")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if have, ok := rules.SkipInMealThisWeek(testRecipe, "name:carrot"); !ok || !have {
+		t.Error("the meal's carrots must be held back as already have")
+	}
+	if !rules.SkipHave("name:onion") {
+		t.Error("the household's onion must be held back as already have")
+	}
+	var validation *ValidationError
+	if _, _, err := svc.Set(ctx, editor(testHousehold), Input{IngredientKey: "name:leek", Name: "Leek", Scope: ScopeAlways, Have: true}); !errors.As(err, &validation) {
+		t.Errorf("have with scope always error = %v, want a ValidationError", err)
+	}
+}
