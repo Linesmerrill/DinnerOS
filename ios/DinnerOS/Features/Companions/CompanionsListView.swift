@@ -65,7 +65,7 @@ struct CompanionsListView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            DSSearchField("Search companions", text: $searchText)
+            DSSearchField("Search companions", text: $searchText, fill: DS.Colors.fill)
                 .background(DS.Colors.groupedBackground)
         }
         .navigationTitle("Companions")
