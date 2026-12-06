@@ -40,6 +40,7 @@ type seedSpecialty struct {
 	Aliases         []string       `json:"aliases"`
 	Category        string         `json:"category"`
 	Note            string         `json:"note"`
+	StoreBought     bool           `json:"storeBought"`
 	UnitSizes       []seedUnitSize `json:"unitSizes"`
 	DefaultOptionID string         `json:"defaultOptionId"`
 	Options         []seedOption   `json:"options"`
@@ -113,7 +114,7 @@ func ParseSeed(data []byte) (Seed, error) {
 }
 
 func parseSeedSpecialty(ss seedSpecialty, version int, owners map[string]string) (Specialty, error) {
-	sp := Specialty{ID: ss.ID, Name: strings.TrimSpace(ss.Name), Category: ss.Category, DefaultOptionID: ss.DefaultOptionID, SeedVersion: version}
+	sp := Specialty{ID: ss.ID, Name: strings.TrimSpace(ss.Name), Category: ss.Category, StoreBought: ss.StoreBought, DefaultOptionID: ss.DefaultOptionID, SeedVersion: version}
 	sp.Key = ingredients.NormalizeName(sp.Name)
 	switch {
 	case sp.Key == "":
@@ -178,6 +179,9 @@ func parseSeedSpecialty(ss seedSpecialty, version int, owners map[string]string)
 		}
 		if !strings.HasPrefix(o.ID, sp.ID+".") || len(o.ID) == len(sp.ID)+1 || o.ID == OptionAsIs {
 			return Specialty{}, fmt.Errorf("option id %q must start with %q", o.ID, sp.ID+".")
+		}
+		if sp.StoreBought && o.Type == TypeHouseMadeBatch {
+			return Specialty{}, fmt.Errorf("option %s: a store-bought condiment can't have a house-made batch", o.ID)
 		}
 		if _, dup := sp.option(o.ID); dup {
 			return Specialty{}, fmt.Errorf("option id %q repeats", o.ID)

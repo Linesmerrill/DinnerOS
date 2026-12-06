@@ -325,7 +325,7 @@ func (s *Service) findOption(ctx context.Context, householdID string, sp Special
 		return o, nil
 	}
 	o, err := s.store.GetOption(ctx, householdID, id)
-	if errors.Is(err, ErrNotFound) || (err == nil && o.SpecialtyID != sp.ID) {
+	if errors.Is(err, ErrNotFound) || (err == nil && (o.SpecialtyID != sp.ID || !sp.Offers(o))) {
 		return Option{}, ErrNotFound
 	}
 	return o, err
@@ -445,6 +445,9 @@ func (s *Service) validOptionInput(ctx context.Context, householdID string, sp S
 	})
 	if err != nil {
 		return Option{}, err
+	}
+	if !sp.Offers(o) {
+		return Option{}, invalid("%s is sold ready-made, so there's no batch to make. Add a store option instead.", sp.Name)
 	}
 	if based := strings.TrimSpace(in.BasedOnOptionID); based != "" {
 		if based == selfID {
@@ -763,7 +766,7 @@ func (s *Service) GrocerySpecialties(ctx context.Context, householdID string, li
 func (s *Service) grocerySpecialty(sp Specialty, householdOptions []Option, resolutions map[string]Resolution, catalog map[string]recipes.Ingredient, levels map[string]pantry.StockLevel) *grocery.Specialty {
 	gs := &grocery.Specialty{ID: sp.ID, Key: sp.Key, Name: sp.Name, Aliases: slices.Clone(sp.Aliases), UnitSizes: groceryUnitSizes(sp.UnitSizes)}
 	for _, o := range sp.Options {
-		if o.Type != TypeHouseMadeBatch || o.Yield == nil || gs.HowToMake != nil {
+		if o.Type != TypeHouseMadeBatch || o.Yield == nil || gs.HowToMake != nil || !sp.Offers(o) {
 			continue
 		}
 		how := &grocery.HowToMake{Yield: groceryMeasure(o.Yield)}
@@ -777,7 +780,7 @@ func (s *Service) grocerySpecialty(sp Specialty, householdOptions []Option, reso
 		gs.HowToMake = how
 	}
 	for _, o := range append(slices.Clone(sp.Options), householdOptions...) {
-		if o.SpecialtyID == sp.ID {
+		if o.SpecialtyID == sp.ID && sp.Offers(o) {
 			gs.Suggestions = append(gs.Suggestions, grocery.OptionRef{ID: o.ID, Type: grocery.ChoiceType(o.Type), Name: o.Name, IsDefault: o.ID == sp.DefaultOptionID})
 		}
 	}

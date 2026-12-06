@@ -230,6 +230,7 @@ func TestParseSeedRejectsBadData(t *testing.T) {
 		"batch no shelf":     {`"shelfLifeDays": 14,`, ``},
 		"zero version":       {`"version": 1`, `"version": 0`},
 		"bad fraction":       {`"quantity": "6"`, `"quantity": "six"`},
+		"store-bought batch": {`"category": "condiments"`, `"category": "condiments", "storeBought": true`},
 	} {
 		data := strings.Replace(valid, change[0], change[1], 1)
 		if data == valid {
@@ -357,4 +358,52 @@ func quantity(t *testing.T, s string) *big.Rat {
 		t.Fatalf("quantity %q", s)
 	}
 	return r
+}
+
+// storeBoughtWords name condiments and bottled sauces people buy ready-made.
+// A seed entry whose name or alias contains one must be marked storeBought, so
+// it is never suggested as homemade. Add to this list rather than to one entry.
+var storeBoughtWords = []string{
+	"ponzu", "soy sauce", "hoisin", "teriyaki", "sriracha", "fish sauce", "oyster sauce", "ketchup",
+	"mayo", "mustard", "bbq sauce", "barbecue sauce", "salsa", "pesto", "chili sauce", "hot sauce",
+	"dressing", "worcestershire", "relish", "aioli", "tahini", "marinara", "enchilada sauce",
+}
+
+// TestSeedStoreBoughtCondimentsHaveNoBatch is the rule that keeps the app from
+// telling anyone to make ponzu: store-bought condiments and bottled sauces
+// carry storeBought, and a storeBought entry has no house-made batch.
+func TestSeedStoreBoughtCondimentsHaveNoBatch(t *testing.T) {
+	seed, err := LoadSeed()
+	if err != nil {
+		t.Fatalf("LoadSeed() error = %v", err)
+	}
+	flagged := map[string]bool{}
+	for _, sp := range seed.Specialties {
+		for _, key := range append([]string{sp.Key}, sp.AliasKeys...) {
+			for _, word := range storeBoughtWords {
+				if strings.Contains(" "+key+" ", " "+word+" ") && !sp.StoreBought {
+					t.Errorf("%s names %q, a store-bought condiment: mark it storeBought", sp.ID, word)
+				}
+			}
+		}
+		if !sp.StoreBought {
+			continue
+		}
+		flagged[sp.ID] = true
+		for _, o := range sp.Options {
+			if o.Type == TypeHouseMadeBatch {
+				t.Errorf("%s is store-bought but offers the batch %s", sp.ID, o.ID)
+			}
+		}
+		for _, strategy := range []Strategy{StrategySimilar, StrategyClosest} {
+			if o := strategyOption(sp, strategy); o == nil || o.Type != TypeStoreAlternative {
+				t.Errorf("%s under %s = %+v, want a store alternative", sp.ID, strategy, o)
+			}
+		}
+	}
+	for _, id := range []string{"ponzu-sauce", "sweet-thai-chili-sauce", "sesame-dressing"} {
+		if !flagged[id] {
+			t.Errorf("%s must be storeBought", id)
+		}
+	}
 }

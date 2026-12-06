@@ -114,7 +114,7 @@ func curatedOptionOfType(sp Specialty, kind OptionType) *Option {
 		return &o
 	}
 	for i := range sp.Options {
-		if sp.Options[i].Type == kind {
+		if sp.Options[i].Type == kind && sp.Offers(sp.Options[i]) {
 			o := sp.Options[i]
 			return &o
 		}
@@ -143,7 +143,8 @@ func strategyOption(sp Specialty, strategy Strategy) *Option {
 // resolve returns what to do about sp. An explicit choice always wins,
 // including as_is; the strategy applies only where there is none. A choice of
 // an option that no longer exists is treated as no choice, so the strategy
-// takes over rather than the line silently staying.
+// takes over rather than the line silently staying. So is a choice of a
+// house-made batch for a store-bought condiment: it falls back to buying it.
 func resolve(sp Specialty, choice *Choice, householdOptions []Option, strategy Strategy) Resolution {
 	if choice != nil {
 		if choice.OptionID == OptionAsIs {
@@ -153,7 +154,7 @@ func resolve(sp Specialty, choice *Choice, householdOptions []Option, strategy S
 			return Resolution{Source: ChoiceSourceHousehold, Option: &o}
 		}
 		if i := slices.IndexFunc(householdOptions, func(h Option) bool {
-			return h.ID == choice.OptionID && h.SpecialtyID == sp.ID
+			return h.ID == choice.OptionID && h.SpecialtyID == sp.ID && sp.Offers(h)
 		}); i >= 0 {
 			o := householdOptions[i]
 			return Resolution{Source: ChoiceSourceHousehold, Option: &o}
