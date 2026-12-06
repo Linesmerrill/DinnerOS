@@ -72,7 +72,7 @@ func TestFreeMonthOwedThenFilledAfterImport(t *testing.T) {
 	if got := h.notes.to(hhB); len(got) != 1 || got[0].Title != FreeMonthOwedTitle || !strings.HasSuffix(got[0].Body, FreeMonthOwedText) {
 		t.Errorf("new household told %+v", got)
 	}
-	if got := h.notes.to(hh); len(got) != 1 || got[0].Body != "Parkers joined from your invite. Your free month is on the way." {
+	if got := h.notes.to(hh); len(got) != 1 || got[0].Body != "Parkers joined from your invite. Your free month is on its way." {
 		t.Errorf("sharer told %+v", got)
 	}
 	if p, _ := s.ReferralProgress(t.Context(), hhB); p == nil || p.Message != FreeMonthOwedTitle {

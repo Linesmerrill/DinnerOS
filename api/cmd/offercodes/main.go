@@ -5,6 +5,10 @@
 //	heroku run --no-tty -a dinneros-api -- /offercodes -offer "Invite free month" \
 //	    -batch 2026-11-a -expires 2027-02-15 < codes.csv
 //	heroku run -a dinneros-api -- /offercodes -stock
+//	heroku run -a dinneros-api -- /offercodes -report -since 2026-11-30
+//
+// -report only reads: how many free months referrals earned since a day,
+// and how many have no code yet (decision 772).
 //
 // Months waiting for a code get theirs at the API's next sweep, within the
 // hour, with their notification. The operator route
@@ -41,8 +45,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, in io.R
 	batch := flags.String("batch", "", "a name for this download, like 2026-11-a")
 	expires := flags.String("expires", "", "the day the codes expire, like 2027-02-15")
 	stock := flags.Bool("stock", false, "print the pool's counts and import nothing")
+	report := flags.Bool("report", false, "print the free months earned since -since, and import nothing")
+	since := flags.String("since", "", "with -report: the first day to count, like 2026-11-30")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	var sinceDay time.Time
+	if *report {
+		d, err := time.Parse(time.DateOnly, strings.TrimSpace(*since))
+		if err != nil {
+			return errors.New("give -since as a date, like 2026-11-30")
+		}
+		sinceDay, *stock = d, true
 	}
 	b := plus.OfferBatch{Offer: strings.TrimSpace(*offer), Batch: strings.TrimSpace(*batch)}
 	var codes []string
@@ -84,12 +98,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, in io.R
 		return err
 	}
 	defer func() { _ = client.Close(context.WithoutCancel(ctx)) }()
-	if err := client.EnsureIndexes(ctx, plus.OfferCodeIndexes()...); err != nil {
-		return err
-	}
 	store := plus.NewMongoOfferCodes(client.Database())
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
+	if *report {
+		// Reads only: no indexes, no writes.
+		rep, err := store.Report(ctx, sinceDay)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(rep)
+	}
+	if err := client.EnsureIndexes(ctx, plus.OfferCodeIndexes()...); err != nil {
+		return err
+	}
 	if !*stock {
 		res, err := store.Import(ctx, codes, b, time.Now().UTC())
 		if err != nil {

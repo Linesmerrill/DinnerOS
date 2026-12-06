@@ -121,6 +121,9 @@ type Service struct {
 	alerts     Alerter
 	alertTo    string
 	appStoreID string
+	// refill makes and imports code batches (offer_refill.go, decision
+	// 772); set by WithRefill.
+	refill *refiller
 }
 
 // Enabled reports whether Plus is switched on (PLUS_ENABLED).

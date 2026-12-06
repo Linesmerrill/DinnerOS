@@ -403,6 +403,15 @@ func (s *Service) RunSweeps(ctx context.Context, every time.Duration) {
 		} else if n > 0 {
 			s.logger.InfoContext(ctx, "free month codes given to waiting months", "count", n)
 		}
+		// Ready months nobody was told about get their notification.
+		if n, err := s.DeliverReady(ctx); err != nil && ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "free month notifications failed", "error", err)
+		} else if n > 0 {
+			s.logger.InfoContext(ctx, "free month notifications sent late", "count", n)
+		}
+		// The hourly backstop for the refill (decision 772), and the alerts
+		// for a low pool and months waiting too long.
+		s.SweepOfferCodes(ctx)
 	}
 	run()
 	t := time.NewTicker(every)
@@ -602,28 +611,36 @@ func (s *Service) settle(ctx context.Context, ref Referral) error {
 		return errors.New("plus: no offer code store")
 	}
 	now := s.now().UTC()
-	grant := func(flag, role, householdID string) (bool, error) {
-		ready, err := s.grantMonth(ctx, ref, role, householdID, now)
+	grant := func(flag, role, householdID string) (FreeMonth, error) {
+		m, err := s.grantMonth(ctx, ref, role, householdID, now)
 		if err != nil {
-			return false, err
+			return m, err
 		}
 		if _, err := s.referrals.Claim(ctx, ref.ReferredID, flag); err != nil {
-			return ready, err
+			return m, err
 		}
-		return ready, nil
+		return m, nil
 	}
-	referredReady, err := grant(FlagReferredGranted, RoleReferred, ref.ReferredID)
+	referred, err := grant(FlagReferredGranted, RoleReferred, ref.ReferredID)
 	if err != nil {
 		return err
 	}
-	referrerReady := false
+	var referrer FreeMonth
 	if ref.ReferrerRewarded {
-		if referrerReady, err = grant(FlagReferrerGranted, RoleReferrer, ref.ReferrerID); err != nil {
+		if referrer, err = grant(FlagReferrerGranted, RoleReferrer, ref.ReferrerID); err != nil {
 			return err
 		}
 	}
-	if err := s.notifyQualified(ctx, ref, referredReady, referrerReady); err != nil {
+	if err := s.notifyQualified(ctx, ref, referred.State, referrer.State); err != nil {
 		return err
+	}
+	// Told: a ready month needs no second notification from the sweep.
+	for _, m := range []FreeMonth{referred, referrer} {
+		if m.ID != "" && m.State == MonthReady && m.NotifiedAt.IsZero() {
+			if err := s.offerCodes.MarkNotified(ctx, m.ID, now); err != nil {
+				s.logger.ErrorContext(ctx, "mark free month notified", "householdId", m.HouseholdID, "error", err)
+			}
+		}
 	}
 	_, err = s.referrals.Claim(ctx, ref.ReferredID, FlagSettled)
 	return err
@@ -654,13 +671,24 @@ func ReferredBody(referrerName string, ready bool) string {
 	return thanks + FreeMonthOwedText
 }
 
+// ReferrerThanksText ends the sharer's notification when its month is held
+// (decision 772): it already had a code from every offer, so nothing is
+// promised.
+const ReferrerThanksText = "Thanks for sharing DinnerOS."
+
 // ReferrerBody is the sharer's notification; atCap when it already has
 // MaxReferralMonths, ready when its month has a code.
 func ReferrerBody(referredName string, atCap, ready bool) string {
+	return referrerBody(referredName, atCap, ready, false)
+}
+
+func referrerBody(referredName string, atCap, ready, held bool) string {
 	joined := nameOr(referredName, "A household") + " joined from your invite. "
 	switch {
 	case atCap:
 		return joined + FreeMonthLimitText
+	case held:
+		return joined + ReferrerThanksText
 	case ready:
 		return joined + FreeMonthReadyTitle + "."
 	default:
@@ -694,7 +722,8 @@ func (s *Service) householdName(ctx context.Context, id string) string {
 	return h.Name
 }
 
-func (s *Service) notifyQualified(ctx context.Context, ref Referral, referredReady, referrerReady bool) error {
+func (s *Service) notifyQualified(ctx context.Context, ref Referral, referredState, referrerState FreeMonthState) error {
+	referredReady, referrerReady := referredState == MonthReady, referrerState == MonthReady
 	if s.notifier == nil {
 		return nil
 	}
@@ -707,7 +736,7 @@ func (s *Service) notifyQualified(ctx context.Context, ref Referral, referredRea
 	}
 	referrer := notifications.New{
 		HouseholdID: ref.ReferrerID, Type: notifications.TypePlusReferral,
-		Title: ReferrerTitle, Body: ReferrerBody(referredName, !ref.ReferrerRewarded, referrerReady),
+		Title: ReferrerTitle, Body: referrerBody(referredName, !ref.ReferrerRewarded, referrerReady, referrerState == MonthHeld),
 		Subject:   notifications.Subject{Kind: notifications.SubjectPlus},
 		DedupeKey: "plus.referral:" + ref.ReferredID + ":referrer", Banner: true,
 	}
