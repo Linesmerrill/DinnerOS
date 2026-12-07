@@ -173,6 +173,13 @@ func (s *Service) Search(ctx context.Context, householdID string, q Query) (Page
 	if err != nil {
 		return Page{}, fmt.Errorf("search catalog: %w", err)
 	}
+	// A typo or a reordered name finds the recipe too (fuzzy_search.go).
+	if filled, err := s.fuzzyFill(ctx, householdID, f, entries); err != nil {
+		return Page{}, fmt.Errorf("search catalog: %w", err)
+	} else if len(filled) > len(entries) {
+		total += len(filled) - len(entries)
+		entries = filled
+	}
 	items := make([]Result, 0, len(entries))
 	for _, e := range entries {
 		items = append(items, Result{Recipe: e})
