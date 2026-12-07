@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/autopilot"
+	"github.com/Linesmerrill/DinnerOS/api/internal/fuzzy"
 	"github.com/Linesmerrill/DinnerOS/api/internal/recommendations"
 )
 
@@ -44,7 +45,8 @@ const (
 
 // ListQuery selects a page of the All Meals list.
 type ListQuery struct {
-	// Search matches name or headline text, case-insensitively.
+	// Search is fuzzy (package fuzzy): name, headline, ingredients, cuisines
+	// and tags, ranked best first.
 	Search string
 	// Protein is an Autopilot protein value ("chicken").
 	Protein string
@@ -142,7 +144,6 @@ func (q ListQuery) validate() (ListQuery, *listKey, error) {
 }
 
 func (s *snapshot) list(q ListQuery, after *listKey) ListPage {
-	search := strings.ToLower(q.Search)
 	var cuisine, tag string
 	if q.Cuisine != "" {
 		cuisine = recommendations.CanonicalCuisine(q.Cuisine)
@@ -155,7 +156,6 @@ func (s *snapshot) list(q ListQuery, after *listKey) ListPage {
 	for _, it := range s.items {
 		switch {
 		case it.recipe.IsAddon != q.Addons,
-			search != "" && !strings.Contains(strings.ToLower(it.recipe.Name), search) && !strings.Contains(strings.ToLower(it.recipe.Headline), search),
 			q.Protein != "" && !slices.Contains(it.attrs.Proteins, q.Protein),
 			cuisine != "" && !slices.Contains(it.withRegions, cuisine),
 			tag != "" && !slices.Contains(it.attrs.Tags, tag),
@@ -167,8 +167,24 @@ func (s *snapshot) list(q ListQuery, after *listKey) ListPage {
 	}
 	slices.SortFunc(matches, func(a, b *item) int { return compareKeys(q.Sort, keys[a], keys[b]) })
 
+	ranked := !fuzzy.IsEmpty(q.Search)
 	start := 0
-	if after != nil {
+	if ranked {
+		// Fuzzy search (decision 774): best match first, ties in sort order,
+		// paged by offset since ranked order has no sort key.
+		matches = fuzzy.Filter(matches, q.Search, func(it *item) string { return it.recipe.Name }, mealSearchFields)
+		if after != nil {
+			start = after.Offset
+			if start == 0 {
+				// A cursor from before ranking: carry on after its recipe.
+				start = len(matches)
+				if i := slices.IndexFunc(matches, func(it *item) bool { return it.recipe.ID == after.ID }); i >= 0 {
+					start = i + 1
+				}
+			}
+			start = min(start, len(matches))
+		}
+	} else if after != nil {
 		start = len(matches)
 		for i, it := range matches {
 			if compareKeys(q.Sort, keys[it], *after) > 0 {
@@ -183,9 +199,26 @@ func (s *snapshot) list(q ListQuery, after *listKey) ListPage {
 		page.Cards = append(page.Cards, s.card(it, s.listReason(it), "", ""))
 	}
 	if end < len(matches) {
-		page.NextCursor = encodeCursor(q.Sort, keys[matches[end-1]])
+		key := keys[matches[end-1]]
+		if ranked {
+			key.Offset = end
+		}
+		page.NextCursor = encodeCursor(q.Sort, key)
 	}
 	return page
+}
+
+// mealSearchFields is what a meal is found by besides its name: headline,
+// ingredients, cuisines and tags.
+func mealSearchFields(it *item) []string {
+	r := it.recipe
+	out := make([]string, 0, 1+len(r.Ingredients)+len(r.Cuisines)+len(r.Tags))
+	out = append(out, r.Headline)
+	for _, line := range r.Ingredients {
+		out = append(out, line.Name)
+	}
+	out = append(out, r.Cuisines...)
+	return append(out, r.Tags...)
 }
 
 // recommendedScore is the favorite score plus taste fit, lowered for recipes
@@ -216,7 +249,9 @@ type listKey struct {
 	Minutes int     `json:"m,omitempty"`
 	// Name is lowercased.
 	Name string `json:"n"`
-	ID   string `json:"i"`
+	// Offset is where the next page of ranked search results starts.
+	Offset int    `json:"o,omitempty"`
+	ID     string `json:"i"`
 }
 
 func (s *snapshot) keyOf(it *item) listKey {

@@ -260,13 +260,35 @@ invitations, and the last-admin rule are described in
 
 ## Recipes
 
+### Search semantics
+
+The recipes list (`GET .../recipes?q=`, which the add-on picker also uses) and
+All Meals (`GET .../menu/recipes?q=`) match `q` with package `fuzzy`, a port of
+the app's FuzzySearch (decision 774), so the app and the API find the same
+things:
+
+- Case, accents and punctuation are ignored: `liege` finds "Liège Waffles",
+  `shepherds` finds "Shepherd's Pie", `lemon herb` finds "Lemon-Herb".
+- Words match in any order, as whole words, prefixes (`risot`) or parts of
+  words of 3+ letters (`bonara`).
+- Typos: none in words under 4 letters, 1 in words of 4–7, 2 in 8 or more. Two
+  swapped neighbouring letters are one typo (`toamto` finds "Tomato").
+- Every word must match the name, headline, an ingredient, a cuisine or a tag
+  (`asparagus` finds "Spring Risotto" when it uses asparagus).
+- Ranking: recipes whose name matches every word first, then by score (exact,
+  prefix, inside, typo), then the list's usual order.
+- Paging: ranked results page by offset. The cursor stays opaque and the same
+  shape (it gains an `o` offset); a cursor issued before this change carries on
+  after the recipe it names. Without `q` nothing changes: same order, same
+  keyset cursors.
+
 ### List
 
 `GET /api/v1/households/{householdId}/recipes`
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | Text the name contains, case-insensitive. Literal text, not a pattern; at most 100 characters. |
+| `q` | Fuzzy search (see [Search](#search-semantics)) over the name, headline, ingredients, cuisines and tags; at most 100 characters. Results are ranked best first (name matches first, ties in `sort` order) and paged by offset; a `q` with no letters or digits lists everything. |
 | `addons` | `true` for add-ons only (sides, desserts), `false` for main meals only |
 | `tag`, `cuisine` | Case-insensitive match |
 | `sort` | `name` (default, A–Z), `recent` (latest `lastOrderedWeek` first, never-ordered last), or `popular` (most `timesOrdered` first). Ties break by name. |
@@ -4226,7 +4248,7 @@ and a smoker rule's section leads with `smoker_friendly`.
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | Text the name or headline contains, case-insensitive; at most 100 characters |
+| `q` | Fuzzy search (see [Search](#search-semantics)) over the name, headline, ingredients, cuisines and tags, ranked best first (ties in `sort` order); at most 100 characters |
 | `protein` | An Autopilot protein value (`chicken`, `beef`, …), from `GET .../menu/filters` |
 | `cuisine` | A canonical cuisine; a region also matches its cuisines (`asian` matches Thai) |
 | `tag` | A canonical tag; spellings that differ only by a space are one value |
