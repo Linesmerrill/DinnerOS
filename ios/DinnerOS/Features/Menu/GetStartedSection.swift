@@ -145,6 +145,11 @@ nonisolated enum MenuEntryPoints {
     static func showsSharedRecipesRow(getStartedShown: Bool) -> Bool {
         !getStartedShown
     }
+
+    /// Whether a meal search is typed: the Menu then shows only the results.
+    static func isSearchingMeals(_ query: MenuRecipeQuery) -> Bool {
+        !query.normalizedSearch.isEmpty
+    }
 }
 
 /// The card over an empty library.

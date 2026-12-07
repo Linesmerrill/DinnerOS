@@ -3,6 +3,13 @@ import Foundation
 /// Display text for the Menu screen and the recipe screen's facts. Numbers come from the API
 /// and are only formatted here.
 nonisolated enum MenuFormat {
+    /// A search row's rating: the household's average to one decimal, or `nil` when nobody has
+    /// rated it.
+    static func searchRowRating(_ rating: HouseholdRating) -> String? {
+        guard rating.count > 0, let average = rating.average, average > 0 else { return nil }
+        return average.formatted(.number.precision(.fractionLength(1)))
+    }
+
     // MARK: Facts
 
     /// Spoken facts, for example `["30 minutes", "690 calories", "36 grams of protein"]`.

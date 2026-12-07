@@ -64,5 +64,7 @@ struct Build122WholeCardsTests {
         #expect(AllMealsLayout.showsSearchRows(isSearching: true, isKeyboardUp: true))
         #expect(!AllMealsLayout.showsSearchRows(isSearching: true, isKeyboardUp: false))
         #expect(!AllMealsLayout.showsSearchRows(isSearching: false, isKeyboardUp: true))
+        // A typed search keeps the rows after the keyboard goes away (Merrill, build 128).
+        #expect(AllMealsLayout.showsSearchRows(isSearching: false, isKeyboardUp: false, hasQuery: true))
     }
 }

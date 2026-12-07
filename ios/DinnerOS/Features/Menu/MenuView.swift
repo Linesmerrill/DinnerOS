@@ -458,18 +458,22 @@ struct MenuView: View {
                     // Above the week, not under All Meals: a household with nothing in its
                     // library has nothing to plan, so getting recipes in comes first (#530).
                     // A new household's free month checklist, until it's done or hidden.
-                    ReferralMenuCard()
-                    GetStartedSection(
-                        onAddOwnRecipe: { isAddingOwnRecipe = true },
-                        onShownChange: { isGetStartedShown = $0 })
-                    YourMealsSection(flow: autopilotFlow)
-                    // Shown whenever the Get Started card isn't, so recipes other households
-                    // shared are never hidden in a menu, and never offered twice.
-                    if MenuEntryPoints.showsSharedRecipesRow(getStartedShown: isGetStartedShown) {
-                        SharedRecipesEntry()
+                    // While a search is typed, results start right under the search field:
+                    // nothing above All Meals shows (Merrill, build 128).
+                    if !MenuEntryPoints.isSearchingMeals(menu.allMeals.query) {
+                        ReferralMenuCard()
+                        GetStartedSection(
+                            onAddOwnRecipe: { isAddingOwnRecipe = true },
+                            onShownChange: { isGetStartedShown = $0 })
+                        YourMealsSection(flow: autopilotFlow)
+                        // Shown whenever the Get Started card isn't, so recipes other households
+                        // shared are never hidden in a menu, and never offered twice.
+                        if MenuEntryPoints.showsSharedRecipesRow(getStartedShown: isGetStartedShown) {
+                            SharedRecipesEntry()
+                        }
+                        PairingSuggestionsSection()
+                        sections
                     }
-                    PairingSuggestionsSection()
-                    sections
                     if menu.selectedTiming != .past {
                         AllMealsSection(
                             list: menu.allMeals, canAdd: canAddMeals, containerWidth: menuWidth,
