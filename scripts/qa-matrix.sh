@@ -213,7 +213,7 @@ run_test() {
         "ok ExpiredPantryQATests"* | "ok PrepPutAwayQATests"* | \
         "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb" | "ok NoStoreListQATests"* | \
         "ok SharedRecipeHideQATests"* | "ok LeftoversQATests"* | "ok QuickActionQATests"* | "ok CoverScreenConfirmQATests"* | "ok SearchOnTopQATests"* | \
-        "ok CompanionFormKeepsDataQATests"* | "ok MovedMealBoughtQATests"* | "ok CompactSearchResultsQATests"*) ;;
+        "ok CompanionFormKeepsDataQATests"* | "ok MovedMealBoughtQATests"* | "ok CompactSearchResultsQATests"* | "ok BuyOrMakeQATests"*) ;;
     "ok "*) rm -rf "$OUT/$name.xcresult" ;;
     esac
 }
