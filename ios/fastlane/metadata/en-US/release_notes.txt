@@ -1,1 +1,9 @@
-The first App Store release of DinnerOS.
+What's new in 1.1.1
+• Pick ingredients: tell Autopilot what you already have and it plans meals that use it up
+• Search sits at the top and finds what you mean, even with typos or words out of order. It also searches ingredients, cuisines, Pantry and Shared Recipes
+• Search results are now compact rows with photos
+• Sauces, pastes and spice blends you can buy go on your list by default, with a Buy or Make it yourself switch on each one
+• Adding a companion to a recipe is now a full screen, so a swipe never loses your work
+• Meals moved from last week keep what you already bought
+• Have it and Skip this week are now separate
+• Fixes: skipping an ingredient in one meal no longer skips it in other meals, new add-ons show up in your week, and the Shop list is no longer hidden behind the bottom button
