@@ -10,8 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       build:
-        description: "Build number, e.g. 120"
+        description: "Build number, e.g. 120 (store: the version, e.g. 1.1.1)"
         required: true
+        type: string
+      kind:
+        description: "qa (a build's QA screenshots) or store (an App Store set for Hark's review)"
+        required: false
+        default: qa
         type: string
       release:
         description: "Tag of the draft release holding the zip"
@@ -22,23 +27,28 @@ permissions:
   contents: write
 
 concurrency:
-  group: qa-screenshots-${{ inputs.build }}
+  group: ${{ inputs.kind || 'qa' }}-screenshots-${{ inputs.build }}
   cancel-in-progress: false
 
 jobs:
   upload:
-    name: Upload qa-screenshots-${{ inputs.build }}
+    name: Upload ${{ inputs.kind || 'qa' }}-screenshots-${{ inputs.build }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE: ${{ inputs.release }}
       BUILD: ${{ inputs.build }}
+      KIND: ${{ inputs.kind || 'qa' }}
     steps:
       - name: Check the inputs
         run: |
-          [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "build must be a number"; exit 1; }
-          [[ "$RELEASE" =~ ^qa-screenshots-[0-9]+-[0-9]+$ ]] || { echo "unexpected release tag"; exit 1; }
+          case "$KIND" in
+          qa) [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "build must be a number"; exit 1; } ;;
+          store) [[ "$BUILD" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "store needs a version like 1.1.1"; exit 1; } ;;
+          *) echo "kind must be qa or store"; exit 1 ;;
+          esac
+          [[ "$RELEASE" =~ ^${KIND}-screenshots-[0-9.]+-[0-9]+$ ]] || { echo "unexpected release tag"; exit 1; }
 
       - name: Download the zip
         run: |
@@ -50,7 +60,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: qa-screenshots-${{ inputs.build }}
+          name: ${{ inputs.kind || 'qa' }}-screenshots-${{ inputs.build }}
           path: screenshots
           if-no-files-found: error
           retention-days: 30
