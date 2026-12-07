@@ -45,7 +45,7 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20), "\(recipe) isn’t in the Recipes picker")
         row.tap()
         snap(app, "Companion form › Recipes picked (\(mode))")
-        app.navigationBars["Recipes"].buttons.firstMatch.tap()
+        recipesBack(app).tap()
         assertFormKept(app, name: companion, recipe: recipe, after: "Back from Recipes")
         snap(app, "Companion form › Kept after Back (\(mode))")
 
@@ -56,7 +56,7 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         app.swipeDown()
         sleep(1)
         if app.navigationBars["Recipes"].exists {
-            app.navigationBars["Recipes"].buttons.firstMatch.tap()
+            recipesBack(app).tap()
         }
         assertFormKept(app, name: companion, recipe: recipe, after: "a swipe down on Recipes")
 
@@ -112,5 +112,14 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         let cuisine = app.buttons["Mexican"].firstMatch
         reveal(cuisine, in: app)
         XCTAssertTrue(cuisine.isSelected, "The Mexican chip was unpicked after \(step)")
+    }
+
+    /// The picker's Back. Not the bar's first button: on an iPad the tab bar sits in the
+    /// navigation bar, and after a swipe its first button can be a tab (Pantry).
+    @MainActor
+    private func recipesBack(_ app: XCUIApplication) -> XCUIElement {
+        let bar = app.navigationBars["Recipes"]
+        let back = bar.buttons["BackButton"]
+        return back.exists ? back : bar.buttons.firstMatch
     }
 }
