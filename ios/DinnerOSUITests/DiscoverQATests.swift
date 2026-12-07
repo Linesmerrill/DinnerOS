@@ -114,6 +114,9 @@ final class DiscoverQATests: XCTestCase {
         // Chef's Picks is the first row; the search can leave the list scrolled below it.
         for _ in 0..<4 where !seeAll.exists { scrollBack(app) }
         reveal(seeAll, in: app, maxSwipes: 12)
+        // On a small iPhone the reveal can leave it under the pinned search and the title bar,
+        // where a tap lands on the bar (build 131 matrix: it went back to the Menu).
+        for _ in 0..<4 where seeAll.exists && seeAll.frame.minY < search.frame.maxY + 8 { scrollBack(app) }
         seeAll.tap()
         XCTAssertTrue(
             app.navigationBars["Chef’s Picks This Week"].waitForExistence(timeout: 10), "See All went elsewhere")
