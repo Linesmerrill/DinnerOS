@@ -109,6 +109,7 @@ struct RecipeDescriptionSection: View {
 /// household leaves out stays on the list, struck through, with a way to put it back; a
 /// component (a crema made from store ingredients) shows what it's made of.
 struct RecipeIngredientsSection: View {
+    @Environment(SpecialtyStore.self) private var specialties
     let recipe: Recipe
     @Binding var servings: Int?
     /// The serving size as a picker; off when the bottom bar already has the stepper, so the
@@ -172,7 +173,10 @@ struct RecipeIngredientsSection: View {
                             guard nameBottoms[state.id] != bottom else { return }
                             nameBottoms[state.id] = bottom
                             report(state.id)
-                        }
+                        },
+                        specialty: canEdit
+                            ? SpecialtyBuyOrMake.specialty(named: state.line.name, in: specialties.items) : nil,
+                        buyOrMake: { make in buyOrMake(state.line.name, make: make) }
                     )
                     .dsFadesAtBarEdge()
                     .qaMarker(QAMarkers.ingredientRow, label: state.line.name, isShown: true, behind: true)
@@ -193,6 +197,14 @@ struct RecipeIngredientsSection: View {
             }
             .padding(.top, listGap)
         }
+    }
+
+    /// Saves Buy or Make for one sauce; the grocery list follows on its next load.
+    private func buyOrMake(_ name: String, make: Bool) {
+        guard let item = SpecialtyBuyOrMake.specialty(named: name, in: specialties.items) else { return }
+        let optionID = make ? SpecialtyBuyOrMake.makeOptionID(item) : SpecialtyChoice.asIsOptionID
+        guard let optionID else { return }
+        Task { try? await specialties.choose(optionID: optionID, forSpecialtyWithID: item.id) }
     }
 
     /// The allergens and the serving size above the list.
@@ -629,6 +641,10 @@ struct IngredientRow: View {
     /// bar's fade (`IngredientPeek`). `nil` reports nothing.
     var frameSpace: String? = nil
     var onNameBottom: (CGFloat) -> Void = { _ in }
+    /// The sauce, paste or blend this line names, when the household can buy or make it.
+    var specialty: SpecialtyIngredient? = nil
+    /// Buy it (`false`) or make it yourself (`true`).
+    var buyOrMake: (Bool) -> Void = { _ in }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -644,8 +660,38 @@ struct IngredientRow: View {
             if !dynamicTypeSize.isAccessibilitySize {
                 Spacer(minLength: 0)
             }
+            if let specialty, !isLeftOut, !isWorking {
+                buyOrMakeMenu(specialty)
+            }
             actions
         }
+    }
+
+    /// Buy or Make, for a sauce or blend: bought ready-made unless the household makes it.
+    private func buyOrMakeMenu(_ specialty: SpecialtyIngredient) -> some View {
+        let isMade = SpecialtyBuyOrMake.isMade(specialty)
+        return Menu {
+            Button {
+                buyOrMake(false)
+            } label: {
+                Label("Buy It", systemImage: isMade ? "cart" : "checkmark")
+            }
+            if SpecialtyBuyOrMake.makeOptionID(specialty) != nil {
+                Button {
+                    buyOrMake(true)
+                } label: {
+                    Label("Make It Yourself", systemImage: isMade ? "checkmark" : "frying.pan")
+                }
+            }
+        } label: {
+            Text(isMade ? "Make" : "Buy")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(DS.Colors.accent)
+                .frame(minWidth: DS.Size.tapTarget, minHeight: DS.Size.tapTarget)
+        }
+        .accessibilityLabel(isMade ? "\(line.name): you make it" : "\(line.name): you buy it")
+        .accessibilityHint("Choose whether to buy it or make it yourself.")
+        .accessibilityIdentifier("BuyOrMake")
     }
 
     @ViewBuilder

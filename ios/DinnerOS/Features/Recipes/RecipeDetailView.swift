@@ -7,6 +7,7 @@ import SwiftUI
 /// The summary's name and photo show at once; everything else appears when the recipe loads
 /// (from the library's cache when it was opened before).
 struct RecipeDetailView: View {
+    @Environment(SpecialtyStore.self) private var specialties
     let summary: RecipeSummary
 
     @Environment(RecipeLibrary.self) private var library
@@ -576,6 +577,11 @@ struct RecipeDetailView: View {
             await loadInstructions()
         }
         .task(id: "\(summary.id)|\(library.householdID ?? "")") { await loadExtras() }
+        // Which sauces and blends the household buys or makes, for the ingredient rows.
+        .task(id: library.householdID) {
+            guard let householdID = library.householdID else { return }
+            await specialties.activate(householdID: householdID)
+        }
         // The rendered steps depend on the serving size and on choices that can change
         // elsewhere, so they reload rather than being cached with the recipe.
         .task(id: InstructionsKey(recipeID: summary.id, servings: servings)) { await loadInstructions() }
