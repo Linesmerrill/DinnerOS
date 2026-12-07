@@ -1,7 +1,7 @@
 // Package fuzzy is the API's one search matcher, a port of the app's
 // FuzzySearch (ios/DinnerOS/Core/FuzzySearch.swift) with the same rules, so a
 // search typed in the app finds the same things whether the app or the API
-// does the matching (decision 812).
+// does the matching (decision 774).
 //
 // It ignores case, accents and punctuation ("Liège" finds "liege",
 // "shepherds" finds "Shepherd's", "lemon herb" finds "Lemon-Herb"). Query
