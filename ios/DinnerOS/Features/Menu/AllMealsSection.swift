@@ -43,32 +43,42 @@ struct AllMealsSection: View {
 
     private var photoURLs: [URL?] { list.items.map(\.recipe.imageURL) }
 
+    /// Whether a search is narrowing the list: rows instead of cards, and no header when the
+    /// search field lives above this section.
+    private var hasQuery: Bool { !list.query.normalizedSearch.isEmpty }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            // The title steps aside while the search field is open, so a result clears
+            // the tab bar after Done on a small phone and shows more of itself above the
+            // keyboard (Hark's review items 4 and 10). Driven by the search chip's tap
+            // alone: a header that followed the field's keyboard focus froze the Menu on
+            // an iPad, because the lazy stack rebuilds this pinned header as it scrolls
+            // and each rebuild changed the section's state again (QA, build 121).
+            if AllMealsLayout.showsTitle(title, isSearching: isSearching), let title {
+                Text(title)
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, DS.Space.l)
+            }
+            MenuChipBar(
+                list: list, options: options, isSearching: $isSearching, searchText: $searchText,
+                focusesSearch: $focusesSearch, showsSearch: showsSearch)
+        }
+        .padding(.vertical, DS.Space.s)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
     var body: some View {
         LazyVStack(alignment: .leading, spacing: DS.Space.xl, pinnedViews: [.sectionHeaders]) {
             Section {
                 content
                     .padding(.horizontal, DS.Space.l)
             } header: {
-                VStack(alignment: .leading, spacing: DS.Space.s) {
-                    // The title steps aside while the search field is open, so a result clears
-                    // the tab bar after Done on a small phone and shows more of itself above the
-                    // keyboard (Hark's review items 4 and 10). Driven by the search chip's tap
-                    // alone: a header that followed the field's keyboard focus froze the Menu on
-                    // an iPad, because the lazy stack rebuilds this pinned header as it scrolls
-                    // and each rebuild changed the section's state again (QA, build 121).
-                    if AllMealsLayout.showsTitle(title, isSearching: isSearching), let title {
-                        Text(title)
-                            .font(.title3.bold())
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, DS.Space.l)
-                    }
-                    MenuChipBar(
-                        list: list, options: options, isSearching: $isSearching, searchText: $searchText,
-                        focusesSearch: $focusesSearch, showsSearch: showsSearch)
+                if AllMealsLayout.showsHeader(hasQuery: hasQuery, showsSearch: showsSearch) {
+                    header
                 }
-                .padding(.vertical, DS.Space.s)
-                .background(.bar)
-                .overlay(alignment: .bottom) { Divider() }
             }
         }
         .task(id: searchText) {
@@ -140,11 +150,14 @@ struct AllMealsSection: View {
                 // the nested grid kept re-measuring cards of different heights while the Menu
                 // scrolled, and on an iPad in landscape the main thread never got free (QA, build
                 // 121).
-                LazyVStack(alignment: .leading, spacing: DS.Space.xxl) {
+                let showsRows = AllMealsLayout.showsSearchRows(
+                    isSearching: isSearching, isKeyboardUp: isKeyboardUp, hasQuery: hasQuery)
+                // Rows sit close together so a small phone shows six or more results.
+                LazyVStack(alignment: .leading, spacing: showsRows ? DS.Space.m : DS.Space.xxl) {
                     if let refreshError = list.refreshError {
                         FormErrorLabel(message: refreshError)
                     }
-                    if AllMealsLayout.showsSearchRows(isSearching: isSearching, isKeyboardUp: isKeyboardUp) {
+                    if showsRows {
                         // Typing a search: a whole card is taller than the room between the
                         // chips and the keyboard on most screens, so each result is one short
                         // row with its name, time and Add in view (Hark's review item 7).
@@ -251,8 +264,14 @@ nonisolated enum AllMealsLayout {
     }
 
     /// Whether results show as short rows: only while the search is open and the keyboard up.
-    static func showsSearchRows(isSearching: Bool, isKeyboardUp: Bool) -> Bool {
-        isSearching && isKeyboardUp
+    static func showsSearchRows(isSearching: Bool, isKeyboardUp: Bool, hasQuery: Bool = false) -> Bool {
+        hasQuery || (isSearching && isKeyboardUp)
+    }
+
+    /// Whether the title and chips show above the list. A search typed in a field above this
+    /// section hides them, so results start right under that field (Merrill, build 128).
+    static func showsHeader(hasQuery: Bool, showsSearch: Bool) -> Bool {
+        showsSearch || !hasQuery
     }
 
     /// Whether the section shows its title: not while the search field is open.

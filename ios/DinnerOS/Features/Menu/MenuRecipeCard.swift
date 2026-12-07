@@ -86,11 +86,17 @@ struct MenuRecipeCard: View {
                             .foregroundStyle(Color.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        if let minutes = card.recipe.displayMinutes, minutes > 0 {
-                            Label(RecipeFormat.minutes(minutes), systemImage: isQuick ? "bolt.fill" : "clock")
-                                .font(.footnote)
-                                .foregroundStyle(Color.secondary)
+                        HStack(spacing: DS.Space.m) {
+                            if let minutes = card.recipe.displayMinutes, minutes > 0 {
+                                Label(RecipeFormat.minutes(minutes), systemImage: isQuick ? "bolt.fill" : "clock")
+                            }
+                            if let rating = MenuFormat.searchRowRating(card.recipe.householdRating) {
+                                Label(rating, systemImage: "star.fill")
+                            }
                         }
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -114,6 +120,7 @@ struct MenuRecipeCard: View {
         // 123 review, Hark's item 7).
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("SearchResultRow")
     }
 
     /// Shared with the carousels that warm the next few photos, so a prefetch asks the CDN for
