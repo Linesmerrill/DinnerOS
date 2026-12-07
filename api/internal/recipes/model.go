@@ -195,6 +195,10 @@ type RecipeSummary struct {
 	Tags            []string
 	// Nutrition is the per-serving list, read for Facts.
 	Nutrition []Nutrient
+	// Cuisines and IngredientNames are filled only for a search
+	// (ListFilter.SearchFields).
+	Cuisines        []string
+	IngredientNames []string
 }
 
 // SummaryOf returns the list view of a recipe.

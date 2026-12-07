@@ -248,6 +248,11 @@ type summaryDoc struct {
 	IsAddon         bool          `bson:"isAddon"`
 	Tags            []string      `bson:"tags"`
 	Nutrition       []nutrientDoc `bson:"nutritionPerServing"`
+	// Projected only for a search (ListFilter.SearchFields).
+	Cuisines    []string `bson:"cuisines"`
+	Ingredients []struct {
+		Name string `bson:"name"`
+	} `bson:"ingredients"`
 }
 
 func newRecipeDoc(r Recipe, householdID, id bson.ObjectID) (recipeDoc, error) {
@@ -868,9 +873,6 @@ func (s *MongoStore) ListRecipes(ctx context.Context, householdID string, f List
 		return nil, fmt.Errorf("recipes: household id: %w", err)
 	}
 	filter := bson.D{{Key: "householdId", Value: hid}, notDeleted}
-	if f.SearchPattern != "" {
-		filter = append(filter, bson.E{Key: "name", Value: bson.Regex{Pattern: f.SearchPattern, Options: "i"}})
-	}
 	if f.Addons != nil {
 		filter = append(filter, bson.E{Key: "isAddon", Value: *f.Addons})
 	}
@@ -897,15 +899,19 @@ func (s *MongoStore) ListRecipes(ctx context.Context, householdID string, f List
 		filter = append(filter, bson.E{Key: "$or", Value: afterFilter(fields)})
 	}
 
+	projection := bson.D{
+		{Key: "name", Value: 1}, {Key: "headline", Value: 1}, {Key: "imageUrl", Value: 1},
+		{Key: "prepMinutes", Value: 1}, {Key: "totalMinutes", Value: 1}, {Key: "timesOrdered", Value: 1}, {Key: "lastOrderedWeek", Value: 1},
+		{Key: "isAddon", Value: 1}, {Key: "tags", Value: 1}, {Key: "nutritionPerServing", Value: 1},
+	}
+	if f.SearchFields {
+		projection = append(projection, bson.E{Key: "cuisines", Value: 1}, bson.E{Key: "ingredients.name", Value: 1})
+	}
 	opts := options.Find().
 		SetCollation(listCollation).
 		SetSort(sort).
-		SetLimit(int64(f.Limit)).
-		SetProjection(bson.D{
-			{Key: "name", Value: 1}, {Key: "headline", Value: 1}, {Key: "imageUrl", Value: 1},
-			{Key: "prepMinutes", Value: 1}, {Key: "totalMinutes", Value: 1}, {Key: "timesOrdered", Value: 1}, {Key: "lastOrderedWeek", Value: 1},
-			{Key: "isAddon", Value: 1}, {Key: "tags", Value: 1}, {Key: "nutritionPerServing", Value: 1},
-		})
+		SetLimit(int64(f.Limit)). // 0 is no limit
+		SetProjection(projection)
 	cur, err := s.recipes.Find(ctx, filter, opts)
 	if err != nil {
 		return nil, translate(err)
@@ -922,6 +928,12 @@ func (s *MongoStore) ListRecipes(ctx context.Context, householdID string, f List
 		}
 		for _, n := range d.Nutrition {
 			s.Nutrition = append(s.Nutrition, Nutrient(n))
+		}
+		if f.SearchFields {
+			s.Cuisines = nilIfEmpty(d.Cuisines)
+			for _, line := range d.Ingredients {
+				s.IngredientNames = append(s.IngredientNames, line.Name)
+			}
 		}
 		out = append(out, s)
 	}
