@@ -160,6 +160,12 @@ func resolve(sp Specialty, choice *Choice, householdOptions []Option, strategy S
 			return Resolution{Source: ChoiceSourceHousehold, Option: &o}
 		}
 	}
+	// Anything that can be bought is bought ready-made by default, whatever
+	// the strategy: one item to buy, never its parts (buyfirst.go). Ask me
+	// each time still leaves the choice open.
+	if sp.BuyFirst() && strategy != StrategyAsk {
+		return Resolution{Source: ChoiceSourceStrategy, Strategy: strategy, AsIs: true}
+	}
 	if o := strategyOption(sp, strategy); o != nil {
 		return Resolution{Source: ChoiceSourceStrategy, Strategy: strategy, Option: o}
 	}

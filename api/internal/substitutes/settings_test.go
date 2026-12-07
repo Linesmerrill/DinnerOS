@@ -77,10 +77,12 @@ func TestStrategyResolution(t *testing.T) {
 		{name: "closest takes the batch default", sp: southwest, strategy: StrategyClosest,
 			wantSource: ChoiceSourceStrategy, wantOption: "southwest-spice-blend.batch"},
 		{name: "ask applies nothing", sp: tex, strategy: StrategyAsk, wantSource: ChoiceSourceNone},
-		{name: "similar uses the only store option", sp: stock, strategy: StrategySimilar,
-			wantSource: ChoiceSourceStrategy, wantOption: "chicken-stock-concentrate.store"},
-		{name: "closest falls back when there is no batch", sp: stock, strategy: StrategyClosest,
-			wantSource: ChoiceSourceStrategy, wantOption: "chicken-stock-concentrate.store"},
+		// Stock concentrate is sold ready-made, so every strategy buys it by
+		// name (buy first, buyfirst.go).
+		{name: "similar buys stock concentrate as is", sp: stock, strategy: StrategySimilar,
+			wantSource: ChoiceSourceStrategy, wantAsIs: true},
+		{name: "closest buys stock concentrate as is", sp: stock, strategy: StrategyClosest,
+			wantSource: ChoiceSourceStrategy, wantAsIs: true},
 		{name: "an explicit choice beats the strategy", sp: tex, strategy: StrategySimilar,
 			choice:     &Choice{SpecialtyID: tex.ID, OptionID: "tex-mex-paste.batch"},
 			wantSource: ChoiceSourceHousehold, wantOption: "tex-mex-paste.batch"},
@@ -314,9 +316,10 @@ func TestListReportsChoiceSource(t *testing.T) {
 	}
 }
 
-// TestCremeFraicheBecomesSourCreamAndHeavyCream: stores like Walmart don't
-// carry crème fraîche, so by default the list buys sour cream and heavy cream,
-// with cream cheese and a cultured batch as the other choices.
+// TestCremeFraicheBecomesSourCreamAndHeavyCream: crème fraîche is bought by
+// name by default (buy first), even where a store doesn't list it; sour cream
+// and heavy cream stay the first other choice, with cream cheese and a
+// cultured batch after it.
 func TestCremeFraicheBecomesSourCreamAndHeavyCream(t *testing.T) {
 	f := newFixture(t)
 	id := f.catalog.id("Crème Fraîche")
@@ -324,6 +327,16 @@ func TestCremeFraicheBecomesSourCreamAndHeavyCream(t *testing.T) {
 		t.Fatal(err)
 	}
 	specs, err := f.svc.GrocerySpecialties(f.ctx, testHousehold, []grocery.Line{{IngredientKey: id, Name: "Crème Fraîche"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := specs[id].Choice; c == nil || c.Type != grocery.ChoiceAsIs {
+		t.Fatalf("choice = %+v, want crème fraîche bought as is", c)
+	}
+	if _, err := f.svc.SetChoice(f.ctx, f.actor, "creme-fraiche", "creme-fraiche.store"); err != nil {
+		t.Fatal(err)
+	}
+	specs, err = f.svc.GrocerySpecialties(f.ctx, testHousehold, []grocery.Line{{IngredientKey: id, Name: "Crème Fraîche"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,8 +384,9 @@ func TestPonzuIsNeverABatch(t *testing.T) {
 				if r.Option != nil && r.Option.Type == TypeHouseMadeBatch {
 					t.Errorf("%s, choice %+v: resolved to the batch %s", strategy, choice, r.Option.ID)
 				}
-				if strategy != StrategyAsk && (r.Option == nil || r.Option.ID != "ponzu-sauce.store") {
-					t.Errorf("%s, choice %+v: = %+v, want the store default", strategy, choice, r.Option)
+				// Bought by name, as one bottle (buy first).
+				if strategy != StrategyAsk && !r.AsIs {
+					t.Errorf("%s, choice %+v: = %+v, want bought as is", strategy, choice, r)
 				}
 			}
 		}
@@ -394,7 +408,7 @@ func TestPonzuIsNeverABatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	gs := specs[key]
-	if gs == nil || gs.Choice == nil || gs.Choice.Type != grocery.ChoiceStoreAlternative || gs.Choice.OptionID != "ponzu-sauce.store" || gs.Choice.PantryKey != "" {
+	if gs == nil || gs.Choice == nil || gs.Choice.Type != grocery.ChoiceAsIs || gs.Choice.PantryKey != "" {
 		t.Fatalf("ponzu on the grocery list = %+v", gs)
 	}
 	if gs.HowToMake != nil {
