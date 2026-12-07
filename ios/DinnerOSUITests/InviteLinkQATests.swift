@@ -120,7 +120,9 @@ final class InviteLinkQATests: XCTestCase {
         reveal(planDinner, in: app, maxSwipes: 4)
         planDinner.tap()
         XCTAssertTrue(waitGone(checklist, timeout: 5))
-        XCTAssertTrue(app.searchFields["Search recipes"].firstMatch.waitForExistence(timeout: 10), "No Add Recipes")
+        // Its search is a text field pinned at the top since build 128, not a system search bar.
+        XCTAssertTrue(app.navigationBars["Add Recipes"].waitForExistence(timeout: 10), "No Add Recipes")
+        XCTAssertTrue(app.textFields["Search recipes"].firstMatch.waitForExistence(timeout: 5), "No recipe search")
         snap(app, "Checklist, Plan a Dinner opens Add Recipes (\(mode))")
         if app.buttons["Done"].firstMatch.exists {
             app.buttons["Done"].firstMatch.tap()

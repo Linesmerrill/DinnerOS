@@ -46,14 +46,18 @@ final class SaveThenOpenQATests: XCTestCase {
         XCTAssertTrue(app.buttons["Week Menu"].waitForExistence(timeout: 10), "The recipe page didn’t go back")
 
         // Open it again from All Meals, the way a person would.
-        let search = app.buttons["Search meals"].firstMatch
-        reveal(search, in: app, maxSwipes: 12)
-        search.tap()
+        // The search is pinned at the top of the Menu (build 128); older builds had a button.
         let field = app.textFields["Search meals"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        if !field.waitForExistence(timeout: 5) {
+            let search = app.buttons["Search meals"].firstMatch
+            reveal(search, in: app, maxSwipes: 12)
+            search.tap()
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "No meal search")
         field.tap()
         field.typeText(name)
-        let card = app.staticTexts[name].firstMatch
+        // A search result is one row whose label starts with the name (build 129).
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "The new recipe isn’t in All Meals")
         card.tap()
 
