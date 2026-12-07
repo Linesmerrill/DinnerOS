@@ -12,6 +12,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/Linesmerrill/DinnerOS/api/internal/fuzzy"
 	"github.com/Linesmerrill/DinnerOS/api/internal/grocery"
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
 	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
@@ -103,6 +104,16 @@ func (s *Service) List(ctx context.Context, householdID string, q ListQuery) ([]
 	items, err := s.store.ListItems(ctx, householdID, f)
 	if err != nil {
 		return nil, fmt.Errorf("list pantry items: %w", err)
+	}
+	if len(items) == 0 && (f.NamePattern != "" || f.KeyPattern != "") {
+		// Nothing contains the words as typed: forgive typos ("chiken").
+		f.NamePattern, f.KeyPattern = "", ""
+		all, err := s.store.ListItems(ctx, householdID, f)
+		if err != nil {
+			return nil, fmt.Errorf("list pantry items: %w", err)
+		}
+		items = fuzzy.Filter(all, q.Search, func(i Item) string { return i.DisplayName },
+			func(i Item) []string { return []string{i.Key} })
 	}
 	items = s.checkAlerts(ctx, householdID, items)
 	sortItems(items)

@@ -146,3 +146,18 @@ func TestIntegrationIngredientSearch(t *testing.T) {
 	seedCatalog(t, store, catalogFixture...)
 	runIngredientSearchContract(t, svc)
 }
+
+func TestSearchIngredientsForgivesTypos(t *testing.T) {
+	store := newMemoryStore()
+	seedCatalog(t, store, "Chicken Breast", "Chickpeas", "Parmesan Cheese", "Garlic")
+	svc := NewService(store)
+	for query, want := range map[string]string{"chiken breast": "chicken breast", "parmesean": "parmesan cheese", "galric": "garlic"} {
+		got, err := svc.SearchIngredients(context.Background(), query, 0)
+		if err != nil || len(got) == 0 || got[0].Key != want {
+			t.Errorf("SearchIngredients(%q) = %v, %v; want %q first", query, keysOf(got), err, want)
+		}
+	}
+	if got, _ := svc.SearchIngredients(context.Background(), "zucchini", 0); len(got) != 0 {
+		t.Errorf("zucchini = %v, want nothing", keysOf(got))
+	}
+}

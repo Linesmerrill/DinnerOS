@@ -3,6 +3,7 @@ package recipes
 import (
 	"context"
 	"fmt"
+	"github.com/Linesmerrill/DinnerOS/api/internal/fuzzy"
 	"regexp"
 	"slices"
 	"strings"
@@ -95,6 +96,27 @@ func (s *Service) SearchIngredients(ctx context.Context, query string, limit int
 				out = append(out, ing)
 			}
 		}
+	}
+	if len(out) == 0 {
+		return s.fuzzyIngredients(ctx, query, limit)
+	}
+	return out, nil
+}
+
+// fuzzyIngredientScan bounds how much of the catalog a typo search reads.
+const fuzzyIngredientScan = 5000
+
+// fuzzyIngredients is the fallback when no name starts with the query: it
+// forgives typos ("chiken", "parmesean") by ranking the catalog with the
+// shared fuzzy matcher.
+func (s *Service) fuzzyIngredients(ctx context.Context, query string, limit int) ([]Ingredient, error) {
+	all, err := s.store.SearchIngredients(ctx, "", fuzzyIngredientScan)
+	if err != nil {
+		return nil, fmt.Errorf("search ingredients: %w", err)
+	}
+	out := fuzzy.Filter(all, query, func(i Ingredient) string { return i.Name }, nil)
+	if len(out) > limit {
+		out = out[:limit]
 	}
 	return out, nil
 }

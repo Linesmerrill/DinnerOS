@@ -482,3 +482,18 @@ func TestPantryCapacity(t *testing.T) {
 		t.Errorf("merge when full = created %v, %v", created, err)
 	}
 }
+
+func TestListSearchForgivesTypos(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	mustAdd(t, svc, "h1", AddInput{Name: "Chicken Thighs"})
+	mustAdd(t, svc, "h1", AddInput{Name: "Parmesan"})
+	for query, want := range map[string]string{"chiken": "Chicken Thighs", "parmesean": "Parmesan"} {
+		got, err := svc.List(context.Background(), "h1", ListQuery{Search: query})
+		if err != nil || len(got) != 1 || got[0].DisplayName != want {
+			t.Errorf("List(%q) = %+v, %v; want %q", query, got, err, want)
+		}
+	}
+	if got, _ := svc.List(context.Background(), "h1", ListQuery{Search: "salmon"}); len(got) != 0 {
+		t.Errorf("salmon = %+v, want nothing", got)
+	}
+}
