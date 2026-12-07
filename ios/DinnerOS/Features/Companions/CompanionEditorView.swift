@@ -345,9 +345,7 @@ struct CompanionRecipePicker: View {
                     selection = draft.recipes
                 } label: {
                     HStack {
-                        Text(summary.name)
-                            .foregroundStyle(Color.primary)
-                        Spacer()
+                        CompactRecipeRow(summary: summary)
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(Color.accentColor)

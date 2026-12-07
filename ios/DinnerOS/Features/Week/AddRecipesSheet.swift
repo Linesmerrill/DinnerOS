@@ -158,7 +158,12 @@ struct AddRecipesSheet: View {
             Button {
                 configuring = summary
             } label: {
-                RecipeRow(summary: summary)
+                // Search results are short rows so more of them fit (Merrill, build 128).
+                if search.isEmpty {
+                    RecipeRow(summary: summary)
+                } else {
+                    CompactRecipeRow(summary: summary)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityHint("Choose servings and a note")
