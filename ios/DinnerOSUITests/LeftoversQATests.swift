@@ -87,6 +87,7 @@ final class LeftoversQATests: XCTestCase {
             ("Don’t keep", "dont_keep", true), ("Ask me", "ask", false), ("Keep in Pantry", "keep", false),
         ] {
             reveal(options, in: app)
+            clearOfShopHeader(options, in: app)
             options.tap()
             // Leftovers shares the Pantry row with Always Have It, so a line in two meals fits
             // a small iPhone (build 124).
@@ -352,5 +353,19 @@ final class LeftoversQATests: XCTestCase {
         calendar.timeZone = TimeZone(identifier: own.timeZone) ?? .current
         let days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
         return days[calendar.component(.weekday, from: .now) - 1]
+    }
+
+    /// Shop's week header is pinned over the top of the list: on a small iPhone a row that
+    /// `reveal` counts as on screen can still sit under it, and a tap there lands on the header.
+    /// Pull the list down until the row is below it.
+    @MainActor
+    private func clearOfShopHeader(_ element: XCUIElement, in app: XCUIApplication) {
+        let header = app.staticTexts["This Week"].firstMatch
+        for _ in 0..<4 {
+            let bottom = header.exists ? header.frame.maxY + 16 : app.frame.height * 0.22
+            guard element.exists, element.frame.minY < bottom else { return }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 120)))
+        }
     }
 }

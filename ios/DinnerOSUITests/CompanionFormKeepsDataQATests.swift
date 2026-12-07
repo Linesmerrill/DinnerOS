@@ -94,8 +94,16 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
             app.navigationBars["New Companion"].waitForExistence(timeout: 10), "The form closed after \(step)")
         let field = app.textFields["CompanionName"]
         // The form scrolled down to Recipes; on a small iPhone the name is a few swipes up.
+        // Dragged from a row on the form, not swiped across the app: on a landscape iPad the
+        // app-wide swipe landed off the form and never scrolled it.
         for _ in 0..<8 where !field.exists {
-            app.swipeDown()
+            let anchor = app.buttons["CompanionRecipes"].firstMatch
+            if anchor.exists, anchor.isHittable {
+                let start = anchor.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 320)))
+            } else {
+                app.swipeDown()
+            }
         }
         XCTAssertEqual(field.value as? String, name, "The name was lost after \(step)")
         let recipes = app.buttons["CompanionRecipes"].firstMatch
