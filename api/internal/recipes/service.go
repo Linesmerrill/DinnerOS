@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Linesmerrill/DinnerOS/api/internal/fuzzy"
 	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
 )
 
@@ -699,6 +700,9 @@ func (s *Service) List(ctx context.Context, householdID string, q ListQuery) (Li
 	if err != nil {
 		return ListPage{}, err
 	}
+	if f.search != "" {
+		return s.search(ctx, householdID, f)
+	}
 	pageSize := f.Limit
 	f.Limit = pageSize + 1 // one extra tells us whether another page exists
 	items, err := s.store.ListRecipes(ctx, householdID, f)
@@ -711,6 +715,50 @@ func (s *Service) List(ctx context.Context, householdID string, q ListQuery) (Li
 		page.NextCursor = encodeCursor(f.Sort, positionOf(items[pageSize-1]))
 	}
 	return page, nil
+}
+
+// search is List with search text: the household's matching summaries
+// (every other filter applied by the store) are read with their search
+// fields, ranked in memory by package fuzzy (ties keep f.Sort order), and
+// paged by offset. A library is a few hundred recipes, so one read per
+// keystroke is cheap.
+func (s *Service) search(ctx context.Context, householdID string, f ListFilter) (ListPage, error) {
+	pageSize, after, offset := f.Limit, f.After, f.offset
+	f.Limit, f.After, f.SearchFields = 0, nil, true
+	all, err := s.store.ListRecipes(ctx, householdID, f)
+	if err != nil {
+		return ListPage{}, err
+	}
+	ranked := fuzzy.Filter(all, f.search, func(r RecipeSummary) string { return r.Name }, searchFields)
+	start := offset
+	if after != nil && offset == 0 {
+		// A cursor without an offset was issued before search was ranked:
+		// carry on after the recipe it names, or end the list if it is gone.
+		start = len(ranked)
+		if i := slices.IndexFunc(ranked, func(r RecipeSummary) bool { return r.ID == after.ID }); i >= 0 {
+			start = i + 1
+		}
+	}
+	start = min(start, len(ranked))
+	end := min(start+pageSize, len(ranked))
+	page := ListPage{Items: make([]RecipeSummary, 0, end-start)}
+	for _, r := range ranked[start:end] {
+		r.Cuisines, r.IngredientNames = nil, nil
+		page.Items = append(page.Items, r)
+	}
+	if end < len(ranked) {
+		page.NextCursor = encodeCursorAt(f.Sort, positionOf(ranked[end-1]), end)
+	}
+	return page, nil
+}
+
+// searchFields is what a recipe is found by besides its name.
+func searchFields(r RecipeSummary) []string {
+	out := make([]string, 0, 1+len(r.IngredientNames)+len(r.Cuisines)+len(r.Tags))
+	out = append(out, r.Headline)
+	out = append(out, r.IngredientNames...)
+	out = append(out, r.Cuisines...)
+	return append(out, r.Tags...)
 }
 
 // Get returns one of the household's recipes with each ingredient's catalog

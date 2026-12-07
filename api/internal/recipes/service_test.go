@@ -550,15 +550,18 @@ func runListContract(t *testing.T, svc *Service, householdID string) {
 		want []string
 	}{
 		{"add-ons only", ListQuery{Addons: &yes}, []string{"apple Crumble"}},
-		{"main meals only", ListQuery{Addons: &no, Search: "o"}, []string{"Beef Tacos", "Chicken Bowl", "Tofu (Spicy)", "Tofu Spicy"}},
-		{"add-on filter combines with search", ListQuery{Addons: &yes, Search: "o"}, []string{}},
+		{"main meals only", ListQuery{Addons: &no, Search: "spicy"}, []string{"Tofu (Spicy)", "Tofu Spicy"}},
+		{"add-on filter combines with search", ListQuery{Addons: &yes, Search: "spicy"}, []string{}},
 		{"tag is case-insensitive", ListQuery{Tag: "QUICK"}, []string{"Beef Tacos", "Chicken Bowl"}},
 		{"cuisine", ListQuery{Cuisine: "asian", Sort: SortPopular}, []string{"egg Fried Rice", "Chicken Bowl"}},
 		{"search is case-insensitive", ListQuery{Search: " TOFU "}, []string{"Tofu (Spicy)", "Tofu Spicy"}},
-		{"search escapes parentheses", ListQuery{Search: "(spicy)"}, []string{"Tofu (Spicy)"}},
-		{"search escapes dot", ListQuery{Search: "a.b"}, []string{"Pasta a.b"}},
-		{"search escapes brackets", ListQuery{Search: "[special"}, []string{"Rice [special]"}},
-		{"search .* is literal", ListQuery{Search: ".*"}, []string{}},
+		// Search is fuzzy (decision 774): punctuation is a space, so these
+		// are words, never patterns.
+		{"search ignores parentheses", ListQuery{Search: "(spicy)"}, []string{"Tofu (Spicy)", "Tofu Spicy"}},
+		{"search splits on a dot", ListQuery{Search: "pasta a.b"}, []string{"Pasta a.b"}},
+		{"search ignores brackets", ListQuery{Search: "[special"}, []string{"Rice [special]"}},
+		{"search with no words lists everything", ListQuery{Search: ".*", Addons: &yes}, []string{"apple Crumble"}},
+		{"search finds misspelled words in any order", ListQuery{Search: "bowl chiken"}, []string{"Chicken Bowl"}},
 	}
 	for _, f := range filters {
 		t.Run(f.name, func(t *testing.T) {

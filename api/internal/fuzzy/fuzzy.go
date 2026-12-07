@@ -117,8 +117,10 @@ func scoreRunes(word string, w []rune, token string, t []rune) int {
 	return 0
 }
 
-// EditDistance is the Levenshtein distance between a and b, stopping early
-// with limit+1 once every path is over limit.
+// EditDistance is the optimal string alignment distance between a and b:
+// Levenshtein, plus two swapped neighbouring letters counting as one typo
+// ("toamto" for "tomato"), as the app counts them. It stops early with
+// limit+1 once every path is over limit.
 func EditDistance(a, b []rune, limit int) int {
 	if len(a) == 0 {
 		return len(b)
@@ -126,12 +128,9 @@ func EditDistance(a, b []rune, limit int) int {
 	if len(b) == 0 {
 		return len(a)
 	}
-	var buf [2][32]int
-	prev, cur := buf[0][:0], buf[1][:0]
-	if len(b)+1 > 32 {
-		prev, cur = make([]int, 0, len(b)+1), make([]int, 0, len(b)+1)
-	}
-	prev, cur = prev[:len(b)+1], cur[:len(b)+1]
+	n := len(b) + 1
+	rows := make([]int, 3*n)
+	prev2, prev, cur := rows[:n], rows[n:2*n], rows[2*n:]
 	for j := range prev {
 		prev[j] = j
 	}
@@ -144,12 +143,15 @@ func EditDistance(a, b []rune, limit int) int {
 				cost = 0
 			}
 			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
 			rowMin = min(rowMin, cur[j])
 		}
 		if rowMin > limit {
 			return limit + 1
 		}
-		prev, cur = cur, prev
+		prev2, prev, cur = prev, cur, prev2
 	}
 	return prev[len(b)]
 }

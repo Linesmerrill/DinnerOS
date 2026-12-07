@@ -65,7 +65,7 @@ func TestDeleteHidesTheRecipeButKeepsItReadable(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Name != "Tacos" {
 		t.Fatalf("list after delete = %+v, %v", page.Items, err)
 	}
-	if found, _ := svc.List(ctx, hhAda, ListQuery{Search: "garlic"}); len(found.Items) != 0 {
+	if found, _ := svc.List(ctx, hhAda, ListQuery{Search: "noodles"}); len(found.Items) != 0 {
 		t.Errorf("search found the deleted recipe: %+v", found.Items)
 	}
 	for name, list := range map[string]func(context.Context, string) ([]Recipe, error){

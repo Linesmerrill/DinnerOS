@@ -163,6 +163,9 @@ func TestScore(t *testing.T) {
 		{"takos", "tacos", ScoreTypo},
 		{"chik", "chicken", ScoreTypo}, // typed so far, with a typo
 		{"pye", "pie", 0},
+		{"toamto", "tomato", ScoreTypo}, // swapped letters are one typo
+		{"walmrat", "walmart", ScoreTypo},
+		{"tmoatoe", "tomato", 0},
 	} {
 		if got := Score(c.word, c.token); got != c.want {
 			t.Errorf("Score(%q, %q) = %d, want %d", c.word, c.token, got, c.want)

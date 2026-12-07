@@ -260,10 +260,6 @@ func (m *memoryStore) FindIngredientUse(_ context.Context, householdID string, i
 func (m *memoryStore) ListRecipes(_ context.Context, householdID string, f ListFilter) ([]RecipeSummary, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var search *regexp.Regexp
-	if f.SearchPattern != "" {
-		search = regexp.MustCompile("(?i)" + f.SearchPattern)
-	}
 	containsFold := func(values []string, want string) bool {
 		return slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(v, want) })
 	}
@@ -271,7 +267,6 @@ func (m *memoryStore) ListRecipes(_ context.Context, householdID string, f ListF
 	for _, r := range m.recipes {
 		switch {
 		case r.HouseholdID != householdID, !r.DeletedAt.IsZero(),
-			search != nil && !search.MatchString(r.Name),
 			f.Addons != nil && r.IsAddon != *f.Addons,
 			f.Tag != "" && !containsFold(r.Tags, f.Tag),
 			f.Cuisine != "" && !containsFold(r.Cuisines, f.Cuisine):
@@ -282,13 +277,19 @@ func (m *memoryStore) ListRecipes(_ context.Context, householdID string, f ListF
 			TimesOrdered: r.TimesOrdered, LastOrderedWeek: r.LastOrderedWeek, IsAddon: r.IsAddon, Tags: slices.Clone(r.Tags),
 			Nutrition: slices.Clone(r.Nutrition),
 		}
+		if f.SearchFields {
+			s.Cuisines = slices.Clone(r.Cuisines)
+			for _, line := range r.Ingredients {
+				s.IngredientNames = append(s.IngredientNames, line.Name)
+			}
+		}
 		if f.After != nil && compareListOrder(f.Sort, positionOf(s), *f.After) <= 0 {
 			continue
 		}
 		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b RecipeSummary) int { return compareListOrder(f.Sort, positionOf(a), positionOf(b)) })
-	if len(out) > f.Limit {
+	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
 	return out, nil
