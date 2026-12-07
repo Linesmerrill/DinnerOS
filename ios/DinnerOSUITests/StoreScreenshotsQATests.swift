@@ -164,7 +164,9 @@ final class StoreScreenshotsQATests: XCTestCase {
     /// "s111-<screen>". Nothing is saved: pickers and sheets are closed without Done.
     @MainActor
     func testPhone111Screenshots() throws {
-        let app = launchSignedIn()
+        var app = launchSignedIn()
+        let rest = env["QA_ONLY"] == "rest"
+        if !rest {
         showMenu(app)
         scrollToTop(app)
         sleep(4)
@@ -224,6 +226,11 @@ final class StoreScreenshotsQATests: XCTestCase {
             }
         }
 
+        }
+        // Cooking stays open over the tabs: start again.
+        app.terminate()
+        app = launchSignedIn()
+
         // Shop and Pantry.
         for tab in ["Shop", "Pantry"] {
             app.buttons[tab].firstMatch.tap()
@@ -237,8 +244,8 @@ final class StoreScreenshotsQATests: XCTestCase {
         if clearSearch.exists { clearSearch.tap() }
         scrollToTop(app)
         let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next Week'")).firstMatch
-        if next.waitForExistence(timeout: 8) {
-            next.tap()
+        if app.buttons["UseIngredients.menu"].waitForExistence(timeout: 8) || next.waitForExistence(timeout: 8) {
+            if !app.buttons["UseIngredients.menu"].exists { next.tap() }
             let menu = app.buttons["UseIngredients.menu"]
             if menu.waitForExistence(timeout: 30) {
                 reveal(menu, in: app)
@@ -262,6 +269,8 @@ final class StoreScreenshotsQATests: XCTestCase {
             }
             let this = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'This Week'")).firstMatch
             if this.exists { this.tap() }
+        } else {
+            full(app, "s111-pick-nomenu")
         }
 
         // Shared Recipes.
