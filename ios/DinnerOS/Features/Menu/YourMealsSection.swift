@@ -167,18 +167,21 @@ struct YourMealsSection: View {
                 // Not lazy: a week has a handful of meals, and a lazy row takes its height from
                 // the cards it has laid out so far, so a later card's Cooked/Skip and rating rows
                 // spilled under the next section.
-                HStack(alignment: .top, spacing: DS.Space.m) {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        card(entry, rows: rows)
-                            .containerRelativeFrame(.horizontal) { width, _ in
-                                // A phone shows one big card; wider screens show several at a
-                                // readable size and a peek of the next (`MealCarouselLayout`).
-                                MealCarouselLayout.cardWidth(in: width)
-                            }
-                            .prefetchesPhotos(after: index, in: mealPhotoURLs, pointWidth: MealCard.photoWidth)
+                // Names that wrap differently keep one height, so the rows under them line up.
+                CardTitleRow {
+                    HStack(alignment: .top, spacing: DS.Space.m) {
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                            card(entry, rows: rows)
+                                .containerRelativeFrame(.horizontal) { width, _ in
+                                    // A phone shows one big card; wider screens show several at a
+                                    // readable size and a peek of the next (`MealCarouselLayout`).
+                                    MealCarouselLayout.cardWidth(in: width)
+                                }
+                                .prefetchesPhotos(after: index, in: mealPhotoURLs, pointWidth: MealCard.photoWidth)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, DS.Space.l)
             }
             .scrollIndicators(.hidden)

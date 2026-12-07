@@ -777,7 +777,16 @@ final class ScreensQATests: XCTestCase {
     private func madeCheckProblems(_ app: XCUIApplication, shown: QAShot) -> [String] {
         let screen = "Menu › By Day (\(mode))"
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ', Made'")).firstMatch
-        guard row.exists, !row.frame.isEmpty, let image = shown.image else {
+        var shown = shown
+        // A meal planned without a day sits above the days and can push the made one under the
+        // tab bar (build 131 run): bring it up into view and measure a fresh shot.
+        let clear = app.frame.maxY - app.frame.height * 0.2
+        for _ in 0..<3 where row.exists && !row.frame.isEmpty && row.frame.maxY > clear {
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+            shown = capture(app)
+        }
+        guard row.exists, !row.frame.isEmpty, row.frame.maxY <= clear, let image = shown.image else {
             print("QA-INFO: \(screen): no meal marked Made in view, so the Made check wasn’t measured")
             return []
         }

@@ -161,7 +161,11 @@ final class MenusFitQATests: XCTestCase {
         checkMenu("Menu › All Meals › Sort by", sort, in: app)
         // The chips scroll sideways: the time chip may be past the screen's edge.
         let time = app.buttons["Time"].firstMatch
-        if time.exists, !onScreen(time, in: app), sort.exists { sort.swipeLeft() }
+        // Past the content's right edge counts as off screen: the Duo's cover screen keeps a rail
+        // of buttons there, so a chip half under it took the tap (build 131 run).
+        let contentEdge = app.textFields["Search meals"].firstMatch.frame.maxX
+        let pastEdge = time.exists && contentEdge > 0 && time.frame.maxX > contentEdge + 1
+        if time.exists, !onScreen(time, in: app) || pastEdge, sort.exists { sort.swipeLeft() }
         checkMenu("Menu › All Meals › Time", time, in: app)
         scrollBack(app, upTo: 8) { cardOnScreen(app) }
     }

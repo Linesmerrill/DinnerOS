@@ -363,6 +363,9 @@ struct CardTitle: View {
     /// was offered 42 points, needed a fraction more, and SwiftUI dropped the second line, so
     /// every long name read as "One-Pan Santa Fe Pork T…" in a box with an empty line under it.
     @ScaledMetric(relativeTo: .headline) private var lineHeight = 22
+    /// The tallest name among the cards in this row (`CardTitleRow`), so a one-line name keeps
+    /// the room a neighbour's two-line name takes and the rows under them stay level.
+    @Environment(\.cardTitleRowHeight) private var rowHeight
 
     var body: some View {
         let lines = MenuCardMetrics.titleLines(for: dynamicTypeSize)
@@ -375,7 +378,43 @@ struct CardTitle: View {
             // the height the reserved box offers — `lineLimit` is what bounds it, not the frame.
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: CardTitleHeightKey.self, value: proxy.size.height)
+                }
+            }
+            .frame(minHeight: reservesHeight ? nil : rowHeight, alignment: .topLeading)
             .frame(height: reservesHeight ? lines.map { lineHeight * CGFloat($0) } : nil, alignment: .topLeading)
+    }
+}
+
+/// The natural height of the tallest `CardTitle` inside a view.
+struct CardTitleHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+extension EnvironmentValues {
+    /// The height every `CardTitle` in a row of cards keeps at least (`CardTitleRow`).
+    @Entry var cardTitleRowHeight: CGFloat?
+}
+
+/// Gives every card name in `content` the height of the tallest one, so cards whose names wrap
+/// differently stay one height with their rows level (Your Meals, build 132: "Beef Flautas
+/// Supreme" on one line beside a two-line "Spicy-Sweet Szechuan Portobello Lo Mein" left the
+/// stars and servings 22 points apart).
+struct CardTitleRow<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        content
+            .environment(\.cardTitleRowHeight, height > 0 ? height : nil)
+            .onPreferenceChange(CardTitleHeightKey.self) { tallest in
+                if abs(tallest - height) > 0.5 { height = tallest }
+            }
     }
 }
 
