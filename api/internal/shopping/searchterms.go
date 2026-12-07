@@ -86,6 +86,9 @@ func SearchTermsFor(name, category string) SearchTerms {
 	if name == "" {
 		return SearchTerms{}
 	}
+	if store := storeName(name); store != "" {
+		return SearchTerms{Query: store, Why: "Stores sell it as " + store + "."}
+	}
 	profile, ok := formProfiles[category]
 	if !ok {
 		return SearchTerms{Query: name}
