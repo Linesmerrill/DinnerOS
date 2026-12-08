@@ -39,7 +39,19 @@ var (
 	// Cards shout "1 TBSP"; the app writes "Tbsp" and "tsp".
 	tbspRe = regexp.MustCompile(`\bTBSP\b`)
 	tspRe  = regexp.MustCompile(`\bTSP\b`)
+	// A dropped star leaves a space before a comma ("beef *, panko" reads
+	// "beef , panko"); a card's line break leaves "medium- high" and "20-
+	// 24".
+	spaceBeforePunctRe = regexp.MustCompile(`[ \t]+([,;:.!?])(\s|$)`)
+	brokenDashRe       = regexp.MustCompile(`(?i)\b(medium|low|high|\d+)- +(high|low|\d+)\b`)
 )
+
+// tidyStepText closes up the gaps the card's typing leaves: a space before a
+// comma or period, "medium- high", "20- 24".
+func tidyStepText(s string) string {
+	s = spaceBeforePunctRe.ReplaceAllString(s, "$1$2")
+	return brokenDashRe.ReplaceAllString(s, "$1-$2")
+}
 
 // stepNumberRe is the number a pasted step starts with: "1. ", "2) ",
 // "Step 3: ".
@@ -73,7 +85,7 @@ func CleanStepText(s string) string {
 	s = tspRe.ReplaceAllString(s, "tsp")
 	s = stepNumber(s)
 	if !htmlAnyRe.MatchString(s) {
-		return strings.TrimSpace(doubleRe.ReplaceAllString(s, " "))
+		return tidyStepText(strings.TrimSpace(doubleRe.ReplaceAllString(s, " ")))
 	}
 	s = htmlBreakRe.ReplaceAllString(s, "\n")
 	s = htmlTagRe.ReplaceAllString(s, "")
@@ -86,7 +98,7 @@ func CleanStepText(s string) string {
 			out = append(out, line)
 		}
 	}
-	return blankLineRe.ReplaceAllString(strings.Join(out, "\n"), "\n")
+	return tidyStepText(blankLineRe.ReplaceAllString(strings.Join(out, "\n"), "\n"))
 }
 
 // ServedStepText is a step as the app shows it: cleaned (CleanStepText), with
