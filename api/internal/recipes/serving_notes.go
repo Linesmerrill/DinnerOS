@@ -15,19 +15,15 @@ import (
 // The app cooks one size, so no note should be left in the step (Hark's Dec 7
 // 2026 review: 460 at 4 servings, 182 at the card's size).
 //
-// servingNotes settles the notes the rest of the renderer can't, before
+// servingNotesFor settles the notes the rest of the renderer can't, before
 // ingredient names are found: for the card's size a note goes; for the
 // note's size it's applied (its phrase or amounts go in place of the card's)
 // or, when it can't be, its words stay as a plain sentence. Single amounts
 // after a name ("1 Tbsp butter (2 Tbsp for 4 servings)") are left for the
 // mention that reads them (otherServings), and the rest for boxNotes.
-func servingNotes(text string, servings, base int) string {
-	return servingNotesFor(text, servings, base, nil)
-}
-
-// servingNotesFor is servingNotes for a step whose ingredients go by forms
-// ("limes", "butter"): a note's words that measure one of them are written
-// back to the card's size, since the step's amounts grow from there.
+//
+// forms are the step's ingredient names ("limes", "butter"): a note's words
+// that measure one of them are read for the note's size, not grown again.
 func servingNotesFor(text string, servings, base int, forms []string) string {
 	if lower := strings.ToLower(text); !strings.Contains(lower, "for ") && !strings.Contains(lower, "servings") {
 		return text
@@ -78,7 +74,6 @@ var (
 	phraseNoteRe    = regexp.MustCompile(`\s*\(([^()]{1,90}?)` + forServings + `\)`)
 	sentenceEndRe   = regexp.MustCompile(`[.!?](?:\s|$)`)
 	noteListSplitRe = regexp.MustCompile(`\s*,\s*(?:and\s+)?|\s+and\s+`)
-	halfTheRe       = regexp.MustCompile(`(?i)\bhalf (?:of )?(?:the )?([A-Za-z][A-Za-z -]{0,30})$`)
 )
 
 // weUsedNames drops the name a "we used" note repeats from the word before
