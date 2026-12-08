@@ -1,0 +1,49 @@
+package recipes
+
+import (
+	"strings"
+
+	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
+)
+
+// A card counts what comes in a packet, can, or jar by the piece: "1 unit
+// Ketchup", "2 unit Tex-Mex Paste", "1 unit Black Beans". A step reads that
+// as "1 packet ketchup", "2 packets Tex-Mex paste", "1 can black beans",
+// never "2 ketchups" (Hark's Dec 7 2026 review). Produce and other things you
+// count ("2 limes", "1 red onion") keep their count.
+
+// packageWords name the container for words in an ingredient's name, longest
+// match first in packageOf.
+var packageWords = []struct{ word, container string }{
+	{"black beans", "can"}, {"kidney beans", "can"}, {"pinto beans", "can"}, {"cannellini beans", "can"},
+	{"refried beans", "can"}, {"chickpeas", "can"}, {"garbanzo", "can"}, {"diced tomatoes", "can"},
+	{"crushed tomatoes", "can"}, {"tomato sauce", "can"}, {"coconut milk", "can"}, {"beans", "can"},
+	{"jam", "jar"}, {"jelly", "jar"}, {"preserves", "jar"}, {"marmalade", "jar"},
+	{"ketchup", "packet"}, {"mayonnaise", "packet"}, {"mayo", "packet"}, {"mustard", "packet"},
+	{"sour cream", "packet"}, {"cream cheese", "packet"}, {"paste", "packet"}, {"sauce", "packet"},
+	{"concentrate", "packet"}, {"dressing", "packet"}, {"spread", "packet"}, {"seasoning", "packet"},
+	{"spice", "packet"}, {"glaze", "packet"}, {"vinegar", "packet"}, {"syrup", "packet"},
+	{"honey", "packet"}, {"oil", "packet"}, {"aioli", "packet"}, {"salsa", "packet"},
+	{"hummus", "packet"}, {"pesto", "packet"}, {"chutney", "packet"}, {"broth", "packet"},
+	{"stock", "packet"}, {"crema", "packet"}, {"butter", "packet"}, {"sriracha", "packet"},
+}
+
+// packageOf is the container a counted ingredient comes in ("packet", "can",
+// "jar"), or "" when it's something you count by the piece.
+func packageOf(name string) string {
+	lower := " " + strings.ToLower(name) + " "
+	for _, p := range packageWords {
+		if strings.Contains(lower, " "+p.word+" ") || strings.HasSuffix(strings.TrimSpace(lower), " "+p.word) {
+			return p.container
+		}
+	}
+	return ""
+}
+
+// packageAmount writes a count in its container: "1 packet", "2 cans".
+func packageAmount(m Measure, container string) string {
+	if m.Quantity.Cmp(ingredients.NewQuantity(1, 1)) > 0 {
+		container += "s"
+	}
+	return m.Quantity.Format() + " " + container
+}
