@@ -571,3 +571,43 @@ func TestBottledStoreAlternativeHasNoMadeWithLine(t *testing.T) {
 		t.Error("sesame oil read as sesame dressing")
 	}
 }
+
+// A cooking row keeps "1 tsp" in its amount column and says the bouillon cube
+// under the name (Hark's build 136 review, item 1).
+func TestChecklistRowSaysTheBouillonCubeUnderTheName(t *testing.T) {
+	r := instructionRecipe(
+		[]RecipeIngredient{instructionLine("ing-stock", "Chicken Stock Concentrate", "1", "count")},
+		"Stir in stock concentrate.")
+	in := Annotate(r, 2, nil, true)
+	resp := checklistResponse(buildChecklist(r, in))
+	var found bool
+	for _, g := range resp.ByStep {
+		for _, it := range g.Items {
+			if it.Name != "Chicken Stock Concentrate" {
+				continue
+			}
+			found = true
+			if it.AmountText != "1 tsp" || it.Prep != "or 1 bouillon cube" {
+				t.Errorf("row = %q / %q, want 1 tsp / or 1 bouillon cube", it.AmountText, it.Prep)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no stock row in %+v", resp.ByStep)
+	}
+}
+
+func TestSplitOrAmount(t *testing.T) {
+	for _, c := range []struct{ amount, prep, wantAmount, wantPrep string }{
+		{"1 tsp (or 1 bouillon cube)", "", "1 tsp", "or 1 bouillon cube"},
+		{"2 tsp (or 2 bouillon cubes)", "from step 2", "2 tsp", "or 2 bouillon cubes, from step 2"},
+		{"½ cup", "diced", "½ cup", "diced"},
+		{"", "", "", ""},
+		{"1 can (15 oz)", "", "1 can (15 oz)", ""},
+	} {
+		a, p := splitOrAmount(c.amount, c.prep)
+		if a != c.wantAmount || p != c.wantPrep {
+			t.Errorf("splitOrAmount(%q, %q) = %q, %q; want %q, %q", c.amount, c.prep, a, p, c.wantAmount, c.wantPrep)
+		}
+	}
+}

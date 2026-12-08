@@ -497,6 +497,9 @@ struct CookIngredientList: View {
     /// The amount column, left-aligned and wide enough for "1 ½ Tbsp"; it grows with the text.
     @ScaledMetric(relativeTo: .subheadline) private var amountWidth: CGFloat = 64
 
+    /// The space between an amount's words when it wraps in its column.
+    @ScaledMetric(relativeTo: .subheadline) private var amountSpace: CGFloat = 4
+
     /// Where a row's name starts: after the check and the amount column.
     private var nameInset: CGFloat { CookCircle.size + DS.Space.m + amountWidth + DS.Space.m }
     /// Where a row's shares start: under the amount column, so their text has room.
@@ -589,16 +592,19 @@ struct CookIngredientList: View {
     ) -> some View {
         HStack(alignment: .center, spacing: DS.Space.m) {
             CookCircle(isChecked: isChecked)
-            // One line, never split between the number and the unit ("¼ / cup" on an iPad in
-            // portrait, Hark's review, build 122 round 5): a longer amount widens its column.
-            Text(verbatim: amount.map(RecipeFormat.unbrokenAmount) ?? "")
-                .font(DS.Typography.subheadline)
-                .monospacedDigit()
-                .foregroundStyle(DS.Colors.secondaryText)
-                .strikethrough(isQuiet)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(minWidth: amountWidth, alignment: .leading)
+            // A long amount wraps inside its column (Hark's build 136 review, item 1), but never
+            // between a number and its unit ("¼ / cup" on an iPad in portrait, build 122 round 5).
+            CookAmountColumn(width: amountWidth, spacing: amountSpace) {
+                ForEach(Array(RecipeFormat.amountWords(amount ?? "").enumerated()), id: \.offset) { _, word in
+                    Text(verbatim: word)
+                        .font(DS.Typography.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.secondaryText)
+                        .strikethrough(isQuiet)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 HStack(spacing: DS.Space.xs) {
                     Text(RecipeFormat.displayName(name))
@@ -619,15 +625,18 @@ struct CookIngredientList: View {
         let isChecked = session.isChecked(item.id, recipe: dish.recipe.id)
         let quiet = isChecked || item.isLeftOut
         let save = showsSave ? dish.instructions?.saveForLater(ingredientKey: item.ingredientKey) : nil
+        // "1 tsp" in the amount column, "or 1 bouillon cube" under the name.
+        let split = RecipeFormat.splitOrAmount(item.amountText)
+        let note = RecipeFormat.cookNote(or: split.or, prep: item.prep)
         return Button {
             session.toggle(item, recipe: dish.recipe.id)
         } label: {
             row(
-                isChecked: isChecked, isQuiet: quiet, amount: item.amountText,
-                name: RecipeFormat.countedName(item.name, amount: item.amountText),
+                isChecked: isChecked, isQuiet: quiet, amount: split.amount,
+                name: RecipeFormat.countedName(item.name, amount: split.amount),
                 ingredientKey: item.ingredientKey
             ) {
-                if let prep = item.prep {
+                if let prep = note {
                     Text(verbatim: RecipeFormat.unbroken(prep))
                         .font(DS.Typography.subheadline)
                         .italic()
@@ -646,7 +655,7 @@ struct CookIngredientList: View {
         .accessibilityLabel(
             Text(
                 [
-                    item.amountText, RecipeFormat.countedName(item.name, amount: item.amountText), item.prep,
+                    split.amount, RecipeFormat.countedName(item.name, amount: split.amount), note,
                     item.isLeftOut ? nil : save?.short,
                 ].compactMap { $0 }
                     .joined(separator: " "))
@@ -686,13 +695,20 @@ struct CookIngredientList: View {
     private func ingredientRow(_ ingredient: CookIngredient) -> some View {
         let isChecked = session.isChecked(ingredient.id, recipe: dish.recipe.id)
         let save = dish.instructions?.saveForLater(ingredientKey: ingredient.ingredientKey)
+        let split = RecipeFormat.splitOrAmount(ingredient.amountText)
         return Button {
             session.toggle(ingredient, recipe: dish.recipe.id)
         } label: {
             row(
-                isChecked: isChecked, isQuiet: isChecked || ingredient.isLeftOut, amount: ingredient.amountText,
+                isChecked: isChecked, isQuiet: isChecked || ingredient.isLeftOut, amount: split.amount,
                 name: ingredient.shownName ?? ingredient.name, ingredientKey: ingredient.ingredientKey
             ) {
+                if let other = split.or {
+                    Text(verbatim: other)
+                        .font(DS.Typography.subheadline)
+                        .italic()
+                        .foregroundStyle(DS.Colors.secondaryText)
+                }
                 if ingredient.isLeftOut {
                     Text("You skip this")
                         .font(DS.Typography.caption)
@@ -709,7 +725,7 @@ struct CookIngredientList: View {
         .accessibilityIdentifier(QAMarkers.cookIngredient)
         .accessibilityLabel(
             Text(
-                [ingredient.amountText, ingredient.shownName ?? ingredient.name].compactMap { $0 }.joined(
+                [split.amount, ingredient.shownName ?? ingredient.name, split.or].compactMap { $0 }.joined(
                     separator: " "))
         )
         .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
@@ -1145,5 +1161,51 @@ private struct CookSwitcher: View {
             }
         }
         .listStyle(.insetGrouped)
+    }
+}
+
+/// The amount column: its words flow onto more lines inside the column, so a long amount wraps
+/// instead of pushing the name over (Hark's build 136 review, item 1). A single word wider than
+/// the column ("1 ½ Tbsp" at a large text size) widens it rather than breaking.
+struct CookAmountColumn: Layout {
+    var width: CGFloat
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = Self.lines(subviews.map { $0.sizeThatFits(.unspecified) }, width: width, spacing: spacing)
+        return CGSize(width: lines.width, height: lines.frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let lines = Self.lines(sizes, width: width, spacing: spacing)
+        for (subview, frame) in zip(subviews, lines.frames) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    /// Where each word goes, left-aligned lines filled in order, and the column's width.
+    nonisolated static func lines(_ sizes: [CGSize], width: CGFloat, spacing: CGFloat)
+        -> (width: CGFloat, frames: [CGRect])
+    {
+        let column = max(width, sizes.map(\.width).max() ?? 0)
+        var frames: [CGRect] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        for size in sizes {
+            if x > 0, x + spacing + size.width > column {
+                y += lineHeight
+                x = 0
+                lineHeight = 0
+            }
+            let start = x > 0 ? x + spacing : 0
+            frames.append(CGRect(x: start, y: y, width: size.width, height: size.height))
+            x = start + size.width
+            lineHeight = max(lineHeight, size.height)
+        }
+        return (column, frames)
     }
 }

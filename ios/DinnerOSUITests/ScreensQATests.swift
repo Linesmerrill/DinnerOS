@@ -284,7 +284,18 @@ final class ScreensQATests: XCTestCase {
             XCTAssertTrue(
                 picker.isSelected || (picker.value as? String)?.contains("elected") == true,
                 "Recipe page › \(kind): the \(tab) tab isn’t selected")
-            pinPicker(picker, in: app)
+            if tab == "Nutrition" {
+                // Where the app puts it when it's picked, the way a person sees it: a tab too
+                // short to pin the picker starts at the page's top, and pinning it by
+                // hand showed the room under it as a 220 pt blank band above Start Cooking on the
+                // Duo (Hark's build 136 review, item 8).
+                sleep(1)
+                let start = app.descendants(matching: .any)["qa.recipeTabStart"].firstMatch
+                print("QA-NOTE: \(kind) Nutrition start: \(start.exists ? start.label : "not reported")")
+                problems += checkBlankAboveBar(app, column: picker.frame, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
+            } else {
+                pinPicker(picker, in: app)
+            }
             if tab == "Ingredients" {
                 // The tab where the app puts it when it's picked with the picker pinned, the way
                 // a person sees it: a drag that pinned the picker could carry the list on past
@@ -1000,6 +1011,27 @@ final class ScreensQATests: XCTestCase {
                 steps.element(boundBy: steps.count - 1), what: "the last step", in: app, screen: screen
             ) { capture(app, settle: false) }
         }
+    }
+
+    /// The page's content reaches down to the bottom bar's fade: no blank band taller than a
+    /// fade and a row between the lowest text in the page's column and the bar (Hark's build 136
+    /// review, item 8).
+    @MainActor
+    private func checkBlankAboveBar(_ app: XCUIApplication, column: CGRect, screen: String) -> [String] {
+        let (barTop, barBottom) = barEdges(app)
+        let texts = app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex
+        let bottoms = texts.compactMap { element -> CGFloat? in
+            let frame = element.frame
+            guard !frame.isEmpty, frame.midX >= column.minX, frame.midX <= column.maxX,
+                frame.minY > barTop, frame.maxY <= barBottom + 1
+            else { return nil }
+            return frame.maxY
+        }
+        guard let lowest = bottoms.max() else { return [] }
+        let blank = barBottom - lowest
+        print("QA-INFO: \(screen): \(Int(blank)) pt from the lowest text to the bottom bar's fade")
+        guard blank > 100 else { return [] }
+        return ["\(screen): a \(Int(blank)) pt blank band above the bottom bar (the lowest text ends at \(Int(lowest)) pt)"]
     }
 
     /// The Duo's known starter-page band, as an expected failure that doesn't end the test:

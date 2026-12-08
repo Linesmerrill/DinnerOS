@@ -100,6 +100,19 @@ struct RecipeDetailView: View {
     /// The page has moved once to a stop where the next ingredient's name shows above the fade
     /// since it was last touched.
     @State private var peekSettled = false
+    /// The page has moved once to where the bottom bar's fade needs no solid band since it was
+    /// last touched (`textRestShift`). Set as it opens: the page never moves by itself then.
+    @State private var textSettled = true
+    /// A short tab was just moved to the page's top (`startShortTab`): until the page is next
+    /// dragged it keeps no room to pin the picker, so nothing settles it back onto the pin (an
+    /// SE's did, with the blank band under it).
+    @State private var shortTabAtTop = false
+    /// The page is on its way to the top for a short tab: the room to pin goes once it's there
+    /// (`shortTabAtTop`), not before, or the page stops at its shortened end on the way.
+    @State private var shortTabHeadingTop = false
+    /// A tab was just picked and hasn't been checked for being too short to pin the picker
+    /// (`RecipeDetailHeader.shortTabStartsAtTop`).
+    @State private var shortTabPending = false
     /// Moves the page to the end of the snap zone when a drag stops inside it (`settle`).
     @State private var scrollPosition = ScrollPosition(edge: .top)
     /// The one-line title's row under the bar's buttons.
@@ -312,6 +325,10 @@ struct RecipeDetailView: View {
         // once the page stops, it settles at the nearer end.
         .onScrollPhaseChange { _, phase, context in
             if phase == .interacting {
+                shortTabPending = false
+                shortTabHeadingTop = false
+                shortTabAtTop = false
+                textSettled = false
                 rowsSettled = false
                 peekSettled = false
             }
@@ -367,6 +384,14 @@ struct RecipeDetailView: View {
                 // fade height can do that, the page moves on to the nearest row where one can
                 // (Hark's build 123 review, round 11).
                 peekSettled = true
+                withAnimation(.snappy) {
+                    scrollPosition.dsScroll(toY: geometry.contentOffset.y + geometry.contentInsets.top + shift)
+                }
+            } else if !textSettled, let shift = textRestShift(geometry) {
+                // At rest no line sits where the bottom bar's fade needs a solid band to hide it:
+                // the page moves a little to where the usual fade cuts nothing (Hark's build 136
+                // review, item 12: a 40 pt band over "2x Chopped Chicken Breast" on an SE).
+                textSettled = true
                 withAnimation(.snappy) {
                     scrollPosition.dsScroll(toY: geometry.contentOffset.y + geometry.contentInsets.top + shift)
                 }
@@ -444,6 +469,17 @@ struct RecipeDetailView: View {
                 .qaMarker("qa.recipeEndRoom", label: "\(Int(Self.bottomPadding + endExtra))", isShown: true)
                 .allowsHitTesting(false)
         }
+        // Where a short tab starts (`shortTabStartsAtTop`), for the UI tests' log.
+        .overlay(alignment: .topTrailing) {
+            Color.clear.frame(width: 1, height: 1)
+                .qaMarker(
+                    "qa.recipeTabStart",
+                    label: "rest \(Int(restScrolled)) top \(Int(pinTop)) zone \(snapZone.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "none") "
+                        + "filler \(Int(sectionsMinHeight)) sections \(Int(sectionsHeight)) visible \(Int(visibleHeight)) "
+                        + "pending \(shortTabPending) atTop \(shortTabAtTop) heading \(shortTabHeadingTop)",
+                    isShown: true)
+                .allowsHitTesting(false)
+        }
         // The page has nothing to type in.
         .ignoresSafeArea(.keyboard)
         .background(DS.Colors.background)
@@ -461,6 +497,10 @@ struct RecipeDetailView: View {
         } action: { _, scroll in
             let offset = scroll.offset
             scrollState.offset = offset
+            if shortTabHeadingTop, let zone = snapZone, offset <= zone.lowerBound - 0.5 {
+                shortTabHeadingTop = false
+                shortTabAtTop = true
+            }
             // A move the page makes without a scroll (a tab picked) leaves it at rest somewhere
             // new: the fade follows.
             if isScrollIdle, abs(restScrolled - (offset + scroll.top)) > 0.25 {
@@ -524,7 +564,9 @@ struct RecipeDetailView: View {
         } action: {
             safeArea = $0
         }
-        .overlay(alignment: .bottom) { toast }
+        // Above the bottom bar, never over Pick a Day, Add to Week or Start Cooking (Hark's build
+        // 136 review, item 10).
+        .overlay(alignment: .bottom) { toast.padding(.bottom, planBarFrame.height) }
         // Over the bottom bar too, so a tap anywhere outside the menu closes it.
         .dsMenuPopover(isPresented: $showsMore, anchor: moreAnchor, items: moreItems)
         .onChange(of: showsCooking) { if showsCooking { showsMore = false } }
@@ -534,10 +576,27 @@ struct RecipeDetailView: View {
         // Duo, Serves 2 on Ingredients).
         .onChange(of: shownTab) {
             endExtra = 0
+            shortTabHeadingTop = false
+            shortTabAtTop = false
+            shortTabPending = true
+            // Once more after the new tab has laid out, should its height have been read before.
+            // And again while it hasn't reached the top: on an SE the first move was lost.
+            Task { @MainActor in
+                for delay in [150, 300, 600] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    startShortTab()
+                    if shortTabHeadingTop { scrollPosition.dsScroll(toY: 0) }
+                }
+            }
             guard let target = RecipeDetailHeader.tabStart(offset: scrollState.offset, zone: snapZone) else { return }
             rowsSettled = true
             scrollPosition.dsScroll(toY: target)
         }
+        // A tab too short to pin the picker by itself (Nutrition with no values) starts at the
+        // page's top instead: pinned, the room the page adds under it to let
+        // the picker pin showed as a blank band above Start Cooking (Hark's build 136 review,
+        // item 8: 220 pt on the Duo). Read once the new tab has laid out.
+        .onChange(of: sectionsHeight) { startShortTab() }
         .recipeDeletion($deleting, isPlanned: { _ in !plannedEntries.isEmpty }) { dismiss() }
         .fullScreenCover(isPresented: $showsCooking) {
             CookingView(start: cookMeal, meals: weekMeals)
@@ -707,6 +766,54 @@ struct RecipeDetailView: View {
             topSpan: ingredientHeaderBottom.map { rest.barTop - ($0 - floorScrolled) })
     }
 
+    /// A newly picked tab too short to pin the picker starts at the page's top
+    /// (`RecipeDetailHeader.shortTabStartsAtTop`).
+    private func startShortTab() {
+        guard shortTabPending,
+            RecipeDetailHeader.shortTabStartsAtTop(offset: scrollState.offset, zone: snapZone, filler: sectionsMinHeight)
+        else { return }
+        shortTabPending = false
+        shortTabHeadingTop = true
+        rowsSettled = true
+        // At once, like the move to the pin a tab change makes: animated, an SE's page never left
+        // the pin.
+        scrollPosition.dsScroll(toY: 0)
+    }
+
+    /// How far to move a page resting off the Ingredients tab where the bottom bar's fade needs a
+    /// solid part to hide a line (`RecipeDetailHeader.textRestShift`). Never past the picker's pin
+    /// back into the snap zone, and never to where a row rests part way under the picker.
+    private func textRestShift(_ geometry: ScrollGeometry) -> CGFloat? {
+        guard shownTab != .ingredients, planBarFrame.height > 1 else { return nil }
+        let offset = geometry.contentOffset.y
+        let top = geometry.contentInsets.top
+        let reachable = RecipeDetailHeader.reachable(
+            contentHeight: geometry.contentSize.height, containerHeight: geometry.containerSize.height,
+            bottomInset: geometry.contentInsets.bottom)
+        var low = -top
+        var high = reachable
+        if let zone = snapZone {
+            if offset >= zone.upperBound - 0.5 {
+                low = zone.upperBound
+            } else if offset <= zone.lowerBound + 0.5 {
+                high = min(zone.lowerBound, reachable)
+            } else {
+                return nil
+            }
+        }
+        guard low <= high else { return nil }
+        let scrolled = offset + top
+        let edge = rowFadeEdge
+        return RecipeDetailHeader.textRestShift(
+            blocks: restTexts.blocks(scrolled: scrolled), barTop: planBarFrame.minY - scrollGlobalTop,
+            usual: IngredientPeek.usualFade, allowed: (low - offset)...(high - offset),
+            maxShift: IngredientPeek.maxRestShift
+        ) { shift in
+            let rows = rowFrames.rows(scrolled: scrolled + shift)
+            return (DSRowEdgeFade.restingShift(rows: rows, barEdge: edge).map { abs($0) < 0.5 }) ?? true
+        }
+    }
+
     /// How far to move a page resting on the Ingredients tab, picker pinned, where no fade height
     /// shows the next row's name above the fade (`IngredientPeek.restShift`). `nil` when it's
     /// fine, or no stop nearby is better.
@@ -758,7 +865,8 @@ struct RecipeDetailView: View {
 
     /// The least height for the picker and the sections under it (`RecipeDetailHeader.sectionsMinHeight`).
     private var sectionsMinHeight: CGFloat {
-        RecipeDetailHeader.sectionsMinHeight(
+        if shortTabAtTop { return 0 }
+        return RecipeDetailHeader.sectionsMinHeight(
             sectionsTop: pickerContentTop, sectionsHeight: sectionsHeight, bottomPadding: Self.bottomPadding + endExtra,
             visibleHeight: visibleHeight, pinLine: pinLine, zone: snapZone)
     }
@@ -1544,6 +1652,42 @@ enum RecipeDetailHeader {
     nonisolated static func tabStart(offset: CGFloat, zone: ClosedRange<CGFloat>?) -> CGFloat? {
         guard let zone, offset > zone.upperBound + 0.5 else { return nil }
         return zone.upperBound
+    }
+
+    /// How far to move a page at rest (positive moves its content up) so the bottom bar's usual
+    /// fade, `usual` tall over `barTop`, needs no solid part to hide a line of `blocks` (on the
+    /// screen): the nearest place, within `maxShift` and `allowed`, where each line is whole above
+    /// the fade or under the bar, and `isFine` (the rows under the picker) holds. `nil` when it's
+    /// fine already or no such place is near.
+    nonisolated static func textRestShift(
+        blocks: [DSRestText.Block], barTop: CGFloat, usual: CGFloat, allowed: ClosedRange<CGFloat>,
+        maxShift: CGFloat, isFine: (CGFloat) -> Bool
+    ) -> CGFloat? {
+        func clean(_ shift: CGFloat) -> Bool {
+            let moved = blocks.map { $0.moved(by: -shift) }
+            let spared = DSRestText.sparing(
+                fadeTop: barTop - usual, solidFrom: barTop, blocks: moved, highestSolid: barTop - DSRestText.maxSolid)
+            return spared.solidFrom >= barTop - 0.5
+        }
+        guard !clean(0) else { return nil }
+        let heads = blocks.flatMap(DSRestText.heads)
+        // Each line brought whole above the fade, or down to the bar's edge, a little clear.
+        let candidates = heads.flatMap { [$0.upperBound - (barTop - usual) + 0.5, $0.lowerBound - barTop - 0.5] }
+        return
+            candidates
+            .filter { abs($0) > 0.5 && abs($0) <= maxShift && allowed.contains($0) }
+            .sorted { abs($0) < abs($1) }
+            .first { clean($0) && isFine($0) }
+    }
+
+    /// Whether a newly picked tab that can't pin the picker by itself starts at the page's top:
+    /// when the page needs `filler` room at its end to pin the picker (`sectionsMinHeight`) and
+    /// rests past the zone's start. Pinned, the filler showed as a blank band above the bottom
+    /// bar (Hark's build 136 review, item 8). Not the zone's start: there an SE's bar comes and
+    /// goes, the zone moves with it, and the page settled back on the pin.
+    nonisolated static func shortTabStartsAtTop(offset: CGFloat, zone: ClosedRange<CGFloat>?, filler: CGFloat) -> Bool {
+        guard let zone, filler > 0.5 else { return false }
+        return offset > zone.lowerBound + 0.5
     }
 
     /// The room between the photo and the large title (the title's top padding): where the
