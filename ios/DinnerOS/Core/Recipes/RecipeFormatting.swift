@@ -261,6 +261,112 @@ nonisolated enum RecipeFormat {
         return unit.isEmpty ? quantity : "\(quantity) \(unit)"
     }
 
+    // MARK: Counted names
+
+    /// `name` as it reads after a bare count (`amount` with no unit): plural above one, so "2"
+    /// over "Red Onion" reads "Red Onions" (Hark's recipe proofread: 637 lines like "2 Lime").
+    /// Only the last word of the name changes; a note after ", " stays. A name the count
+    /// doesn't make plural ("Broccoli", "Naan Bread"), one already plural, and an amount with a
+    /// unit ("2 cans", "1 jar") keep the name as it is.
+    static func countedName(_ name: String, amount: String?) -> String {
+        guard let amount, let value = bareCount(amount), value > 1 else { return name }
+        let head: Substring
+        let tail: Substring
+        if let comma = name.range(of: ", ") {
+            (head, tail) = (name[..<comma.lowerBound], name[comma.lowerBound...])
+        } else {
+            (head, tail) = (Substring(name), "")
+        }
+        let lastStart = head.lastIndex(of: " ").map { head.index(after: $0) } ?? head.startIndex
+        let last = String(head[lastStart...])
+        guard let plural = plural(last) else { return name }
+        return String(head[..<lastStart]) + plural + tail
+    }
+
+    /// The number in an amount that is only a number ("2", "1½", "1 1/2", "0.5"), or `nil` when
+    /// it has a unit or other words.
+    static func bareCount(_ amount: String) -> Double? {
+        let glyphs: [Character: Double] = [
+            "½": 0.5, "⅓": 1.0 / 3, "⅔": 2.0 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625,
+            "⅞": 0.875, "⅕": 0.2, "⅖": 0.4, "⅗": 0.6, "⅘": 0.8, "⅙": 1.0 / 6, "⅚": 5.0 / 6,
+        ]
+        let text = amount.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+        var total = 0.0
+        for part in text.split(separator: " ") {
+            var digits = ""
+            var glyph = 0.0
+            for character in part {
+                if let value = glyphs[character] {
+                    guard glyph == 0 else { return nil }
+                    glyph = value
+                } else if character.isASCII, character.isNumber || character == "." || character == "/" {
+                    guard glyph == 0 else { return nil }
+                    digits.append(character)
+                } else {
+                    return nil
+                }
+            }
+            if digits.contains("/") {
+                let pieces = digits.split(separator: "/")
+                guard pieces.count == 2, let top = Double(pieces[0]), let bottom = Double(pieces[1]), bottom > 0
+                else { return nil }
+                total += top / bottom
+            } else if !digits.isEmpty {
+                guard let number = Double(digits) else { return nil }
+                total += number
+            }
+            total += glyph
+        }
+        return total
+    }
+
+    /// The plural of one word of an ingredient name, or `nil` when it stays as it is: a word
+    /// that's already plural, one a count doesn't make plural, or one in capitals ("BBQ").
+    static func plural(_ word: String) -> String? {
+        let lower = word.lowercased()
+        guard let lastLetter = word.last, lastLetter.isLetter, word.contains(where: \.isLowercase) else { return nil }
+        // The part after a hyphen decides: "Demi-Baguette" reads "Demi-Baguettes".
+        let key = lower.split(separator: "-").last.map(String.init) ?? lower
+        if unchangedByCount.contains(key) { return nil }
+        if let irregular = irregularPlurals[key] {
+            return String(word.dropLast(key.count)) + matchCase(irregular, to: String(word.suffix(key.count)))
+        }
+        if key.hasSuffix("s") && !key.hasSuffix("ss") { return nil }
+        if ["s", "sh", "ch", "x", "z"].contains(where: { key.hasSuffix($0) }) { return word + "es" }
+        if key.hasSuffix("y"), key.count > 1,
+            let before = key.dropLast().last, !"aeiou".contains(before)
+        {
+            return String(word.dropLast()) + "ies"
+        }
+        return word + "s"
+    }
+
+    /// `plural` in the capitals of `original`: "Leaf" reads "Leaves".
+    private static func matchCase(_ plural: String, to original: String) -> String {
+        guard let first = original.first, first.isUppercase else { return plural }
+        return plural.prefix(1).uppercased() + plural.dropFirst()
+    }
+
+    /// Names a count doesn't make plural: a count of these means heads, loaves or packs.
+    private static let unchangedByCount: Set<String> = [
+        "asparagus", "arugula", "basil", "beef", "bread", "broccoli", "broccolini", "butter", "cauliflower", "celery",
+        "cheese", "chicken", "cilantro", "cod", "corn", "couscous", "cream", "crisp", "crunch", "demi-glace", "glace",
+        "dill", "farro", "feta", "fish", "flour", "garlic", "ginger", "gnocchi", "granola", "gyoza", "honey", "hummus",
+        "kale", "kimchi", "ketchup", "lettuce", "mayonnaise", "mayo", "meat", "milk", "mint", "mix", "mozzarella",
+        "mustard", "naan", "oil", "orzo", "parmesan", "parsley", "pasta", "penne", "pesto", "pork", "quinoa", "ramen",
+        "rice", "ricotta", "rigatoni", "salmon", "salsa", "salt", "sauce", "seasoning", "shrimp", "slaw", "spaghetti",
+        "spinach", "squash", "stock", "sugar", "tilapia", "tofu", "udon", "vinegar", "water", "yogurt", "zest",
+        "paste", "jam", "juice", "ciabatta", "focaccia", "sushi", "kielbasa", "chorizo", "prosciutto", "bacon",
+        "sriracha", "tahini", "thyme", "rosemary", "oregano", "sage", "tarragon", "chives", "polenta", "risotto",
+    ]
+
+    private static let irregularPlurals: [String: String] = [
+        "leaf": "leaves", "loaf": "loaves", "half": "halves", "knife": "knives", "tomato": "tomatoes",
+        "potato": "potatoes", "mango": "mangoes", "avocado": "avocados", "jalapeño": "jalapeños",
+        "jalapeno": "jalapenos", "chili": "chilies", "chile": "chiles", "radish": "radishes",
+    ]
+
     // MARK: Other values
 
     /// The minutes to show for a recipe. The API's `cookMinutes` wins because sources report
@@ -322,6 +428,16 @@ nonisolated struct IngredientLine: Equatable, Sendable, Identifiable {
     var nameWithNote: String {
         guard let note, !note.isEmpty else { return name }
         return "\(name), \(note)"
+    }
+
+    /// The name as it reads under its amount: plural after a bare count above one ("2" over
+    /// "Red Onions"). `name` stays as the recipe has it, for matching.
+    var shownName: String { RecipeFormat.countedName(name, amount: amount) }
+
+    /// `shownName` with the note: "Red Onions, sliced".
+    var shownNameWithNote: String {
+        guard let note, !note.isEmpty else { return shownName }
+        return "\(shownName), \(note)"
     }
 }
 

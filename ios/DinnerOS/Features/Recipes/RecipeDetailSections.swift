@@ -755,7 +755,7 @@ struct IngredientRow: View {
     /// review, round 12). The taller row's own height and name decide where the rows after it
     /// rest (`IngredientPeek.Shape.settled`).
     private var name: some View {
-        nameText(RecipeFormat.displayName(line.nameWithNote), font: .headline)
+        nameText(RecipeFormat.displayName(line.shownNameWithNote), font: .headline)
             .fixedSize(horizontal: false, vertical: true)
     }
 

@@ -23,6 +23,9 @@ nonisolated struct CookIngredient: Equatable, Sendable, Identifiable {
     /// What the household mixes it from, when it's a sauce or blend made at home: "1 tsp
     /// Chili Powder".
     var components: [String] = []
+    /// The name as it reads after its amount: "2 Red Onions" (`IngredientLine.shownName`).
+    /// `nil` shows `name`.
+    var shownName: String? = nil
 
     func componentID(_ index: Int) -> String { "\(id)#mix\(index)" }
 }
@@ -72,7 +75,7 @@ nonisolated enum CookChecklist {
             return CookIngredient(
                 id: state.id, name: state.line.name, amountText: state.line.amount, imageURL: state.line.imageURL,
                 isLeftOut: state.isLeftOut, ingredientKey: state.ingredientKey, parts: parts.count >= 2 ? parts : [],
-                components: state.isLeftOut ? [] : state.component?.parts ?? [])
+                components: state.isLeftOut ? [] : state.component?.parts ?? [], shownName: state.line.shownName)
         }
     }
 

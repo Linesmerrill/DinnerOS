@@ -623,7 +623,8 @@ struct CookIngredientList: View {
             session.toggle(item, recipe: dish.recipe.id)
         } label: {
             row(
-                isChecked: isChecked, isQuiet: quiet, amount: item.amountText, name: item.name,
+                isChecked: isChecked, isQuiet: quiet, amount: item.amountText,
+                name: RecipeFormat.countedName(item.name, amount: item.amountText),
                 ingredientKey: item.ingredientKey
             ) {
                 if let prep = item.prep {
@@ -644,7 +645,7 @@ struct CookIngredientList: View {
         .accessibilityIdentifier(QAMarkers.cookIngredient)
         .accessibilityLabel(
             Text(
-                [item.amountText, item.name, item.prep, item.isLeftOut ? nil : save?.short].compactMap { $0 }
+                [item.amountText, RecipeFormat.countedName(item.name, amount: item.amountText), item.prep, item.isLeftOut ? nil : save?.short].compactMap { $0 }
                     .joined(separator: " "))
         )
         .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
@@ -687,7 +688,7 @@ struct CookIngredientList: View {
         } label: {
             row(
                 isChecked: isChecked, isQuiet: isChecked || ingredient.isLeftOut, amount: ingredient.amountText,
-                name: ingredient.name, ingredientKey: ingredient.ingredientKey
+                name: ingredient.shownName ?? ingredient.name, ingredientKey: ingredient.ingredientKey
             ) {
                 if ingredient.isLeftOut {
                     Text("You skip this")
@@ -704,7 +705,7 @@ struct CookIngredientList: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier(QAMarkers.cookIngredient)
         .accessibilityLabel(
-            Text([ingredient.amountText, ingredient.name].compactMap { $0 }.joined(separator: " "))
+            Text([ingredient.amountText, ingredient.shownName ?? ingredient.name].compactMap { $0 }.joined(separator: " "))
         )
         .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
     }
