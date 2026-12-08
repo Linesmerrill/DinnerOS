@@ -62,15 +62,15 @@ struct Build136ReviewTests {
 
     // MARK: Item 8: a short tab picked with the picker pinned
 
-    @Test func aTabTooShortToPinStartsWithTheTitleUnderTheBar() {
+    @Test func aTabTooShortToPinStartsAtThePageTop() {
         let zone: ClosedRange<CGFloat> = 200...500
-        #expect(RecipeDetailHeader.shortTabStart(offset: 500, zone: zone, filler: 300) == 200)
+        #expect(RecipeDetailHeader.shortTabStartsAtTop(offset: 500, zone: zone, filler: 300))
         // Tall enough: it stays pinned.
-        #expect(RecipeDetailHeader.shortTabStart(offset: 500, zone: zone, filler: 0) == nil)
+        #expect(!RecipeDetailHeader.shortTabStartsAtTop(offset: 500, zone: zone, filler: 0))
         // Already at or above the title: it stays put.
-        #expect(RecipeDetailHeader.shortTabStart(offset: 200, zone: zone, filler: 300) == nil)
-        #expect(RecipeDetailHeader.shortTabStart(offset: 50, zone: zone, filler: 300) == nil)
-        #expect(RecipeDetailHeader.shortTabStart(offset: 500, zone: nil, filler: 300) == nil)
+        #expect(!RecipeDetailHeader.shortTabStartsAtTop(offset: 200, zone: zone, filler: 300))
+        #expect(!RecipeDetailHeader.shortTabStartsAtTop(offset: 50, zone: zone, filler: 300))
+        #expect(!RecipeDetailHeader.shortTabStartsAtTop(offset: 500, zone: nil, filler: 300))
     }
 
     // MARK: Item 12: a solid band over a Customize choice

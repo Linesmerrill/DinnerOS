@@ -283,10 +283,12 @@ final class ScreensQATests: XCTestCase {
                 "Recipe page › \(kind): the \(tab) tab isn’t selected")
             if tab == "Nutrition" {
                 // Where the app puts it when it's picked, the way a person sees it: a tab too
-                // short to pin the picker starts with the title under the bar, and pinning it by
+                // short to pin the picker starts at the page's top, and pinning it by
                 // hand showed the room under it as a 220 pt blank band above Start Cooking on the
                 // Duo (Hark's build 136 review, item 8).
                 sleep(1)
+                let start = app.descendants(matching: .any)["qa.recipeTabStart"].firstMatch
+                print("QA-NOTE: \(kind) Nutrition start: \(start.exists ? start.label : "not reported")")
                 problems += checkBlankAboveBar(app, column: picker.frame, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
             } else {
                 pinPicker(picker, in: app)
