@@ -746,6 +746,10 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		// servings)"): that share is the amount here, not the recipe's total,
 		// which belongs on the ingredient list.
 		keepsName := !m.substituted || m.display == m.name
+		// "top each patty with gouda", "1 TBSP glaze each": an amount for
+		// one piece, which never grows with the servings.
+		each, eachItem := perPiece(runes, i, i+length)
+		statedEach := false
 		if stated, statedLen, ok := statedAmount(plain); ok && !ranged && !shownBefore && keepsName && !m.swapped {
 			if amounts.found != nil {
 				amounts.found[hit] = true
@@ -758,6 +762,8 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			switch {
 			case hasOther && amounts.servings == otherSize:
 				stated = other
+			case each:
+				statedEach = true
 			case amounts.servings == amounts.base || amounts.base == 0:
 			case m.baseAmount != nil && m.amount != nil &&
 				m.amount.Unit == m.baseAmount.Unit && !m.baseAmount.Quantity.IsZero():
@@ -794,6 +800,11 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			amount = nil
 		}
 		lowerBefore := strings.ToLower(before)
+		eachAll := false
+		if each && !statedEach && amount != nil && amount == m.amount {
+			amount = pieceShare(m.amount, eachItem, amounts.servings)
+			part, eachAll = amount != nil, amount != nil
+		}
 		for _, w := range relativeWords {
 			if endsWithWord(lowerBefore, w) {
 				amount = nil
@@ -1006,6 +1017,10 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			} else if !readiesOnly(lowerBefore) {
 				unknownHere[hit] = true
 			}
+		}
+		if eachAll && !remaining {
+			// One per piece is all of it.
+			usedHere[hit] = m.amount.Quantity.Rat()
 		}
 		movePrep := prep != "" && amount != nil && inText && amount.Unit != "wedge"
 		if !movePrep {
