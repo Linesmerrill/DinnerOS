@@ -72,9 +72,9 @@ var (
 	EquipmentOptions = []Option{
 		{Value: "smoker", Label: "Smoker", Description: "Whole or large cuts of chicken, pork, beef, or turkey"},
 		{Value: "grill", Label: "Grill"},
-		{Value: "air-fryer", Label: "Air fryer"},
-		{Value: "slow-cooker", Label: "Slow cooker"},
-		{Value: "pressure-cooker", Label: "Instant Pot or pressure cooker"},
+		{Value: "air-fryer", Label: "Air Fryer"},
+		{Value: "slow-cooker", Label: "Slow Cooker"},
+		{Value: "pressure-cooker", Label: "Instant Pot or Pressure Cooker"},
 	}
 	NoveltyOptions = []Option{
 		{Value: "favorites", Label: "Mostly favorites", Description: "Stick to meals we know we like"},
