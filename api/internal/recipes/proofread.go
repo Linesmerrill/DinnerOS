@@ -42,6 +42,9 @@ func ProofAt(r Recipe, servings int) ProofRecord {
 			line = ing.Amount.Text() + " " + ing.Name
 		}
 		rec.Ingredients = append(rec.Ingredients, line)
+		if m := kitSentRe.FindString(line); m != "" {
+			rec.Flags = append(rec.Flags, fmt.Sprintf("ingredient %d: meal kit wording: %s", ing.Index+1, m))
+		}
 	}
 	for i, st := range in.Steps {
 		rec.Steps = append(rec.Steps, st.Text)
@@ -160,6 +163,9 @@ func StepProblems(text string) []string {
 	}
 	if m := spaceCommaRe.FindString(text); m != "" {
 		out = append(out, "spacing: "+strings.ReplaceAll(m, " ", "·"))
+	}
+	if m := kitSentRe.FindString(text); m != "" {
+		out = append(out, "meal kit wording: "+m)
 	}
 	return out
 }

@@ -55,3 +55,23 @@ func TestCuisinePhotoReachesJSON(t *testing.T) {
 		t.Errorf("imageUrl = %q", out[0].ImageURL)
 	}
 }
+
+// Hark's build 136 review: "Good for" labels are title case, like the
+// appliance names on the box.
+func TestEquipmentLabelsAreTitleCase(t *testing.T) {
+	want := map[string]string{
+		"smoker":          "Smoker",
+		"grill":           "Grill",
+		"air-fryer":       "Air Fryer",
+		"slow-cooker":     "Slow Cooker",
+		"pressure-cooker": "Instant Pot or Pressure Cooker",
+	}
+	if len(EquipmentOptions) != len(want) {
+		t.Fatalf("equipment options = %d, want %d", len(EquipmentOptions), len(want))
+	}
+	for value, label := range want {
+		if got := optionLabel(EquipmentOptions, value); got != label {
+			t.Errorf("label for %q = %q, want %q", value, got, label)
+		}
+	}
+}
