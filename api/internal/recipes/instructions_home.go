@@ -78,6 +78,12 @@ var prepWords = map[string]bool{
 	"thawed": true, "torn": true, "mashed": true, "whisked": true, "pitted": true,
 	"cored": true, "trimmed": true, "julienned": true, "smashed": true,
 	"finely": true, "thinly": true, "roughly": true, "coarsely": true, "freshly": true, "lightly": true,
+	// Words that say which kind or how it comes, between a card's amount and
+	// the name ("1 TBSP plain butter"): the amount before them is the step's
+	// own (Merrill, Dec 7 2026: "Melt 1 Tbsp plain 2 Tbsp butter").
+	"plain": true, "unsalted": true, "salted": true, "cold": true, "fresh": true, "dried": true,
+	"large": true, "small": true, "medium": true, "whole": true, "extra-virgin": true,
+	"room-temperature": true, "packed": true, "heaping": true, "level": true,
 }
 
 // trailingPrepLen is how many runes at the end of text are those words and
