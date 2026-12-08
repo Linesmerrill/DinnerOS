@@ -155,9 +155,17 @@ final class StoreScreenshotsQATests: XCTestCase {
                 app.swipeDown()
             }
         }
-        // Done closes the timer first, then cooking.
+        // Done closes the timer first, then cooking. Leaving stops the timer: it's the
+        // household's for the day, and one left running rang over every later cooking check
+        // (build 132 matrix).
         for _ in 0..<3 where !app.buttons["Start Cooking"].firstMatch.exists {
-            if app.buttons["Done"].firstMatch.waitForExistence(timeout: 3) { app.buttons["Done"].firstMatch.tap() }
+            let stopAndLeave = app.buttons["Stop Timers and Leave"].firstMatch
+            if stopAndLeave.exists {
+                stopAndLeave.tap()
+            } else if app.buttons["Done"].firstMatch.waitForExistence(timeout: 3) {
+                app.buttons["Done"].firstMatch.tap()
+                if stopAndLeave.waitForExistence(timeout: 2) { stopAndLeave.tap() }
+            }
             sleep(1)
         }
         sleep(1)

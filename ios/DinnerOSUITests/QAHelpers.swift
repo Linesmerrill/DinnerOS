@@ -709,7 +709,24 @@ extension XCTestCase {
         let help = app.buttons["How the Cooking Screen Works"].firstMatch
         guard help.waitForExistence(timeout: 10) else { return false }
         let title = app.staticTexts.matching(NSPredicate(format: "label == %@", recipe)).firstMatch
-        return title.waitForExistence(timeout: 5) && !app.staticTexts["Welcome to Cooking with DinnerOS"].exists
+        guard title.waitForExistence(timeout: 5), !app.staticTexts["Welcome to Cooking with DinnerOS"].exists else {
+            return false
+        }
+        stopRingingTimers(app)
+        return true
+    }
+
+    /// The kitchen's timers are the household's for the day, on every device: one left ringing by
+    /// another run (the store screenshots' Heat Pan, build 132 matrix) sits over the lower third
+    /// of the cooking screen, where the checks' drags start, and the list never moved. Stopped
+    /// here as a cook would, so the screen is the recipe's own.
+    @MainActor
+    func stopRingingTimers(_ app: XCUIApplication) {
+        let stop = app.buttons.matching(NSPredicate(format: "label == 'Stop'")).firstMatch
+        for _ in 0..<5 where stop.exists && stop.isHittable {
+            stop.tap()
+            sleep(1)
+        }
     }
 
     /// The keyboard is up; tapping outside the field must put it away.
