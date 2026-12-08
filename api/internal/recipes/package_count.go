@@ -43,7 +43,11 @@ func packageOf(name string) string {
 // packageAmount writes a count in its container: "1 packet", "2 cans".
 func packageAmount(m Measure, container string) string {
 	if m.Quantity.Cmp(ingredients.NewQuantity(1, 1)) > 0 {
-		container += "s"
+		if strings.HasSuffix(container, "x") {
+			container += "es" // "2 boxes"
+		} else {
+			container += "s"
+		}
 	}
 	return m.Quantity.Format() + " " + container
 }
@@ -66,10 +70,19 @@ func listedPackageOf(name string) string {
 			return ""
 		}
 	}
-	for _, p := range packageWords {
+	for _, p := range append(listedPackageWords, packageWords...) {
 		if head == p.word || strings.HasSuffix(head, " "+p.word) {
 			return p.container
 		}
 	}
 	return ""
+}
+
+// listedPackageWords are packed things a card counts that only the list
+// names on its own line ("1 Microwavable Rice", "2 Croutons"). Corn stays a
+// bare count: a card's "1 Corn" may be an ear or a can.
+var listedPackageWords = []struct{ word, container string }{
+	{"microwavable rice", "packet"}, {"microwaveable rice", "packet"}, {"jasmine rice", "packet"},
+	{"grain blend", "packet"}, {"herb blend", "packet"}, {"fresh noodles", "packet"}, {"lentils", "packet"},
+	{"croutons", "bag"}, {"raisins", "box"}, {"milk", "carton"},
 }
