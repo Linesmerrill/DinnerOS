@@ -222,6 +222,7 @@ final class ScreensQATests: XCTestCase {
         // The results, loaded: no gray loading card in the screenshot.
         _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", recipe)).firstMatch
             .waitForExistence(timeout: 10)
+        waitForKeyboardToSettle(app)
         snap(app, "Menu › search typed, \(kind) (\(mode))")
         problems += MenuQAChecks.checkSearchAddAtMargin(
             app, recipe: recipe, screen: "Menu › search typed, \(kind) (\(mode))")
@@ -542,9 +543,10 @@ final class ScreensQATests: XCTestCase {
         // Back from a recipe found by search, the search keyboard comes back over the tab bar.
         // Done above it must put it away. After the imported recipe, as when both were one test.
         if kind == "imported", app.keyboards.firstMatch.exists {
+            waitForKeyboardToSettle(app)
             snap(app, "Menu › search keyboard (\(mode))")
             let done = app.buttons["MenuSearchDone"].firstMatch
-            if done.exists { done.tap() }
+            if done.waitForExistence(timeout: 3) { done.tap() }
             if !waitGone(app.keyboards.firstMatch) {
                 problems.append("Menu › search: no way to put the keyboard away")
             }

@@ -278,16 +278,4 @@ final class QuickActionQATests: XCTestCase {
     /// The meal search's own Done (`MenuSearchDone.identifier` in the app).
     static let searchDone = "MenuSearchDone"
 
-    /// Waits until the keyboard has stopped moving, so the shot shows it in place and the field's
-    /// caret drawn (the shot was once taken mid-rise: Hark's build 136 review, item 3).
-    @MainActor
-    private func waitForKeyboardToSettle(_ app: XCUIApplication) {
-        var last = CGRect.null
-        for _ in 0..<20 {
-            let frame = app.keyboards.firstMatch.frame
-            if !frame.isEmpty, frame == last { break }
-            last = frame
-            usleep(300_000)
-        }
-    }
 }

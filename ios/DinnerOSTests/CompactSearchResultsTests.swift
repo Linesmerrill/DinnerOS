@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import DinnerOS
@@ -44,5 +45,18 @@ struct MenuSearchDoneTests {
         #expect(!MenuSearchDone.shows(focused: true, keyboardUp: false))
         #expect(!MenuSearchDone.shows(focused: false, keyboardUp: false))
         #expect(MenuSearchDone.identifier == "MenuSearchDone")
+    }
+
+    @Test func doneRestsOnTheKeyboardsTop() {
+        // The Duo's cover screen, 678 points tall, the keyboard's top at 374.
+        #expect(MenuSearchDone.room(keyboardTop: 374, viewTop: 0) == 374)
+        #expect(MenuSearchDone.room(keyboardTop: 374, viewTop: 100) == 274)
+        #expect(MenuSearchDone.room(keyboardTop: 50, viewTop: 100) == 0)
+        let keyboard = CGRect(x: 0, y: 374, width: 466, height: 304)
+        #expect(MenuSearchDone.keyboardTop(frame: keyboard, screenHeight: 678) == 374)
+        // A hardware keyboard: the software one ends below the screen, so no Done floats.
+        let offScreen = CGRect(x: 0, y: 678, width: 466, height: 304)
+        #expect(MenuSearchDone.keyboardTop(frame: offScreen, screenHeight: 678) == nil)
+        #expect(MenuSearchDone.keyboardTop(frame: .zero, screenHeight: 678) == nil)
     }
 }
