@@ -35,7 +35,7 @@ jobs:
         with:
           name: recipe-proofread-export
           path: export/
-          retention-days: 30
+          retention-days: 1
       - name: Delete the draft release
         if: always()
-        run: gh release delete "$RELEASE" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+        run: gh release delete "$RELEASE" --repo "$GITHUB_REPOSITORY" --yes

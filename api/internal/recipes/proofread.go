@@ -27,6 +27,11 @@ type ProofRecord struct {
 // serving size, with no household choices applied, and checks every line.
 func Proof(r Recipe) ProofRecord {
 	servings, _ := instructionServings(r, "")
+	return ProofAt(r, servings)
+}
+
+// ProofAt is Proof at one of the recipe's serving sizes.
+func ProofAt(r Recipe, servings int) ProofRecord {
 	in := Annotate(r, servings, nil, false)
 	rec := ProofRecord{ID: r.ID, HouseholdID: r.HouseholdID, SourceType: r.Source, Title: r.Name, Servings: servings}
 	for _, ing := range in.Ingredients {
@@ -42,10 +47,15 @@ func Proof(r Recipe) ProofRecord {
 			rec.Flags = append(rec.Flags, fmt.Sprintf("step %d: %s", i+1, f))
 		}
 	}
-	for i, ing := range r.Ingredients {
-		for _, a := range ing.Amounts {
-			if a.Servings == servings && measuringUnits[a.Unit] && strings.TrimSpace(a.Quantity) == "" && !toTaste(ing.Name) {
-				rec.Flags = append(rec.Flags, fmt.Sprintf("ingredient %d: %s has a unit and no amount", i+1, ing.Name))
+	// A line the app shows with no amount though the card measures it.
+	for _, ing := range in.Ingredients {
+		if ing.Amount != nil || ing.Index >= len(r.Ingredients) || toTaste(ing.Name) {
+			continue
+		}
+		for _, a := range r.Ingredients[ing.Index].Amounts {
+			if a.Servings == servings && measuringUnits[a.Unit] {
+				rec.Flags = append(rec.Flags, fmt.Sprintf("ingredient %d: %s shows no amount", ing.Index+1, ing.Name))
+				break
 			}
 		}
 	}
@@ -63,7 +73,7 @@ var (
 	servingsNoteRe = regexp.MustCompile(`(?i)\([^)]*\bfor \d+ servings?\)|\(\s*` + proofNum + `\s*` + proofUnit + `\s*\)`)
 	danglingUnitRe = regexp.MustCompile(`(?:^|[^\d½¼¾⅓⅔⅛⅜⅝⅞\s]\s+|[.,;:]\s+)(Tbsp|tbsp|TBSP|tsp|TSP|tablespoons?|teaspoons?|oz)\b`)
 	listWordRe     = regexp.MustCompile(`(?i)\b(and|or|then|with|plus|to|into|in|of)\b|[,;]`)
-	unitArticleRe  = regexp.MustCompile(`(?i)\b(a|an|another|each|per|one|half a|of a|the)\s+` + proofUnit + `\b`)
+	unitArticleRe  = regexp.MustCompile(`(?i)\b(a|an|another|each|per|one|half a|of a|the|several|few|some|two|three|more)\s+` + proofUnit + `\b`)
 )
 
 // toTaste are the lines a card lists without an amount on purpose.
