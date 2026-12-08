@@ -1,0 +1,41 @@
+name: Recipe proofread export
+
+# Every recipe as the app shows it, for Hark to proofread line by line (Merrill, Dec 7 2026).
+# The JSONL is made locally with api/cmd/proofread (read only), zipped, put on a temporary draft
+# release (drafts are only visible to the repo's collaborators), and this workflow publishes it as
+# the artifact recipe-proofread-export and deletes the draft. Nothing is committed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Tag of the draft release holding the zip"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    name: Upload recipe-proofread-export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - name: Check the input
+        run: '[[ "$RELEASE" =~ ^recipe-proofread-[0-9]+$ ]] || { echo "unexpected release tag"; exit 1; }'
+      - name: Download the zip
+        run: |
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '*.zip' --dir zip
+          mkdir export && unzip -q zip/*.zip -d export && ls -l export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recipe-proofread-export
+          path: export/
+          retention-days: 30
+      - name: Delete the draft release
+        if: always()
+        run: gh release delete "$RELEASE" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
