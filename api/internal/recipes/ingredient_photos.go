@@ -86,6 +86,15 @@ var wrongFoodPhotos = map[string][]string{
 	"64b6744fd4684302b8753e64": {"grape tomato", "grape tomatoes", "cherry tomato", "cherry tomatoes"},
 }
 
+// gonePhotos are catalog photos the photo server no longer has: it answers
+// with a short XML error instead of an image, so the app drew the row's
+// letter. They are dropped like a dish photo, and keyPhotos fills in where it
+// can. The catalog's Vegetable Oil file is gone (Hark's build 136 review: the
+// starter stir-fry's Vegetable Oil showed a "V").
+var gonePhotos = map[string]bool{
+	"5566d4f94dab715a078b4568": true, // vegetable oil
+}
+
 // catalogPhotoBase is where the meal kit's catalog keeps its ingredient photos.
 const catalogPhotoBase = "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/ingredient/"
 
@@ -109,6 +118,12 @@ var keyPhotos = map[string]string{
 	"pork chop":         "554a3a04fd2cb9324b8b456e-d68749c2.png",
 	"pork chops":        "554a3a04fd2cb9324b8b456e-d68749c2.png",
 	"tofu":              "68d57d91d232ff05cfc441d1-8909ca87.png",
+	// The catalog's Vegetable Oil file is gone (gonePhotos): its Cooking Oil
+	// photo is a dish of the same plain oil (Hark's build 136 review).
+	"vegetable oil": cookingOilPhoto,
+	"canola oil":    cookingOilPhoto,
+	"neutral oil":   cookingOilPhoto,
+	"cooking oil":   cookingOilPhoto,
 	// Every protein a recipe can be swapped to (customize's table), so a swap never shows letters
 	// where its photo goes (build 123 round 9 sweep: Ground Turkey on a catalog copy without its
 	// photo). Production's catalog photos; the catalog has none of sirloin or cod and none stored
@@ -144,6 +159,8 @@ var keyPhotos = map[string]string{
 	"pine nut":          pineNutsPhoto,
 	"toasted pine nuts": pineNutsPhoto,
 }
+
+const cookingOilPhoto = "606db3ad4f75e662fe596b59-3600be54.png"
 
 const pineNutsPhoto = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/P_armandii_nuts.jpg/500px-P_armandii_nuts.jpg"
 
@@ -197,7 +214,7 @@ func IngredientPhoto(raw string) string {
 		return raw
 	}
 	id := photoID(raw)
-	if dishPhotoIDs[id] {
+	if dishPhotoIDs[id] || gonePhotos[id] {
 		return ""
 	}
 	if file, ok := photoSwaps[id]; ok {

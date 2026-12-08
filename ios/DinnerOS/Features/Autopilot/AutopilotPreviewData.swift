@@ -49,7 +49,7 @@ enum AutopilotPreviewData {
                   {"value":"gluten-free","label":"Gluten-free"}],
          "allergens":[{"value":"milk","label":"Milk"},{"value":"peanuts","label":"Peanuts"}],
          "equipment":[{"value":"smoker","label":"Smoker","description":"Whole or large cuts of chicken, pork, beef, or turkey"},
-                      {"value":"grill","label":"Grill"},{"value":"air-fryer","label":"Air fryer"}],
+                      {"value":"grill","label":"Grill"},{"value":"air-fryer","label":"Air Fryer"}],
          "novelty":[{"value":"favorites","label":"Mostly favorites","description":"Stick to meals we know we like"},
                     {"value":"balanced","label":"A mix","description":"Favorites with something new now and then"},
                     {"value":"adventurous","label":"Try new things","description":"Lean toward meals we haven’t had"}],

@@ -85,10 +85,11 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Query}} - Google Search</title>
 <style>
+/* 16px from each side, the app's margin everywhere else (Hark's build 136 review, item 13). */
 :root { color-scheme: light dark; }
 body { margin: 0; font: 15px -apple-system, Helvetica, sans-serif; background: Canvas; color: CanvasText; }
-h1 { font-size: 15px; font-weight: 600; margin: 12px 8px 8px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 0 8px 24px; }
+h1 { font-size: 15px; font-weight: 600; margin: 12px 16px 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 0 16px 24px; }
 .grid a { display: block; text-decoration: none; color: inherit; }
 .grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
 .grid span { display: block; font-size: 12px; opacity: .7; padding: 4px 2px 0; }

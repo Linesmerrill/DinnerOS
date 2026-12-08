@@ -59,7 +59,22 @@ final class LeftoversQATests: XCTestCase {
         XCTAssertTrue(waitGone(tomatoes, timeout: 10), "Crushed Tomatoes stayed in the list after Remove")
         XCTAssertTrue(
             try waitFor(own) { $0.choices["crushed tomatoes"] == nil }, "Removing Crushed Tomatoes didn’t save")
-        snap(app, "Household › Leftovers › one removed (\(mode))")
+        // Removing one leaves the others as they were: Jasmine Rice keeps the Ask me set above,
+        // on the server and on its own row, and every item keeps Keep in Pantry (Hark's build 136
+        // review read the rice's Ask me as a flip caused by the removal).
+        XCTAssertEqual(try state(own).choices["jasmine rice"], "ask", "Removing Crushed Tomatoes changed Jasmine Rice")
+        XCTAssertTrue(
+            rice.label.contains("Ask me") || (rice.value as? String)?.contains("Ask me") == true
+                || rice.buttons["Ask me"].exists || rice.staticTexts["Ask me"].exists || app.staticTexts["Ask me"].exists,
+            "Jasmine Rice’s row doesn’t show the Ask me it was set to: \(rice.label)")
+        XCTAssertTrue(
+            every.label.contains("Keep in Pantry") || (every.value as? String)?.contains("Keep in Pantry") == true
+                || every.staticTexts["Keep in Pantry"].exists || app.staticTexts["Keep in Pantry"].exists,
+            "Every item doesn’t show Keep in Pantry after the removal: \(every.label)")
+        snap(
+            app,
+            "Household › Leftovers › one removed (Jasmine Rice set to Ask me on purpose, then Crushed Tomatoes "
+                + "removed) (\(mode))")
     }
 
     // MARK: - Shop
@@ -100,7 +115,14 @@ final class LeftoversQATests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Leftovers"].exists, "Pantry has no Leftovers heading")
             let choice = app.buttons[title].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "Leftovers has no \(title)")
-            if shot { snap(app, "Shop › Leftovers (\(mode))") }
+            // Crushed Tomatoes has no choice of its own yet: a can, so Keep in Pantry for every item
+            // still asks about it, and the menu shows Ask me (the footer under Every item says so).
+            if shot {
+                snap(
+                    app,
+                    "Shop › Leftovers (Crushed Tomatoes has no choice of its own; a can, so Keep in Pantry asks) "
+                        + "(\(mode))")
+            }
             choice.tap()
             XCTAssertTrue(
                 try waitFor(own) { $0.choices["crushed tomatoes"] == value }, "\(title) from Shop didn’t save")

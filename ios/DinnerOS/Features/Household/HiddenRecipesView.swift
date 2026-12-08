@@ -30,6 +30,10 @@ struct HiddenRecipesView: View {
             }
         }
         .overlay { emptyState }
+        // The list draws nothing of its own, so the grouped gray shows whether it has rows or
+        // not. Empty, it drew a white panel between gray strips on an iPad (Hark's build 136
+        // review, item 17).
+        .scrollContentBackground(.hidden)
         .contentMargins(.bottom, DS.Size.tabBarScrimFade, for: .scrollContent)
         .dsReadableForm()
         .tabBarEdge(DS.Colors.groupedBackground)

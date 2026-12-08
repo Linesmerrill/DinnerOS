@@ -94,6 +94,35 @@ nonisolated enum RecipeFormat {
             of: #"([0-9¼½¾⅓⅔⅛⅜⅝⅞])-(?=[A-Za-z])"#, with: "$1\u{2011}", options: .regularExpression)
     }
 
+    /// An amount with another way to measure it, "1 tsp (or 1 bouillon cube)", as the amount
+    /// ("1 tsp") and the other way ("or 1 bouillon cube"), so a cooking row keeps the amount in
+    /// its column and says the other way under the name (Hark's build 136 review, item 1). Any
+    /// other amount comes back as it is, with no other way.
+    static func splitOrAmount(_ text: String?) -> (amount: String?, or: String?) {
+        guard let text, let open = text.range(of: " (or "), text.hasSuffix(")"),
+            open.lowerBound > text.startIndex
+        else { return (text, nil) }
+        let other = text[open.upperBound..<text.index(before: text.endIndex)]
+        guard !other.isEmpty, !other.contains("(") else { return (text, nil) }
+        return (String(text[..<open.lowerBound]), "or " + other)
+    }
+
+    /// The note under a cooking row's name: another way to measure it first, then how it's
+    /// prepped. `nil` when there's neither.
+    static func cookNote(or other: String?, prep: String?) -> String? {
+        let parts = [other, prep].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// An amount's words as they wrap in a narrow column: a number stays with the word after it
+    /// ("1 ½ cups", "15 oz"), so a line never ends on a bare number, but a long amount
+    /// ("2 cans (15 oz each)") can take more than one line.
+    static func amountWords(_ text: String) -> [String] {
+        let glued = unbroken(kitchenFractions(text)).replacingOccurrences(
+            of: #"(?<=[0-9¼½¾⅓⅔⅛⅜⅝⅞]) "#, with: "\u{00A0}", options: .regularExpression)
+        return glued.split(separator: " ").map(String.init)
+    }
+
     /// A dish's name that wraps only at spaces: "Stir-Fry" and "Cart-Style" get a non-breaking
     /// hyphen, so a title never breaks "Stir-" / "Fry" (Hark's build 123 review, round 12).
     static func unbrokenTitle(_ text: String) -> String {

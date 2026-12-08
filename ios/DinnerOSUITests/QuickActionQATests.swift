@@ -263,5 +263,19 @@ final class QuickActionQATests: XCTestCase {
         // an iPad: focused, keyboard up, and the query still out of time at 5 seconds).
         XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 15), .completed, "The search field isn’t focused")
         XCTAssertTrue(field.isHittable, "The search field isn’t on screen")
+        // Done floats above the keyboard, as it does for a search typed on the Menu (Hark's
+        // build 136 review, item 3: it never came up from the Home Screen).
+        let done = app.buttons[Self.searchDone].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "No Done above the search’s keyboard")
+        XCTAssertTrue(done.isHittable, "Done above the search’s keyboard can’t be tapped")
+        waitForKeyboardToSettle(app)
+        let keyboard = app.keyboards.firstMatch.frame
+        if !keyboard.isEmpty {
+            XCTAssertLessThanOrEqual(done.frame.maxY, keyboard.minY + 1, "Done is under the keyboard")
+        }
     }
+
+    /// The meal search's own Done (`MenuSearchDone.identifier` in the app).
+    static let searchDone = "MenuSearchDone"
+
 }

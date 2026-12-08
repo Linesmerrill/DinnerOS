@@ -403,6 +403,43 @@ enum MenuQAChecks {
         return searchAddProblems(button: add, screen: content, name: screen)
     }
 
+    /// The search result typed for sits whole above the keyboard, its add button clear of Done.
+    /// On the Duo's cover screen the system's keyboard bar drew a glass panel over the result's
+    /// add button in light mode (Hark's build 136 review, item 6).
+    @MainActor
+    static func checkSearchResultClearOfKeyboard(_ app: XCUIApplication, recipe: String, screen: String) -> [String] {
+        let frame = app.frame
+        guard
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", recipe)).allElementsBoundByIndex
+                .map(\.frame).first(where: { !$0.isEmpty && frame.intersects($0) })
+        else { return [] }
+        let add = app.buttons.matching(
+            NSPredicate(
+                format: "label == %@ OR label == %@", "Add \(recipe) to your week", "Remove \(recipe) from your week")
+        ).allElementsBoundByIndex.map(\.frame).first { abs($0.midY - row.midY) < row.height / 2 + 1 }
+        let done = app.buttons["MenuSearchDone"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        return searchResultProblems(
+            row: row, add: add, done: done.exists ? done.frame : nil,
+            keyboardTop: keyboard.exists && !keyboard.frame.isEmpty ? keyboard.frame.minY : nil, name: screen)
+    }
+
+    static func searchResultProblems(
+        row: CGRect, add: CGRect?, done: CGRect?, keyboardTop: CGFloat?, name: String
+    ) -> [String] {
+        var problems: [String] = []
+        if let keyboardTop, row.maxY > keyboardTop + 1 {
+            problems.append("\(name): the result runs under the keyboard, to \(Int(row.maxY)) of \(Int(keyboardTop))")
+        }
+        if let add, let done, add.intersects(done.insetBy(dx: 1, dy: 1)) {
+            problems.append("\(name): Done covers the result’s add button")
+        }
+        if let done, done.intersects(row.insetBy(dx: 1, dy: 1)) {
+            problems.append("\(name): Done sits on the result")
+        }
+        return problems
+    }
+
     /// The add button's 44-point target ends at the 20-point margin; a little slack for rounding.
     static let searchAddMaxInset: CGFloat = 32
 

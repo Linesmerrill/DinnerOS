@@ -564,6 +564,11 @@ extension XCTestCase {
             let scrim = XCUIApplication().descendants(matching: .any)["qa.tabBarFade"].firstMatch
             print("QA-NOTE: \(name): tab bar fade \(scrim.exists ? scrim.label : "not reported")")
             expectKnownShopFade(FadeQAChecks.checkTextLines(XCUIApplication(), screen: name))
+            // No blank band above the tab bar: the fade's solid part hides at most a line, not a
+            // whole row (Hark's build 136 review: Shop cut flat 40 to 100 points above the bar).
+            if let covers = FadeQAChecks.covers(XCUIApplication()) {
+                for problem in FadeQAChecks.solidBandProblems(covers, screen: name) { XCTFail("QA-FADE: \(problem)") }
+            }
         }
     }
 
@@ -811,6 +816,22 @@ extension XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
     }
 
+    /// Waits until the keyboard has stopped moving and the glass around it has settled, so a shot
+    /// shows it in place: Search Meals from the Home Screen was once taken mid-rise, and on the
+    /// Duo a glass panel was still spreading from the button rail (Hark's build 136 review,
+    /// items 3 and 6).
+    @MainActor
+    func waitForKeyboardToSettle(_ app: XCUIApplication) {
+        var last = CGRect.null
+        for _ in 0..<20 {
+            let frame = app.keyboards.firstMatch.frame
+            if !frame.isEmpty, frame == last { break }
+            last = frame
+            usleep(300_000)
+        }
+        sleep(1)
+    }
+
     /// Scrolls the page until `element` rests whole between what covers the screen at the top
     /// (the week bar, its fade) and at the bottom (Open in Walmart, the tab bar), so a shot shows
     /// it whole. Leans to the bottom: what's above it stays in view.
@@ -819,10 +840,8 @@ extension XCTestCase {
         for _ in 0..<steps {
             guard element.exists else { return }
             let frame = element.frame
-            let screen = app.frame
-            let covers = FadeQAChecks.covers(app) ?? []
-            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
-            let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
+            let (top, bottom) = FadeQAChecks.clearSpan(
+                for: frame, covers: FadeQAChecks.covers(app) ?? [], screen: app.frame)
             if frame.maxY > bottom - 4 {
                 let distance = min(frame.maxY - bottom + 16, frame.minY - top - 8, 300)
                 guard distance > 4 else { return }
