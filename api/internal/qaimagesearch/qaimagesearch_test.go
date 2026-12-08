@@ -122,3 +122,19 @@ func wantSize(t *testing.T, data []byte, w, h int) {
 		t.Errorf("size %dx%d; want %dx%d", cfg.Width, cfg.Height, w, h)
 	}
 }
+
+// The heading and grid sit 16px from each side, the app's margin everywhere else, not 8px
+// (Hark's build 136 review, item 13).
+func TestThePageKeepsTheAppsSideMargin(t *testing.T) {
+	srv := newServer(t)
+	_, body := get(t, srv.URL+"/api/v1"+Base+"?q=soup")
+	page := string(body)
+	for _, rule := range []string{
+		"h1 { font-size: 15px; font-weight: 600; margin: 12px 16px 8px; }",
+		"padding: 0 16px 24px; }",
+	} {
+		if !strings.Contains(page, rule) {
+			t.Errorf("the page doesn't have %q", rule)
+		}
+	}
+}

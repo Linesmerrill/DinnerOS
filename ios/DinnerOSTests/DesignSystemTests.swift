@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 
 @testable import DinnerOS
 
@@ -82,6 +83,39 @@ struct DesignSystemTests {
         let accent = Color("AccentColor")
         #expect(contrast(DS.Colors.onAccent, accent, dark: false) >= 4.5)
         #expect(contrast(DS.Colors.onAccent, accent, dark: true) >= 4.5)
+    }
+
+    /// Hark's build 136 review, item 2: Add a Recipe's Paste drew white on a green that read
+    /// 3.0:1 in dark mode. It's the shared primary look now: the accent fill (mint #6BC084 in dark
+    /// mode) with the OnAccent label (#0F1A12), in a capsule.
+    @Test func pasteButtonIsThePrimaryButtonInLightAndDark() {
+        for display in [DSPasteButton.Display.title, .iconAndTitle] {
+            let configuration = DSPasteButton.configuration(display)
+            #expect(configuration.cornerStyle == .capsule)
+            #expect(configuration.displayMode == (display == .title ? .labelOnly : .iconAndLabel))
+            for dark in [false, true] {
+                let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+                func hex(_ color: UIColor?) -> String {
+                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                    color?.resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+                    return String(format: "%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()),
+                        Int((b * 255).rounded()))
+                }
+                #expect(hex(configuration.baseBackgroundColor) == (dark ? "6BC084" : "2E7D46"))
+                #expect(hex(configuration.baseForegroundColor) == (dark ? "0F1A12" : "FFFFFF"))
+                let label = Color(uiColor: configuration.baseForegroundColor ?? .clear)
+                let fill = Color(uiColor: configuration.baseBackgroundColor ?? .clear)
+                #expect(contrast(label, fill, dark: dark) >= 4.5)
+            }
+        }
+    }
+
+    /// A copied link pastes whether it's on the clipboard as text or as a link.
+    @Test func pasteButtonTakesTextAndLinks() {
+        let coordinator = DSPasteButton.Coordinator { _ in }
+        let accepted = coordinator.pasteConfiguration?.acceptableTypeIdentifiers ?? []
+        #expect(accepted.contains(UTType.plainText.identifier))
+        #expect(accepted.contains(UTType.url.identifier))
     }
 
     /// Hark's build 121 review: an empty rating star was hard to see in dark mode. As an icon it

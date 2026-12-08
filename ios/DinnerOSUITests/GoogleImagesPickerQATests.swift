@@ -35,6 +35,15 @@ final class GoogleImagesPickerQATests: XCTestCase {
             web.staticTexts["Results for \(name)"].waitForExistence(timeout: 20), "The results didn’t load for \(name)")
         XCTAssertTrue(result(1, of: name, in: web).waitForExistence(timeout: 10), "No photos in the results")
         sleep(1)  // the thumbnails finish drawing
+        // The heading and the first photo line up with the hint above, 16 pt in from the edge
+        // like the rest of the app, not 8 (Hark's build 136 review, item 13).
+        let heading = web.staticTexts["Results for \(name)"].firstMatch
+        for (what, element) in [("heading", heading), ("first photo", result(1, of: name, in: web))] {
+            XCTAssertEqual(
+                element.frame.minX, hint.frame.minX, accuracy: 3,
+                "The results \(what) is \(element.frame.minX - web.frame.minX) pt from the edge, the hint "
+                    + "\(hint.frame.minX - web.frame.minX) pt")
+        }
         snap(app, "Web Photos 01 Search results")
 
         // A new search reloads the page with it.

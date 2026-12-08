@@ -75,13 +75,12 @@ struct AddRecipeChooser: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
-                            PasteButton(payloadType: String.self) { strings in
+                            DSPasteButton(display: .title, accessibilityIdentifier: "AddChoice-paste") { strings in
                                 let link = strings.first.map(RecipePageLoader.link(in:)) ?? ""
                                 guard !link.isEmpty else { return }
                                 pastedLink = PastedRecipeLink(link: link)
                             }
-                            .labelStyle(.titleOnly)
-                            .accessibilityIdentifier("AddChoice-paste")
+                            .fixedSize()
                         }
                         .padding(.vertical, DS.Space.xs)
                     }

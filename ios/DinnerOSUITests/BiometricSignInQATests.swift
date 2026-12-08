@@ -543,37 +543,6 @@ final class BiometricSignInQATests: XCTestCase {
         XCTAssertTrue(householdTab(app).waitForExistence(timeout: 30), "The app didn’t open after sign-in")
     }
 
-    /// Signs in through "Sign in with Email" as a registered person, then past the welcome.
-    @MainActor
-    private func signInWithEmail(_ app: XCUIApplication, _ person: EmailPerson) {
-        let open = app.buttons["signIn.email.open"]
-        guard open.waitForExistence(timeout: 15) else {
-            XCTFail("No Sign in with Email: the local API needs build 123's development email accounts")
-            return
-        }
-        open.tap()
-        let field = app.textFields["signIn.email.address"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "No email field")
-        field.tap()
-        field.typeText(person.email)
-        let secure = app.secureTextFields["signIn.email.password"]
-        secure.tap()
-        secure.typeText(person.password)
-        app.buttons["signIn.email.submit"].tap()
-        // The seeded household's first sign-in opens on the welcome, over the tabs.
-        let start = app.buttons["Start Planning"].firstMatch
-        let deadline = Date.now.addingTimeInterval(30)
-        while Date.now < deadline {
-            if start.exists {
-                start.tap()
-                break
-            }
-            if householdTab(app).exists, !start.waitForExistence(timeout: 2) { break }
-        }
-        if app.buttons["Thanks"].waitForExistence(timeout: 3) { app.buttons["Thanks"].tap() }
-        XCTAssertTrue(householdTab(app).waitForExistence(timeout: 30), "The app didn’t open after email sign-in")
-    }
-
     @MainActor
     private func answerOffer(_ app: XCUIApplication, use: Bool) {
         let offer = app.alerts["Use Face ID to sign in next time?"]
@@ -691,37 +660,4 @@ private enum Notify {
             to: (@convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<Int32>) -> UInt32).self)
     static let setState: @convention(c) (Int32, UInt64) -> UInt32 = unsafeBitCast(
         dlsym(handle, "notify_set_state"), to: (@convention(c) (Int32, UInt64) -> UInt32).self)
-}
-
-/// A person of one test run's own who signs in with email (Hark's build 122 round 5, item 2),
-/// registered on the local development API (POST /auth/dev/email-account, local Mongo only)
-/// rather than the one shared App Review account, so ten simulators can each have their own.
-private struct EmailPerson {
-    let name: String
-    let email: String
-    let password: String
-
-    /// A realistic person ("jordan.m.avery@example.com", no run number) with a fresh password.
-    static func register() async throws -> EmailPerson {
-        let name = QAPeople.names.randomElement()!
-        let person = EmailPerson(name: name, email: QAPeople.email(for: name), password: UUID().uuidString)
-        var request = URLRequest(url: QAOwnHousehold.apiBase.appending(path: "auth/dev/email-account"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "email": person.email, "password": person.password, "displayName": person.name,
-        ])
-        let (_, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 204 else {
-            throw NSError(
-                domain: "EmailPerson", code: status,
-                userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "Couldn’t register an email account (\(status)): the local API needs build 123 "
-                        + "(development email accounts) with developer sign-in on"
-                ])
-        }
-        return person
-    }
 }

@@ -14,8 +14,11 @@ final class VersionAndBetaQATests: XCTestCase {
     private var mode: String { ProcessInfo.processInfo.environment["QA_MODE"] ?? "light" }
 
     @MainActor
-    func testVersionCopiesAndJoinTheBetaShows() throws {
-        let app = launchSignedIn(dark: mode == "dark")
+    func testVersionCopiesAndJoinTheBetaShows() async throws {
+        // Signed in as a person with email, so Account reads like a real account, not the
+        // developer one (Hark's build 136 review, item 5).
+        let person = try await EmailPerson.register()
+        let app = launchSignedInWithEmail(person)
         let tab = app.buttons["Household"].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10), "No Household tab")
         tab.tap()
@@ -46,6 +49,14 @@ final class VersionAndBetaQATests: XCTestCase {
         account.tap()
         XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 10), "Account didn’t open")
         waitForPushToSettle(app)
+        // Each row reads "Title, value".
+        XCTAssertTrue(
+            app.staticTexts["Signed in with, Email"].waitForExistence(timeout: 10),
+            "Account doesn’t say they signed in with email")
+        XCTAssertTrue(app.staticTexts["Email, \(person.email)"].exists, "Account doesn’t show their email")
+        XCTAssertFalse(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Developer'")).firstMatch.exists,
+            "Account shows the developer account")
         let beta = app.descendants(matching: .any)["household.joinBeta"].firstMatch
         XCTAssertTrue(beta.waitForExistence(timeout: 10), "No Join the Beta on Account (is TESTFLIGHT_PUBLIC_URL set?)")
         XCTAssertTrue(beta.label.contains("Join the Beta"), "Join the Beta reads “\(beta.label)”")

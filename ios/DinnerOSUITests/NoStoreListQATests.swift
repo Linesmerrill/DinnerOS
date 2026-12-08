@@ -152,7 +152,9 @@ final class NoStoreListQATests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Add a Recipe"].waitForExistence(timeout: 5), "No Add a Recipe")
         let paste = app.buttons["AddChoice-paste"].firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 5), "No Paste for the copied link")
-        snap(app, "Add a Recipe › Copied link (\(mode))")
+        let copiedShot = capture(app)
+        keep(copiedShot, "Add a Recipe › Copied link (\(mode))")
+        assertReadablePaste(paste, in: copiedShot, "Add a Recipe")
         paste.tap()
         XCTAssertTrue(
             app.navigationBars["Import From a Website"].waitForExistence(timeout: 10), "Paste didn’t open the import")
@@ -160,7 +162,11 @@ final class NoStoreListQATests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["ImportError"].waitForExistence(timeout: 60), "The pasted link wasn’t read")
         XCTAssertEqual(app.textFields["https://…"].value as? String, link, "The field doesn’t hold the pasted link")
-        snap(app, "Add a Recipe › Pasted link read (\(mode))")
+        let readShot = capture(app)
+        keep(readShot, "Add a Recipe › Pasted link read (\(mode))")
+        let importPaste = app.buttons["ImportPasteLink"].firstMatch
+        XCTAssertTrue(importPaste.exists, "No Paste under the link field")
+        assertReadablePaste(importPaste, in: readShot, "Import From a Website")
         // Back to the choices (on the Duo the bar's first button is Next, which read the link
         // again and left the app, run 24).
         backButton(app).tap()
@@ -298,5 +304,18 @@ final class NoStoreListQATests: XCTestCase {
         }
         wait(for: [done], timeout: 30)
         return (try? box.value?.get()) ?? []
+    }
+
+    /// Paste is the shared primary button: the app's green with a label that reads 4.5:1 or
+    /// better (Hark's build 136 review, item 2: white on dark mode's green read 3.0:1).
+    @MainActor
+    private func assertReadablePaste(_ paste: XCUIElement, in shot: QAShot, _ screen: String) {
+        guard let image = shot.image else { return }
+        let contrast = PrepPutAwayQATests.labelContrast(in: paste.frame, of: image)
+        print("QA-INFO: \(screen) Paste label contrast \(String(format: "%.2f", contrast)):1 (\(mode))")
+        XCTAssertGreaterThanOrEqual(
+            contrast, 4.5, "\(screen)’s Paste reads \(String(format: "%.2f", contrast)):1 (\(mode))")
+        let fill = PrepPutAwayQATests.fill(in: paste.frame, of: image)
+        XCTAssertTrue(fill.g > fill.r && fill.g > fill.b, "\(screen)’s Paste isn’t the app’s green: \(fill)")
     }
 }
