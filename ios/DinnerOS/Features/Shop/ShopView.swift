@@ -375,7 +375,7 @@ private struct ShopWeekList: View {
         // build 121 round 2).
         // With the Walmart bar up, the bar's own fade is the one over the list; the scrim's fade
         // on top of it ghosted rows above the bar (Hark's build 123 review, round 12).
-        .dsRestingTabBarEdge(DS.Colors.groupedBackground, showsFade: !showsHandoffBar)
+        .dsRestingTabBarEdge(DS.Colors.groupedBackground, showsFade: !showsHandoffBar, readsRowText: true)
         .overlay(alignment: .topLeading) {
             Color.clear.frame(width: 1, height: 1)
                 .qaMarker(
@@ -389,9 +389,14 @@ private struct ShopWeekList: View {
             // Also while a notice is up: "nothing to add" arrives exactly when there are no
             // lines left to show, and would otherwise never be seen.
             if showsHandoffBar, let proposal = shopping.proposal {
-                ShopHandoffBar(proposal: proposal)
+                ShopHandoffBar(proposal: proposal, chooseProducts: { chooseProducts(proposal) })
             }
         }
+    }
+
+    /// Opens Walmart to choose a product for every line without one.
+    private func chooseProducts(_ proposal: ShoppingProposal) {
+        walmartChoices = WalmartChoices(items: proposal.needsProduct.map(WalmartChooser.Item.init(line:)))
     }
 
     /// Whether the Walmart bar shows under the list. Also while a notice is up: "nothing to add"
@@ -415,8 +420,11 @@ private struct ShopWeekList: View {
             }
             .listRowBackground(Color.clear)
         }
-        // Every line without a product, chosen one after another inside Walmart.
-        if shopping.canEdit, !proposal.needsProduct.isEmpty {
+        // Every line without a product, chosen one after another inside Walmart. With the rest
+        // already in the cart, the button sits in the pinned bar over its note instead, so the
+        // note never lies over it (Hark's build 136 review, Duo).
+        let chooseInBar = ShopHandoffBar.offersChoose(shopping: shopping, proposal: proposal)
+        if shopping.canEdit, !proposal.needsProduct.isEmpty, !chooseInBar || (shopping.writesCart && shopping.canMatchFromWalmart) {
             Section {
                 // Fry's can start from what the household already buys at Walmart.
                 if shopping.writesCart, shopping.canMatchFromWalmart {
@@ -429,21 +437,23 @@ private struct ShopWeekList: View {
                         MatchProductsSheet()
                     }
                 }
-                Button {
-                    walmartChoices = WalmartChoices(items: proposal.needsProduct.map(WalmartChooser.Item.init(line:)))
-                } label: {
-                    Label(
-                        proposal.needsProduct.count == 1
-                            ? String(localized: "Choose 1 Product in \(shopping.providerName)")
-                            : String(
-                                localized: "Choose \(proposal.needsProduct.count) Products in \(shopping.providerName)"),
-                        systemImage: "cart.badge.plus")
+                if !chooseInBar {
+                    Button {
+                        chooseProducts(proposal)
+                    } label: {
+                        Label(
+                            ShopHandoffText.chooseTitle(proposal.needsProduct.count, store: shopping.providerName),
+                            systemImage: "cart.badge.plus")
+                    }
                 }
             } footer: {
-                Text(
-                    shopping.writesCart
-                        ? "Search \(shopping.providerName) for each item and tap the one to buy."
-                        : "Walmart opens here with each item along the top. Tap a product, then Use This.")
+                if !chooseInBar {
+                    Text(
+                        shopping.writesCart
+                            ? "Search \(shopping.providerName) for each item and tap the one to buy."
+                            : "Walmart opens here with each item along the top. Tap a product, then Use This.")
+                    .dsRestText(.lines, font: .footnote)
+                }
             }
         }
         let layout = ShopMealLayout(proposal: proposal)
@@ -545,12 +555,14 @@ private struct ShopWeekList: View {
                         ? "If several meals use an item, it’s bought once and listed under the first meal. \(shopping.providerName) picks the size."
                         : "If several meals use an item, it’s bought once and listed under the first meal. We work out how many to buy from the package size."
                 )
+                .dsRestText(.lines, font: .footnote)
             }
             if needsProduct {
                 Text(
                     shopping.canEdit
                         ? "Choose a \(shopping.providerName) product once and it’s used every week."
                         : "Your role can’t choose products.")
+                .dsRestText(.lines, font: .footnote)
             }
         }
     }
@@ -960,7 +972,8 @@ struct NeedsProductRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The name and amount.
+    /// The name and amount. The name's first line is what the tab bar's fade rests clear of
+    /// (`dsRestText(.head)`), the amount and notes free to go on under it.
     private var head: some View {
         VStack(alignment: .leading, spacing: DS.Space.hairline) {
             Text(RecipeFormat.displayName(line.name))
@@ -970,6 +983,7 @@ struct NeedsProductRow: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .dsRestText(.head, font: .body)
     }
 
     /// The name and amount beside the buttons on a phone, each wanting the width that keeps it
@@ -987,6 +1001,7 @@ struct NeedsProductRow: View {
                 }
             }
         }
+        .dsRestText(.head, font: .body)
     }
 
     /// What else it's called and which meals it's for.
@@ -1068,6 +1083,7 @@ private struct NeedsDecisionRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .dsRestText(.head, font: .headline)
             .accessibilityElement(children: .combine)
             if canChoose {
                 let layout =
@@ -1322,6 +1338,7 @@ private struct ReadyLineRow: View {
                     .foregroundStyle(.tint)
             }
         }
+        .dsRestText(.head, font: .headline)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1346,6 +1363,7 @@ private struct SharedLineRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            .dsRestText(.head, font: .body)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if isWorking {
@@ -1394,6 +1412,7 @@ private struct LeftOutShopRow: View {
                 .foregroundStyle(.secondary)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            .dsRestText(.head, font: .body)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(row.name), skipped. \(text)")
             Spacer(minLength: 0)
@@ -1454,6 +1473,7 @@ private struct ShopComponentHeader: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .dsRestText(.head, font: .subheadline.weight(.semibold))
             } icon: {
                 Image(systemName: "square.stack.3d.up")
                     .font(.subheadline.weight(.semibold))
@@ -2050,6 +2070,9 @@ private struct OpenHandoffBanner: View {
 /// "Open in Walmart", then one button per remaining cart link, then the order question.
 private struct ShopHandoffBar: View {
     let proposal: ShoppingProposal
+    /// Opens the store to choose the lines with no product, when the bar offers it
+    /// (`offersChoose`).
+    var chooseProducts: (() -> Void)? = nil
 
     /// The bar's fade over the list: short and never solid, so the bar covers only its own
     /// height. The rest fade (`DSRestText.fade`) could turn up to 112 points of it solid, an
@@ -2136,11 +2159,18 @@ private struct ShopHandoffBar: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-            } else if shopping.linkNotice != nil && proposal.lines.isEmpty && proposal.needsDecision.isEmpty {
-                // "Nothing to add": every line with a product was left out.
-                everythingInCart
-            } else if shopping.isEverythingInCart && proposal.needsDecision.isEmpty {
-                // Walmart's link would only add these a second time.
+            } else if Self.showsNothingNew(shopping: shopping, proposal: proposal) {
+                // "Nothing to add": every line with a product was left out, or Walmart's link
+                // would only add these a second time. What's left to choose is chosen here, the
+                // button stacked over the note.
+                if Self.offersChoose(shopping: shopping, proposal: proposal), let chooseProducts {
+                    Button(action: chooseProducts) {
+                        Label(
+                            ShopHandoffText.chooseTitle(proposal.needsProduct.count, store: store),
+                            systemImage: "cart.badge.plus")
+                    }
+                    .buttonStyle(.dsPrimary(fullWidth: true))
+                }
                 everythingInCart
             } else {
                 if shopping.opensListPage {
@@ -2180,6 +2210,31 @@ private struct ShopHandoffBar: View {
             sendsAfterUsuals = false
             open()
         }
+    }
+
+    /// The bar has nothing new to send, only its note (`everythingInCart`): every line with a
+    /// product was left out, or is already in the cart. The same order as `body`'s branches.
+    @MainActor
+    static func showsNothingNew(shopping: ShoppingStore, proposal: ShoppingProposal) -> Bool {
+        guard shopping.canEdit, !(shopping.writesCart && !shopping.isSignedIn) else { return false }
+        if let progress = shopping.weekLinkProgress, progress.openedCount > 0, progress.nextIndex != nil {
+            return false
+        }
+        if let progress = shopping.weekLinkProgress, progress.isFinished, shopping.canConfirm,
+            shopping.handoffToReview?.id == progress.handoff.id
+        {
+            return false
+        }
+        return (shopping.linkNotice != nil && proposal.lines.isEmpty && proposal.needsDecision.isEmpty)
+            || (shopping.isEverythingInCart && proposal.needsDecision.isEmpty)
+    }
+
+    /// Whether the bar holds Choose N Products, over its note: only when that note is all it
+    /// shows and lines still need a product. The list leaves its own button out then.
+    @MainActor
+    static func offersChoose(shopping: ShoppingStore, proposal: ShoppingProposal) -> Bool {
+        guard shopping.proposalPhase == .loaded, !proposal.needsProduct.isEmpty else { return false }
+        return showsNothingNew(shopping: shopping, proposal: proposal)
     }
 
     /// Nothing new to send. "Everything is already in your Walmart cart" only when nothing is
@@ -2590,6 +2645,13 @@ enum ShopHandoffText {
             ? String(localized: "What you picked is on your \(store) list.")
             : String(localized: "What you picked is in your \(store) cart.")
         return picked + " " + chooseMore(needsProduct)
+    }
+
+    /// The button that opens the store to choose a product for each line without one.
+    static func chooseTitle(_ count: Int, store: String) -> String {
+        count == 1
+            ? String(localized: "Choose 1 Product in \(store)")
+            : String(localized: "Choose \(count) Products in \(store)")
     }
 
     private static func chooseMore(_ count: Int) -> String {

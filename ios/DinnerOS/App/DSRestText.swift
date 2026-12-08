@@ -146,10 +146,11 @@ nonisolated enum DSRestText {
 /// space `space`. Observable, so a page's fade follows when its layout changes; blocks in a space
 /// that doesn't move with the scroll (the page's content) change only then.
 @MainActor @Observable final class DSRestTextFrames {
-    let space: String
+    /// `nil` reports in window coordinates (`.global`), as a list's rows are read (`DSListRows`).
+    let space: String?
     private(set) var blocks: [UUID: DSRestText.Block] = [:]
 
-    init(space: String) {
+    init(space: String?) {
         self.space = space
     }
 
@@ -349,6 +350,24 @@ nonisolated extension DSRestText {
 
     /// The most of a list's fade that's solid: two rows' fade, about a tall row.
     static let maxSolid: CGFloat = 2 * DS.Size.rowEdgeFade
+
+    /// A list's rows (`rows`, each read whole) with the text its rows report (`texts`,
+    /// `dsRestText`) in their place: a row holding reported text is read by that text alone, so
+    /// the fade can rest under its name, over its amount and notes, instead of hiding the whole
+    /// row behind a solid band (Hark's build 136 review: Shop's list cut flat 40 to 100 points
+    /// above the tab bar). Rows that report nothing stay whole; text outside every row (a row
+    /// scrolled away) is left out.
+    static func merging(rows: [Block], texts: [Block]) -> [Block] {
+        var merged: [Block] = []
+        for row in rows {
+            let inside = texts.filter { text in
+                let middle = (text.top + text.bottom) / 2
+                return middle >= row.top - wholeInset && middle <= row.bottom + wholeInset
+            }
+            merged += inside.isEmpty ? [row] : inside
+        }
+        return merged
+    }
 }
 
 // MARK: The tab bar's scrim over a list at rest
@@ -360,7 +379,11 @@ nonisolated extension DSRestText {
 private struct DSRestingTabBarEdge: ViewModifier {
     let color: Color
     let showsFade: Bool
+    /// Reads the text the rows report (`dsRestText`) in place of their whole rows
+    /// (`DSRestText.merging`).
+    var readsRowText = false
     @State private var rows = DSListRows()
+    @State private var rowTexts = DSRestTextFrames(space: nil)
     @State private var edge: CGFloat?
     @State private var fade = DSRestText.Fade(height: DS.Size.tabBarScrimFade)
     /// How the fade was last set, for the UI tests' log.
@@ -368,6 +391,9 @@ private struct DSRestingTabBarEdge: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .transformEnvironment(\.dsRestTextFrames) { frames in
+                if readsRowText { frames = rowTexts }
+            }
             .overlay(alignment: .topLeading) {
                 Color.clear.frame(width: 1, height: 1)
                     .qaMarker("qa.tabBarFade", label: note, isShown: showsFade)
@@ -408,7 +434,8 @@ private struct DSRestingTabBarEdge: ViewModifier {
                 // Where the fade really ends: read from the probe at its edge (the safe area's
                 // bottom put it 34 points off on the Duo's cover screen).
                 guard let edge = rows.probeBottom ?? edge else { return }
-                let blocks = rows.blocks()
+                let blocks = DSRestText.merging(
+                    rows: rows.blocks(), texts: readsRowText ? rowTexts.blocks(scrolled: 0) : [])
                 let resting = DSRestText.fade(barTop: edge, usual: DS.Size.tabBarScrimFade, blocks: blocks)
                 if QAMarkers.isOn {
                     note = "edge \(Int(edge)) rows \(blocks.count) fade \(Int(resting.height))/\(Int(resting.solid))"
@@ -422,8 +449,12 @@ private struct DSRestingTabBarEdge: ViewModifier {
 extension View {
     /// The tab bar's scrim (`tabBarEdge`) on a `List` or `Form`, its fade kept off the rows where
     /// the list rests (`DSRestingTabBarEdge`).
-    func dsRestingTabBarEdge(_ color: Color = DS.Colors.barBackground, showsFade: Bool = true) -> some View {
-        modifier(DSRestingTabBarEdge(color: color, showsFade: showsFade))
+    /// With `readsRowText`, rows that mark their name (`dsRestText(.head)`) are read by it, not
+    /// whole.
+    func dsRestingTabBarEdge(
+        _ color: Color = DS.Colors.barBackground, showsFade: Bool = true, readsRowText: Bool = false
+    ) -> some View {
+        modifier(DSRestingTabBarEdge(color: color, showsFade: showsFade, readsRowText: readsRowText))
     }
 }
 

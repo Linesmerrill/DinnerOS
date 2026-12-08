@@ -30,6 +30,15 @@ final class FadeQAChecksTests: XCTestCase {
         XCTAssertEqual(FadeQAChecks.decode("f:1,2,3;x:1,2,3,4"), [])
     }
 
+    /// Hark's build 136 review: Shop's list cut flat above the tab bar, a whole row hidden under
+    /// the fade's solid part. A line's worth passes; a row's worth is a blank band.
+    func testASolidBandTallerThanALineFails() {
+        let line = FadeQAChecks.decode("f:0,600,400,4;s:0,604,400,20;b:0,624,400,80")
+        XCTAssertEqual(FadeQAChecks.solidBandProblems(line, screen: "Shop"), [])
+        let row = FadeQAChecks.decode("f:0,540,400,4;s:0,544,400,80;b:0,624,400,80")
+        XCTAssertEqual(FadeQAChecks.solidBandProblems(row, screen: "Shop").count, 1)
+    }
+
     func testARowClearOfEveryCoverPasses() {
         let rows = [("Calories", CGRect(x: 16, y: 170, width: 368, height: 40))]
         XCTAssertTrue(FadeQAChecks.halfCovered(rows, covers: covers, screen: screen).isEmpty)

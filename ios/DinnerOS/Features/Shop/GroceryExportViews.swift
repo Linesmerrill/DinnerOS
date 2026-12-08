@@ -235,8 +235,11 @@ struct GroceryExportActions: View {
                 ShareLink(
                     item: text,
                     subject: Text("Grocery List"),
+                    // The app's icon in the share sheet's header, not a blank placeholder
+                    // (Hark's build 136 review).
                     preview: SharePreview(
-                        Text("Grocery List: \(model.week.rangeLabel(weekStartsOn: model.weekStartsOn))"))
+                        Text("Grocery List: \(model.week.rangeLabel(weekStartsOn: model.weekStartsOn))"),
+                        image: Image(GroceryShareText.previewImageName))
                 ) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
@@ -547,7 +550,10 @@ private struct RemindersListPickerSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            // The sheet's own background under the button, with the soft scroll edge over the
+            // preview: a solid white footer cut "1 Lemon" with a hard edge (Hark's build 136
+            // review).
+            .dsBottomBar(background: DS.Colors.groupedBackground) {
                 Button {
                     dismiss()
                     add(picker)
@@ -555,9 +561,6 @@ private struct RemindersListPickerSheet: View {
                     Text(buttonTitle)
                 }
                 .buttonStyle(.dsPrimary(fullWidth: true))
-                .padding(DS.Space.l)
-                .dsReadableWidth()
-                .background(DS.Colors.barBackground)
             }
         }
         .presentationDetents([.medium, .large])
@@ -710,4 +713,10 @@ private final class PreviewRemindersStore: GroceryRemindersStore {
             model: .preview(session: session, list: PlanPreviewData.groceryList, checked: ["garlic"]))
     }
     .dsReadableForm()
+}
+
+/// What the share sheet shows for a grocery list.
+nonisolated enum GroceryShareText {
+    /// The app's icon (`ShareIcon`, as Plus invites use), in the share sheet's header.
+    static let previewImageName = "ShareIcon"
 }

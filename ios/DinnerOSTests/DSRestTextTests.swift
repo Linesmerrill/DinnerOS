@@ -121,4 +121,32 @@ struct DSRestTextTests {
         #expect(DSRestText.label(kind: .whole, pitch: 22) == "whole")
         #expect(DSRestText.label(kind: .head, pitch: nil) == "head")
     }
+
+    /// Hark's build 136 review: Shop's list rested cut flat with a 40 to 100 point blank band above
+    /// the tab bar, a row read whole and hidden behind the fade's solid part. A row that marks its
+    /// name is read by that name alone, so the fade rests under the name and the band is gone.
+    @Test func aRowThatMarksItsNameIsReadByIt() {
+        let whole = DSRestText.Block(top: 601.5, bottom: 690, pitch: nil, kind: .whole)
+        let other = DSRestText.Block(top: 500, bottom: 598.5, pitch: nil, kind: .whole)
+        let name = DSRestText.Block(top: 612, bottom: 656, pitch: 22, kind: .head)
+        let away = DSRestText.Block(top: 900, bottom: 944, pitch: 22, kind: .head)
+        let merged = DSRestText.merging(rows: [other, whole], texts: [name, away])
+        // The marked row is read by its name; the other row stays whole; a row scrolled away is
+        // left out.
+        #expect(merged == [other, name])
+        #expect(DSRestText.merging(rows: [other, whole], texts: []) == [other, whole])
+
+        // Read whole, the row straddling the bar at 680 hides behind a 78-point solid band.
+        let before = DSRestText.fade(barTop: 680, usual: 24, blocks: [other, whole])
+        #expect(before.solid >= 78)
+        // Read by its name, the name shows and the fade lies over the rest of the row.
+        let after = DSRestText.fade(barTop: 680, usual: 24, blocks: merged)
+        #expect(after.solid == 0)
+        let heads = merged.flatMap(DSRestText.heads)
+        #expect(clear(heads, fadeTop: 680 - after.height, solidFrom: 680 - after.solid))
+        // A name cut by the bar itself hides, with no more than its own line blank above the bar.
+        let low = DSRestText.Block(top: 668, bottom: 712, pitch: 22, kind: .head)
+        let cut = DSRestText.fade(barTop: 680, usual: 24, blocks: [other, low])
+        #expect(cut.solid <= 24)
+    }
 }

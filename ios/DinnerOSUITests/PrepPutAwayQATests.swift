@@ -66,6 +66,9 @@ final class PrepPutAwayQATests: XCTestCase {
         var slow: [String] = []
         var skippedName: String?
         var layout: [String] = []
+        /// The bag count the test changed on item 2, said on the summary's shot so its count adds
+        /// up (Hark's build 136 review: "9 bags" read wrong against five shots of Freeze 2 Bags).
+        var bagChange: String?
         for item in 1...total {
             let shot = capture(app)
             keep(shot, "Put away › item \(item) of \(total) (\(mode))")
@@ -113,6 +116,10 @@ final class PrepPutAwayQATests: XCTestCase {
                             timeout: 5)
                         let overhead = String(format: "%.2f", Date().timeIntervalSince(started))
                         print("QA-INFO: put away, “\(change.label)” (no network) took \(overhead) s by XCTest’s clock")
+                        // The changed count, captured: the summary's bag total counts it.
+                        let changedTo = Self.primaryButton(app).label
+                        bagChange = "item 2 changed from \(before) to \(changedTo)"
+                        keep(capture(app), "Put away › bag count changed (\(change.label), now \(changedTo)) (\(mode))")
                     }
                 }
                 button = Self.primaryButton(app)
@@ -178,7 +185,9 @@ final class PrepPutAwayQATests: XCTestCase {
             ).firstMatch.exists,
             "The summary doesn’t say where things went (“3 bags in the freezer, …”)")
         assertOneWayOut(app, screen: "the summary")
-        keep(capture(app), "Put away › all put away (\(mode))")
+        keep(
+            capture(app),
+            "Put away › all put away" + (bagChange.map { " (\($0))" } ?? "") + " (\(mode))")
 
         // Closing the sheet doesn't stop the saves: every answer reaches the server.
         app.navigationBars.buttons["Done"].firstMatch.tap()
@@ -198,6 +207,7 @@ final class PrepPutAwayQATests: XCTestCase {
             "Shop asks “Did You Order These?” after everything was put away")
         XCTAssertFalse(
             app.buttons["Did You Order These?"].exists, "Shop’s bar asks “Did You Order These?” after the put-away")
+        assertChooseStackedOverNote(app)
         keep(capture(app), "Put away › Shop after the saves (\(mode))")
         app.terminate()
     }
@@ -444,4 +454,26 @@ final class PrepPutAwayQATests: XCTestCase {
 
 private final class PutAwayBox: @unchecked Sendable {
     var pending: Int?
+
+    /// With the rest in the cart, Choose N Products sits in the pinned bar over its note: the
+    /// note never lies over it and no fade washes it out (Hark's build 136 review, Duo: the
+    /// button cut and faded under the bar's fade, the note over it).
+    @MainActor
+    private func assertChooseStackedOverNote(_ app: XCUIApplication) {
+        let note = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "What you picked")).firstMatch
+        guard note.exists else { return }
+        let choose = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Choose ", " in Walmart")
+        ).firstMatch
+        XCTAssertTrue(choose.exists, "The bar says to choose a product, with no Choose button")
+        guard choose.exists else { return }
+        XCTAssertLessThanOrEqual(
+            choose.frame.maxY, note.frame.minY + 1,
+            "The Choose button (\(choose.frame)) isn’t stacked above the bar’s note (\(note.frame))")
+        XCTAssertTrue(
+            app.frame.contains(choose.frame), "The Choose button is partly off the screen, at \(choose.frame)")
+        if let covers = FadeQAChecks.covers(app), let cover = FadeQAChecks.cover(over: choose.frame, in: covers) {
+            XCTFail("The Choose button (\(choose.frame)) rests part way under a fade or bar (\(cover.frame))")
+        }
+    }
 }

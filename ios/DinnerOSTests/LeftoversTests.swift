@@ -156,6 +156,31 @@ struct LeftoversTests {
         #expect(store.pending.count == 4)
     }
 
+    /// Hark's build 136 review: removing one item from Household > Leftovers looked like it
+    /// flipped another. Each row keeps its own choice by key; the removed one goes back to what
+    /// Every item decides for it (a can under Keep in Pantry still asks).
+    @Test func removingOneChoiceLeavesTheOthers() async throws {
+        let transport = StubTransport { request in
+            if request.httpMethod == "GET" { return (200, LeftoverFixtures.overviewJSON) }
+            throw URLError(.notConnectedToInternet)
+        }
+        let store = try await store(transport, defaults: try freshDefaults())
+        await store.load(householdID: "household-1")
+        await store.setChoice(.dontKeep, for: "Crushed Tomatoes")
+        await store.setChoice(.keep, for: "Jasmine Rice")
+        await store.setChoice(.ask, for: "Jasmine Rice")
+        let before = Dictionary(uniqueKeysWithValues: store.choices.map { ($0.key, $0.choice) })
+        await store.removeChoice(for: "Crushed Tomatoes")
+        let after = Dictionary(uniqueKeysWithValues: store.choices.map { ($0.key, $0.choice) })
+        #expect(after["crushed tomatoes"] == nil)
+        #expect(after["jasmine rice"] == .ask)
+        #expect(after["rice"] == before["rice"])
+        #expect(store.defaultChoice == .keep)
+        // Under Keep in Pantry, a can goes back to asking (the server's suggestion).
+        #expect(store.choice(for: "Crushed Tomatoes") == .ask)
+        #expect(store.choice(for: "Jasmine Rice") == .ask)
+    }
+
     @Test func changesMadeOfflineWaitAndThenGo() async throws {
         let online = OnlineFlag()
         let transport = StubTransport { request in

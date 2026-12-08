@@ -132,10 +132,14 @@ struct LeftoverSettingsView: View {
                             .foregroundStyle(DS.Colors.secondaryText)
                     }
                     ForEach(leftovers.choices) { record in
+                        // Bound by the item's key, read fresh from the store: a row never shows
+                        // another item's choice after one above it is removed (Hark's build 136
+                        // review).
+                        let key = record.key
                         Picker(
                             record.name,
                             selection: Binding(
-                                get: { record.choice },
+                                get: { leftovers.choices.first { $0.key == key }?.choice ?? record.choice },
                                 set: { choice in Task { await leftovers.setChoice(choice, for: record.name) } })
                         ) {
                             ForEach(LeftoverChoice.allCases) { choice in
@@ -143,6 +147,7 @@ struct LeftoverSettingsView: View {
                             }
                         }
                         .disabled(!canEdit)
+                        .id(key)
                         .accessibilityIdentifier("leftovers.item.\(record.key)")
                         .swipeActions {
                             if canEdit {
