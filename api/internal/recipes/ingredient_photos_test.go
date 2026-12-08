@@ -148,3 +148,31 @@ func TestChickenItemsShowTheirOwnPhotos(t *testing.T) {
 		t.Errorf("chicken breasts with no photo = %q, want the raw breasts", got)
 	}
 }
+
+// Hark's build 136 review: the starter stir-fry's Vegetable Oil showed a "V".
+// The catalog's Vegetable Oil file is gone (the photo server answers with an
+// XML error), so the row shows the catalog's Cooking Oil photo instead.
+func TestGonePhotosAreReplacedOrDropped(t *testing.T) {
+	gone := catalogPhotoBase + "5566d4f94dab715a078b4568-88b229ec.png"
+	oil := catalogPhotoBase + cookingOilPhoto
+	for _, key := range []string{"vegetable oil", "Vegetable Oil", "canola oil", "neutral oil"} {
+		if got := IngredientPhotoFor(key, gone); got != oil {
+			t.Errorf("IngredientPhotoFor(%q, gone) = %q, want %q", key, got, oil)
+		}
+		if got := IngredientPhotoFor(key, ""); got != oil {
+			t.Errorf("IngredientPhotoFor(%q, \"\") = %q, want %q", key, got, oil)
+		}
+	}
+	if got := IngredientPhoto(gone); got != "" {
+		t.Errorf("IngredientPhoto(gone) = %q, want none", got)
+	}
+	// An ingredient with no stand-in shows the app's fallback, not a broken photo.
+	if got := IngredientPhotoFor("mystery oil", gone); got != "" {
+		t.Errorf("IngredientPhotoFor(mystery oil, gone) = %q, want none", got)
+	}
+	// Cooking Oil keeps its own stored photo.
+	own := catalogPhotoBase + "606db3ad4f75e662fe596b59-3600be54.png"
+	if got := IngredientPhotoFor("cooking oil", own); got != own {
+		t.Errorf("cooking oil = %q, want its own photo", got)
+	}
+}
