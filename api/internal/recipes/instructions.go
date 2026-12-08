@@ -50,10 +50,11 @@ type Measure struct {
 // spoon counts read as a kitchen would measure them: "12 tsp" is "4 Tbsp",
 // "12 Tbsp" is "¾ cup".
 func (m Measure) Text() string {
+	m = mlToSpoons(m)
 	if m.Or == "" && !m.Exact {
 		m = tidySpoons(m)
 		// Spoons that didn't tidy read as one kitchen measure, the rule Shop
-		// and the grocery list use: "10 tsp" is "3 ½ Tbsp", never
+		// and the grocery list use: "10 tsp" is "3 ⅓ Tbsp", never
 		// "3 Tbsp + 1 tsp".
 		if text, ok := spoons(m); ok {
 			return text
@@ -132,6 +133,9 @@ func spoons(m Measure) (string, bool) {
 		}
 	default:
 		return "", false
+	}
+	if text, ok := tablespoonThirds(m); ok {
+		return text, true
 	}
 	return ingredients.KitchenSpoons(m.Quantity, m.Unit)
 }

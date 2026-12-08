@@ -119,3 +119,99 @@ func TestConvertedAmountsReadAsFriendlyNumbers(t *testing.T) {
 		}
 	}
 }
+
+// Hark's proofread (Dec 7 2026): an amount for one piece never grows with the
+// servings, and a total isn't written as if it were each piece's share.
+func TestAmountsForEachPieceDontScale(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lines []RecipeIngredient
+		step  string
+		want2 string
+		want4 string
+	}{
+		{
+			name:  "top each patty",
+			lines: []RecipeIngredient{instructionLine("ing-gouda", "Gouda Cheese", "2", "slice")},
+			step:  "In the last 1-2 minutes of cooking, top  each patty with gouda; cover pan until cheese melts.",
+			want2: "In the last 1-2 minutes of cooking, top each patty with 1 slice gouda; cover pan until cheese melts.",
+			want4: "In the last 1-2 minutes of cooking, top each patty with 1 slice gouda; cover pan until cheese melts.",
+		},
+		{
+			name:  "stated amount each",
+			lines: []RecipeIngredient{instructionLine("ing-marinara", "Marinara Cup", "14", "oz")},
+			step:  "Evenly spread tops of meatloaves with 1 TBSP marinara sauce each (you’ll use the rest later).",
+			want2: "Evenly spread tops of meatloaves with 1 Tbsp marinara sauce each (you’ll use the rest later).",
+			want4: "Evenly spread tops of meatloaves with 1 Tbsp marinara sauce each (you’ll use the rest later).",
+		},
+		{
+			name:  "of each tortilla, add",
+			lines: []RecipeIngredient{instructionLine("ing-rice", "Jasmine Rice", "3/4", "cup")},
+			step:  "To the bottom third of each tortilla, add 1⁄3 cup rice in a line.",
+			want2: "To the bottom third of each tortilla, add ⅓ cup rice in a line.",
+			want4: "To the bottom third of each tortilla, add ⅓ cup rice in a line.",
+		},
+		{
+			name:  "total isn't each tortilla's share",
+			lines: []RecipeIngredient{instructionLine("ing-cheese", "Mexican Cheese Blend", "1/2", "cup")},
+			step:  "Evenly sprinkle each tortilla with Mexican cheese blend, then top with filling.",
+			want2: "Evenly sprinkle each tortilla with Mexican cheese blend, then top with filling.",
+			want4: "Evenly sprinkle each tortilla with Mexican cheese blend, then top with filling.",
+		},
+		{
+			name:  "on each",
+			lines: []RecipeIngredient{instructionLine("ing-mayo", "Spicy Mayo", "4", "tbsp")},
+			step:  "Spread spicy mayo on bottom third of each tortilla.",
+			want2: "Spread spicy mayo on bottom third of each tortilla.",
+			want4: "Spread spicy mayo on bottom third of each tortilla.",
+		},
+		{
+			name:  "times are never scaled",
+			lines: []RecipeIngredient{instructionLine("ing-onion", "Onion", "1", "count")},
+			step:  "Cook onion, stirring occasionally, until softened and lightly browned, 5-7 minutes. Roast at 425 degrees.",
+			want2: "Cook 1 onion, stirring occasionally, until softened and lightly browned, 5-7 minutes. Roast at 425 degrees.",
+			want4: "Cook 2 onions, stirring occasionally, until softened and lightly browned, 5-7 minutes. Roast at 425 degrees.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := instructionRecipe(tc.lines, tc.step)
+			for _, c := range []struct {
+				servings int
+				want     string
+			}{{2, tc.want2}, {4, tc.want4}} {
+				if got := joined(Annotate(r, c.servings, nil, true).Steps[0]); got != c.want {
+					t.Errorf("%d servings: got %q, want %q", c.servings, got, c.want)
+				}
+			}
+		})
+	}
+}
+
+// Doubling a recipe doubles what it reads: 5 tsp is "1 ⅔ Tbsp" and 10 tsp
+// "3 ⅓ Tbsp", not "1 ½" and "3 ½"; 6 ml of ponzu is "1 ¼ tsp" and 12 ml
+// "2 ½ tsp", not "2 ⅜ tsp" (Hark's proofread, Dec 7 2026).
+func TestDoubledSpoonsReadDoubled(t *testing.T) {
+	for _, tc := range []struct {
+		quantity, unit, want2, want4 string
+	}{
+		{"5", "tsp", "1 ⅔ Tbsp", "3 ⅓ Tbsp"},
+		{"6", "ml", "1 ¼ tsp", "2 ½ tsp"},
+		{"12", "ml", "2 ½ tsp", "1 ⅔ Tbsp"},
+		{"3/2", "tbsp", "1 ½ Tbsp", "3 Tbsp"},
+		{"7/2", "tbsp", "3 ½ Tbsp", "7 Tbsp"},
+	} {
+		r := instructionRecipe([]RecipeIngredient{instructionLine("ing-v", "Balsamic Vinegar", tc.quantity, tc.unit)}, "Stir in vinegar.")
+		for _, c := range []struct {
+			servings int
+			want     string
+		}{{2, tc.want2}, {4, tc.want4}} {
+			got := ProofAt(r, c.servings)
+			if got.Ingredients[0] != c.want+" Balsamic Vinegar" {
+				t.Errorf("%s %s at %d: list reads %q, want %q", tc.quantity, tc.unit, c.servings, got.Ingredients[0], c.want+" Balsamic Vinegar")
+			}
+			if !strings.Contains(got.Steps[0], c.want+" vinegar") {
+				t.Errorf("%s %s at %d: step reads %q, want %q", tc.quantity, tc.unit, c.servings, got.Steps[0], c.want+" vinegar")
+			}
+		}
+	}
+}

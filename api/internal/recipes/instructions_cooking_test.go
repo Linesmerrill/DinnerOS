@@ -203,7 +203,7 @@ func TestComponentPartsReadAsOneMeasure(t *testing.T) {
 		{Name: "Milk", Quantity: quantityPtr(t, "4"), Unit: "tsp"},
 	}
 	got := strings.Join(componentTexts(components, big.NewRat(4, 1)), " | ")
-	want := "2 ½ Tbsp Butter | 2 ½ Tbsp All-Purpose Flour | ⅓ cup Milk"
+	want := "2 ⅔ Tbsp Butter | 2 ⅔ Tbsp All-Purpose Flour | ⅓ cup Milk"
 	if got != want {
 		t.Errorf("parts = %q, want %q", got, want)
 	}
@@ -217,15 +217,16 @@ func TestMeasureTextTidiesBigSpoonCounts(t *testing.T) {
 		{"12", "tsp", "4 Tbsp"},
 		{"9/2", "tsp", "1 ½ Tbsp"},
 		{"2", "tsp", "2 tsp"},
-		{"4", "tsp", "1 ½ Tbsp"},
+		{"4", "tsp", "1 ⅓ Tbsp"},
 		{"16", "tsp", "⅓ cup"},
-		{"8", "tsp", "2 ½ Tbsp"},
+		{"8", "tsp", "2 ⅔ Tbsp"},
 		{"12", "tbsp", "¾ cup"},
-		{"10", "tsp", "3 ½ Tbsp"},
+		{"10", "tsp", "3 ⅓ Tbsp"},
+		{"5", "tsp", "1 ⅔ Tbsp"},
 		{"15/2", "tsp", "2 ½ Tbsp"},
 		{"13/2", "tsp", "2 Tbsp"},
-		{"8/3", "tbsp", "2 ½ Tbsp"},
-		{"8", "tsp", "2 ½ Tbsp"},
+		{"8/3", "tbsp", "2 ⅔ Tbsp"},
+		{"8", "tsp", "2 ⅔ Tbsp"},
 		{"4", "tbsp", "4 Tbsp"},
 	} {
 		if got := (Measure{Quantity: *quantityPtr(t, tc.q), Unit: tc.unit}).Text(); got != tc.want {
@@ -327,11 +328,11 @@ func TestTwoPacketsOfTexMexPaste(t *testing.T) {
 		[]RecipeIngredient{tacoLine("ing-texmex", "Tex-Mex Paste", "2", "3", "count")},
 		"Stir in Tex-Mex paste.")
 	in := Annotate(r, 2, grocery.Specialties{"ing-texmex": spec}, true)
-	want := "Instead of 4 Tbsp Tex-Mex Paste, mix 2 tsp Smoky Chipotle Bouillon Base and 3 ½ Tbsp Tomato Paste."
+	want := "Instead of 4 Tbsp Tex-Mex Paste, mix 2 tsp Smoky Chipotle Bouillon Base and 3 ⅓ Tbsp Tomato Paste."
 	if n := in.Steps[0].Notes; len(n) != 1 || n[0].Text != want {
 		t.Errorf("note = %+v, want %q", n, want)
 	}
-	if c := in.Ingredients[0].Component; c == nil || strings.Join(c.Parts, " | ") != "2 tsp Smoky Chipotle Bouillon Base | 3 ½ Tbsp Tomato Paste" {
+	if c := in.Ingredients[0].Component; c == nil || strings.Join(c.Parts, " | ") != "2 tsp Smoky Chipotle Bouillon Base | 3 ⅓ Tbsp Tomato Paste" {
 		t.Errorf("parts = %+v", c)
 	}
 }
