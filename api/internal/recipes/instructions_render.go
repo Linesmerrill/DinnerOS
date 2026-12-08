@@ -663,7 +663,7 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			continue
 		}
 		head := runes[max(0, i-40):i]
-		head = head[:len(head)-trailingPrepLen(head)]
+		head = head[:len(head)-describerLen(head)]
 		if _, _, ok := statedAmount(head); ok || statedRange(head) {
 			statedLater[hit] = true
 		}
@@ -683,6 +683,16 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 				plain = append(plain[:len(plain)-stLen], []rune(scaled.Text()+" ")...)
 			}
 			hit = -1
+		}
+		// "chicken broth" with chicken and broth both on the list: the first
+		// name only says which broth, so it takes no amount of its own
+		// (Dec 7 2026: "1 lb chicken ½ cup broth").
+		if hit >= 0 {
+			if j := i + length; j+1 < len(lower) && lower[j] == ' ' {
+				if next, nextLen := matchAt(lower, j+1, candidates); next >= 0 && next != hit {
+					hit, length = next, length+1+nextLen
+				}
+			}
 		}
 		if hit < 0 {
 			plain = append(plain, runes[i])
@@ -710,7 +720,7 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		// "the melted butter": the amount goes before how it's prepared
 		// ("⅓ cup melted butter"), so the words before it are read without
 		// them and put back after.
-		prepLen := trailingPrepLen(plain)
+		prepLen := describerLen(plain)
 		prep := string(plain[len(plain)-prepLen:])
 		plain = plain[:len(plain)-prepLen]
 		amount := m.amount

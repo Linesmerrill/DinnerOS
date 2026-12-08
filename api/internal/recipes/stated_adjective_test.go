@@ -36,3 +36,27 @@ func TestStatedAmountBeforeAnAdjectiveIsKept(t *testing.T) {
 		}
 	}
 }
+
+// The same with any plain word: "4 TBSP white sugar (8 TBSP for 12 servings)"
+// read "4 Tbsp white 4 Tbsp sugar" (Apple Cinnamon Breakfast Bake).
+func TestStatedAmountBeforeAnyDescribingWordIsKept(t *testing.T) {
+	r := instructionRecipe(
+		[]RecipeIngredient{instructionLine("ing-brown", "Brown Sugar", "4", "tbsp"), instructionLine("ing-sugar", "Sugar", "4", "tbsp")},
+		"Add oats, 4 TBSP white sugar (8 TBSP for 12 servings), and a pinch of salt.")
+	if got, want := joined(Annotate(r, 2, nil, true).Steps[0]), "Add oats, 4 Tbsp white sugar, and a pinch of salt."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// "chicken broth" with chicken and broth both listed is the broth: Easy
+// Chicken Tetrazzini read "1 lb chicken ½ cup broth".
+func TestANameThatDescribesTheNextTakesNoAmount(t *testing.T) {
+	r := homeRecipe([]RecipeIngredient{
+		homeLine("seasoned cooked chicken", "1", "lb"),
+		homeLine("low-sodium chicken broth", "1/2", "cup"),
+	}, "Whisk together sour cream, chicken broth, and salt. Fold in the chicken.")
+	got := joined(homeSteps(t, r).Steps[0])
+	if !strings.Contains(got, "½ cup chicken broth") || strings.Contains(got, "lb chicken broth") {
+		t.Errorf("got %q, want the broth's amount only", got)
+	}
+}

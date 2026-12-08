@@ -190,3 +190,52 @@ func endsWithWord(s, phrase string) bool {
 	rest := []rune(s[:len(s)-len(phrase)])
 	return len(rest) == 0 || !unicode.IsLetter(rest[len(rest)-1])
 }
+
+// describerWords never describe the ingredient after them: a list or a share
+// ("and salt", "the remaining butter").
+var describerStops = map[string]bool{
+	"and": true, "or": true, "the": true, "of": true, "with": true, "to": true, "into": true, "in": true,
+	"a": true, "an": true, "then": true, "plus": true, "remaining": true, "half": true, "rest": true,
+	"more": true, "some": true, "your": true, "each": true, "on": true, "over": true, "for": true,
+	"add": true, "stir": true, "melt": true, "use": true, "combine": true, "toss": true, "whisk": true,
+}
+
+// describerLen is trailingPrepLen, or, when one or two plain words sit
+// between an amount the card wrote and the name ("1 TBSP plain butter",
+// "4 TBSP white sugar"), the length of those words: the amount before them is
+// the step's own (Merrill, Dec 7 2026).
+func describerLen(text []rune) int {
+	if n := trailingPrepLen(text); n > 0 {
+		return n
+	}
+	end := len(text)
+	if trailingSpaces(text, end) == 0 {
+		return 0
+	}
+	pos := end - trailingSpaces(text, end)
+	for words := 0; words < 2 && pos > 0; words++ {
+		word, start := lastWord(text, pos)
+		lw := strings.ToLower(word)
+		if _, unit := unitCodes[lw]; word == "" || unit || unitWords[lw] || describerStops[lw] || !isPlainWord(word) {
+			return 0
+		}
+		if _, _, ok := statedAmount(text[:start]); ok {
+			return end - start
+		}
+		gap := trailingSpaces(text, start)
+		if gap == 0 {
+			return 0
+		}
+		pos = start - gap
+	}
+	return 0
+}
+
+func isPlainWord(word string) bool {
+	for _, r := range word {
+		if !unicode.IsLetter(r) && r != '-' && r != '\'' && r != '’' {
+			return false
+		}
+	}
+	return true
+}
