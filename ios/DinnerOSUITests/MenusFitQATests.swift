@@ -176,20 +176,28 @@ final class MenusFitQATests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix))
         _ = cards.buttons.firstMatch.waitForExistence(timeout: 5)
         // A dinner's page, not an add-on's: Garlic Bread has one ingredient and no Skip menu to
-        // rest clear of the bars (build 132 check).
+        // rest clear of the bars. Its card's identifier sits on the card, not its button, so the
+        // button is told by its label ("…, add-on").
         func dinners() -> [XCUIElement] {
-            cards.buttons.allElementsBoundByIndex.filter { !$0.identifier.hasPrefix(MenuQAChecks.addOnPrefix) }
+            cards.buttons.allElementsBoundByIndex.filter { !$0.label.localizedCaseInsensitiveContains("add-on") }
         }
-        // From All Meals' chips the cards can sit half under the pinned search (build 132 check
-        // on the Duo): back to the top of the Menu first.
-        for _ in 0..<3 where !dinners().contains(where: { onScreen($0, in: app) }) {
-            app.swipeDown(velocity: .fast)
+        // Whole below the pinned search: a card half under it takes its tap in the search field
+        // (the Duo's cover screen after All Meals' chips, build 132).
+        let search = app.textFields["Search meals"].firstMatch
+        func clear(_ card: XCUIElement) -> Bool {
+            guard onScreen(card, in: app) else { return false }
+            guard search.exists, !search.frame.isEmpty else { return true }
+            return card.frame.minY >= search.frame.maxY - 2
         }
-        for _ in 0..<6 where !dinners().contains(where: { onScreen($0, in: app) }) {
-            scrollBack(app)
+        for _ in 0..<6 where !dinners().contains(where: clear) {
+            if dinners().contains(where: { onScreen($0, in: app) }) {
+                app.swipeDown(velocity: .slow)
+            } else {
+                scrollBack(app)
+            }
             sleep(1)
         }
-        let open = dinners().first { onScreen($0, in: app) } ?? cards.buttons.firstMatch
+        let open = dinners().first(where: clear) ?? dinners().first { onScreen($0, in: app) } ?? cards.buttons.firstMatch
         guard onScreen(open, in: app) else {
             report.append("Recipe page: not reached (no meal card)")
             if seeded { problems.append("Recipe page (\(mode)): no meal card to open it from") }
