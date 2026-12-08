@@ -35,11 +35,20 @@ extension View {
     /// past the edge is simply cut there (Merrill, Dec 7 2026: the fade covered "Penne Rustica
     /// with a Kick" in Your Meals). The system's soft scroll edge is off sideways too.
     func carouselInSafeArea() -> some View {
-        self
-            .scrollEdgeEffectHidden(true, for: .horizontal)
+        modifier(CarouselNoEdgeEffect())
             .mask {
                 Rectangle().padding(.vertical, -DS.Space.huge)
             }
+    }
+}
+
+private struct CarouselNoEdgeEffect: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .horizontal)
+        } else {
+            content
+        }
     }
 }
 
