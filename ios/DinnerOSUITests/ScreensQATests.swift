@@ -225,9 +225,11 @@ final class ScreensQATests: XCTestCase {
         snap(app, "Menu › search typed, \(kind) (\(mode))")
         problems += MenuQAChecks.checkSearchAddAtMargin(
             app, recipe: recipe, screen: "Menu › search typed, \(kind) (\(mode))")
+        problems += MenuQAChecks.checkSearchResultClearOfKeyboard(
+            app, recipe: recipe, screen: "Menu › search typed, \(kind) (\(mode))")
         // Put the keyboard away with Done, then tap the result card that's on screen: the same
         // name can also sit in a carousel further up.
-        let done = app.toolbars.buttons["Done"].firstMatch
+        let done = app.buttons["MenuSearchDone"].firstMatch
         if done.waitForExistence(timeout: 2) { done.tap() }
         _ = waitGone(app.keyboards.firstMatch, timeout: 3)
         snap(app, "Menu › search after Done, \(kind) (\(mode))")
@@ -541,7 +543,7 @@ final class ScreensQATests: XCTestCase {
         // Done above it must put it away. After the imported recipe, as when both were one test.
         if kind == "imported", app.keyboards.firstMatch.exists {
             snap(app, "Menu › search keyboard (\(mode))")
-            let done = app.toolbars.buttons["Done"].firstMatch
+            let done = app.buttons["MenuSearchDone"].firstMatch
             if done.exists { done.tap() }
             if !waitGone(app.keyboards.firstMatch) {
                 problems.append("Menu › search: no way to put the keyboard away")

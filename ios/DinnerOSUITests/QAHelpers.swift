@@ -819,10 +819,8 @@ extension XCTestCase {
         for _ in 0..<steps {
             guard element.exists else { return }
             let frame = element.frame
-            let screen = app.frame
-            let covers = FadeQAChecks.covers(app) ?? []
-            let top = covers.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
-            let bottom = covers.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
+            let (top, bottom) = FadeQAChecks.clearSpan(
+                for: frame, covers: FadeQAChecks.covers(app) ?? [], screen: app.frame)
             if frame.maxY > bottom - 4 {
                 let distance = min(frame.maxY - bottom + 16, frame.minY - top - 8, 300)
                 guard distance > 4 else { return }

@@ -113,8 +113,15 @@ struct AddRecipeForm: View {
                             .buttonStyle(.dsPrimary(fullWidth: true))
                             .disabled(!store.canSave)
                             .padding(DS.Space.l)
-                            .background(DS.Colors.barBackground)
                             .accessibilityIdentifier("DraftSaveBottom")
+                            // In the form's own gray, with a fade above it: a white bar cut the
+                            // last row (Add Ingredient) in half with a hard edge (Hark's build 136
+                            // review, item 22). The form keeps the fade's height clear at its end,
+                            // so its last row comes up whole above it.
+                            .background(DS.Colors.groupedBackground)
+                            .qaCover(.bar)
+                            .dsEdgeFade(.top, color: DS.Colors.groupedBackground)
+                            .padding(.top, DS.Size.edgeFade)
                     }
                 }
                 .onGeometryChange(for: EdgeInsets.self) {

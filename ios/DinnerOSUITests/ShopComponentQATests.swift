@@ -145,7 +145,7 @@ final class ShopComponentQATests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "No meal search")
         field.tap()
         field.typeText(recipe)
-        let done = app.toolbars.buttons["Done"].firstMatch
+        let done = app.buttons["MenuSearchDone"].firstMatch
         if done.waitForExistence(timeout: 2) { done.tap() }
         let cards = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", recipe))
         var card: XCUIElement?

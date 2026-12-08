@@ -30,6 +30,21 @@ final class FadeQAChecksTests: XCTestCase {
         XCTAssertEqual(FadeQAChecks.decode("f:1,2,3;x:1,2,3,4"), [])
     }
 
+    /// iPhone Duo's cover screen: the tab bar is a rail beside the page, so it doesn't bound a
+    /// card's room; a bar across the page does.
+    func testTheClearSpanCountsOnlyCoversOverTheSameColumns() {
+        let duo = CGRect(x: 0, y: 0, width: 466, height: 678)
+        let rail = FadeQAChecks.Cover(isFade: false, frame: CGRect(x: 395, y: 443, width: 48, height: 210))
+        let search = FadeQAChecks.Cover(isFade: false, frame: CGRect(x: 0, y: 105, width: 382, height: 47))
+        let card = CGRect(x: 16, y: 200, width: 320, height: 400)
+        let span = FadeQAChecks.clearSpan(for: card, covers: [rail, search], screen: duo)
+        XCTAssertEqual(span.top, 152)
+        XCTAssertEqual(span.bottom, 678)
+        let bar = FadeQAChecks.Cover(isFade: false, frame: CGRect(x: 0, y: 620, width: 466, height: 58))
+        XCTAssertEqual(FadeQAChecks.clearSpan(for: card, covers: [rail, search, bar], screen: duo).bottom, 620)
+        XCTAssertEqual(FadeQAChecks.clearSpan(for: card, covers: [], screen: duo).top, 0)
+    }
+
     func testARowClearOfEveryCoverPasses() {
         let rows = [("Calories", CGRect(x: 16, y: 170, width: 368, height: 40))]
         XCTAssertTrue(FadeQAChecks.halfCovered(rows, covers: covers, screen: screen).isEmpty)

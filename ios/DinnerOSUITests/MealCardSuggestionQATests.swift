@@ -117,6 +117,7 @@ final class MealCardSuggestionQATests: XCTestCase {
         }
         // The row whole above the tab bar: on a small iPhone the card is taller than the screen.
         bringWhole(suggestion, in: app)
+        problems += showHeadingWholeOrNot(app.staticTexts["Your Meals"].firstMatch, keeping: suggestion, in: app)
         snap(app, "Menu › A suggestion on its meal’s card (\(mode))")
 
         // Turned down: it goes, and nothing keeps its room.
@@ -134,6 +135,40 @@ final class MealCardSuggestionQATests: XCTestCase {
         }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         app.terminate()
+    }
+
+    /// The section heading above the card is never cut in half by the search bar: it comes down
+    /// whole when the card still fits under it, or goes up under the bar. On the Duo it sat half
+    /// under the search bar (Hark's build 136 review, item 19).
+    @MainActor
+    private func showHeadingWholeOrNot(
+        _ heading: XCUIElement, keeping element: XCUIElement, in app: XCUIApplication
+    ) -> [String] {
+        for _ in 0..<3 {
+            guard heading.exists, element.exists else { return [] }
+            let span = FadeQAChecks.clearSpan(
+                for: heading.frame, covers: FadeQAChecks.covers(app) ?? [], screen: app.frame)
+            let frame = heading.frame
+            // Whole, or wholly under the bar.
+            if frame.minY >= span.top - 1 || frame.maxY <= span.top + 1 { return [] }
+            let below = FadeQAChecks.clearSpan(
+                for: element.frame, covers: FadeQAChecks.covers(app) ?? [], screen: app.frame
+            ).bottom
+            let need = span.top - frame.minY + 8
+            if element.frame.maxY + need <= below - 4 {
+                MenuQAChecks.dragList(app, by: -need)
+            } else {
+                MenuQAChecks.dragList(app, by: frame.maxY - span.top + 8)
+            }
+            sleep(1)
+        }
+        guard heading.exists else { return [] }
+        let span = FadeQAChecks.clearSpan(
+            for: heading.frame, covers: FadeQAChecks.covers(app) ?? [], screen: app.frame)
+        if heading.frame.minY < span.top - 1, heading.frame.maxY > span.top + 1 {
+            return ["Menu › A suggestion on its meal’s card: the Your Meals heading is cut by the bar above it"]
+        }
+        return []
     }
 }
 

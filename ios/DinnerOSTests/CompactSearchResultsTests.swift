@@ -34,3 +34,15 @@ struct CompactSearchResultsTests {
         #expect(MenuFormat.searchRowRating(HouseholdRating(average: nil, count: 3)) == nil)
     }
 }
+
+/// The meal search's own Done (Hark's build 136 review, items 3 and 6): only while the search has
+/// the keyboard, never for another field's keyboard over the Menu, and never once it's put away.
+struct MenuSearchDoneTests {
+    @Test func doneShowsOnlyWhileTheSearchHasTheKeyboard() {
+        #expect(MenuSearchDone.shows(focused: true, keyboardUp: true))
+        #expect(!MenuSearchDone.shows(focused: false, keyboardUp: true))
+        #expect(!MenuSearchDone.shows(focused: true, keyboardUp: false))
+        #expect(!MenuSearchDone.shows(focused: false, keyboardUp: false))
+        #expect(MenuSearchDone.identifier == "MenuSearchDone")
+    }
+}

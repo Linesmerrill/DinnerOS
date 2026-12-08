@@ -516,27 +516,27 @@ struct MenuView: View {
                 .padding(.bottom, DS.Space.xxl)
                 .id(Self.topAnchor)
             }
-            // Room for the floating Done above the keyboard, in the bar's color, so Done never
-            // sits on a result and no photo is cut by the keyboard bar's edge. Inside the tab
-            // bar scrim, so its fade lands on this strip and not on the first result.
+            // Done floats over the list's corner, just above the keyboard. Drawn here, not in the
+            // system's keyboard bar: on iPhone Duo's cover screen that bar's glass joined the
+            // button rail's into a panel that hid the result's Add button in light mode, and it
+            // never came up when Search Meals opened from the Home Screen. No band behind it:
+            // the list scrolls right down to the keyboard, so no result is cut by an edge
+            // (Hark's build 136 review, items 3 and 6).
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isSearchKeyboardUp {
-                    Rectangle()
-                        .fill(DS.Colors.barBackground)
-                        .frame(height: DS.Size.keyboardBar)
-                        .accessibilityHidden(true)
+                if MenuSearchDone.shows(focused: isSearchFocused, keyboardUp: isKeyboardUp) {
+                    HStack {
+                        Spacer()
+                        KeyboardDone { isSearchFocused = false }
+                            .accessibilityIdentifier(MenuSearchDone.identifier)
+                    }
+                    .padding(.horizontal, DS.Space.l)
+                    .padding(.bottom, DS.Space.s)
                 }
             }
             .tabBarEdge()
-            // A drag on the list puts the meal search's keyboard away, and Done above it does
-            // when the results are too short to drag. The keyboard covers the tab bar.
+            // A drag on the list puts the meal search's keyboard away, and Done does when the
+            // results are too short to drag. The keyboard covers the tab bar.
             .scrollDismissesKeyboard(.immediately)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    KeyboardDone { Keyboard.dismiss() }
-                }
-            }
             // The scroll view's width doesn't depend on what's in it, so this can't loop.
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
@@ -954,4 +954,14 @@ private enum MenuJump: Equatable {
 @MainActor
 private final class KeyboardShown {
     var shown = false
+}
+
+/// The meal search's own Done, floating above the keyboard while the search is being typed in.
+enum MenuSearchDone {
+    static let identifier = "MenuSearchDone"
+
+    /// Only for the search's keyboard: another field's keyboard (a sheet over the Menu) has its own.
+    static func shows(focused: Bool, keyboardUp: Bool) -> Bool {
+        focused && keyboardUp
+    }
 }
