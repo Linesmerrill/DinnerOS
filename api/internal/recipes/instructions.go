@@ -59,6 +59,9 @@ func (m Measure) Text() string {
 			return text
 		}
 	}
+	if text, ok := smallPiece(m); ok && m.Or == "" {
+		return text
+	}
 	m = kitchenRound(m)
 	text := m.Quantity.Format()
 	if u, err := ingredients.LookupUnit(m.Unit); err == nil {
@@ -87,17 +90,17 @@ func kitchenRound(m Measure) Measure {
 	case "ml":
 		// "12 ml" of vinegar is 2½ tsp to anyone holding measuring spoons.
 		if m.Quantity.Cmp(ingredients.NewQuantity(90, 1)) > 0 {
-			return m
+			return friendlyRound(m)
 		}
 		m = tidySpoons(Measure{Quantity: m.Quantity.MulRat(big.NewRat(1, 5)), Unit: "tsp"})
 		return kitchenRound(m)
 	case "tsp", "tbsp", "cup":
 	case "oz":
 		if m.Quantity.Cmp(ingredients.NewQuantity(2, 1)) >= 0 {
-			return m
+			return friendlyRound(m)
 		}
 	default:
-		return m
+		return friendlyRound(m)
 	}
 	r := m.Quantity.Rat()
 	eighths := new(big.Rat).Mul(r, big.NewRat(8, 1))
