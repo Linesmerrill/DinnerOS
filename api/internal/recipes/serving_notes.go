@@ -377,6 +377,16 @@ func lineFor(before, name string) (at, weUsedAt int, ok bool) {
 			if _, _, stated := statedAmount([]rune(before[:loc[0]])); stated {
 				return loc[1], -1, true
 			}
+			// "¼ cup reserved pasta cooking water"
+			head := strings.TrimRight(before[:loc[0]], " ")
+			if sp := strings.LastIndexByte(head, ' '); sp >= 0 {
+				word := strings.ToLower(head[sp+1:])
+				if _, isUnit := unitCodes[word]; !isUnit && !isNumberWord(word) {
+					if _, _, stated := statedAmount([]rune(head[:sp+1])); stated {
+						return loc[1], -1, true
+					}
+				}
+			}
 		}
 	}
 	return 0, -1, false
@@ -682,47 +692,58 @@ func weUsedWords(text string, servings, base int) string {
 	})
 }
 
-// toCardSize writes the amounts a note gives for size n of the step's
-// ingredients ("zest 2 limes", "Use 2 Tbsp butter") at the card's size, so
-// the step's own scaling brings them back to the size cooked.
+// toCardSize marks the amounts a note gives for size n of the step's
+// ingredients ("zest 2 limes", "Use 2 Tbsp butter") as that size's own
+// ("2 limes (2 for 4 servings)"), so the step's scaling reads them for size
+// n instead of growing them again.
 func toCardSize(content string, n, base int, forms []string) string {
 	if base <= 0 || n <= 0 || n == base || len(forms) == 0 {
 		return content
 	}
-	type hit struct{ from, to int }
+	type hit struct {
+		at     int
+		amount string
+		from   int
+		count  *Measure
+	}
 	var hits []hit
 	lower := strings.ToLower(content)
+	seen := map[int]bool{}
 	for _, form := range forms {
 		re := regexp.MustCompile(`\b` + regexp.QuoteMeta(strings.ToLower(form)) + `\b`)
 		for _, loc := range re.FindAllStringIndex(lower, -1) {
+			if seen[loc[1]] || strings.HasPrefix(content[loc[1]:], " (") {
+				continue
+			}
 			head := []rune(content[:loc[0]])
-			_, length, ok := statedAmount(head)
+			m, length, ok := statedAmount(head)
 			if !ok || length == 0 {
 				continue
 			}
-			hits = append(hits, hit{len(string(head[:len(head)-length])), loc[0]})
+			seen[loc[1]] = true
+			h := hit{at: loc[1], amount: strings.TrimSpace(string(head[len(head)-length:])), from: len(string(head[:len(head)-length]))}
+			if m.Unit == "" {
+				// A count ("zest 2 limes") grows from the card's size
+				// whatever a note says, so it's written at that size.
+				m.Quantity = m.Quantity.MulRat(big.NewRat(int64(base), int64(n)))
+				h.count = &m
+			}
+			hits = append(hits, h)
 		}
 	}
-	// Right to left, each span once.
-	seen := map[int]bool{}
 	for i := 0; i < len(hits); i++ {
 		for j := i + 1; j < len(hits); j++ {
-			if hits[j].from > hits[i].from {
+			if hits[j].at > hits[i].at {
 				hits[i], hits[j] = hits[j], hits[i]
 			}
 		}
 	}
 	for _, h := range hits {
-		if seen[h.from] {
+		if h.count != nil {
+			content = content[:h.from] + h.count.Quantity.Format() + content[h.from+len(h.amount):]
 			continue
 		}
-		seen[h.from] = true
-		m, _, ok := statedAmount([]rune(content[h.from:h.to]))
-		if !ok {
-			continue
-		}
-		m.Quantity = m.Quantity.MulRat(big.NewRat(int64(base), int64(n)))
-		content = content[:h.from] + m.Text() + " " + content[h.to:]
+		content = content[:h.at] + " (" + h.amount + " for " + strconv.Itoa(n) + " servings)" + content[h.at:]
 	}
 	return content
 }
