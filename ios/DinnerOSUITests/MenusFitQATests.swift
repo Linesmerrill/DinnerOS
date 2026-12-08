@@ -176,10 +176,15 @@ final class MenusFitQATests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", MenuQAChecks.cardPrefix))
         _ = cards.buttons.firstMatch.waitForExistence(timeout: 5)
         // A dinner's page, not an add-on's: Garlic Bread has one ingredient and no Skip menu to
-        // rest clear of the bars. Its card's identifier sits on the card, not its button, so the
-        // button is told by its label ("…, add-on").
+        // rest clear of the bars. A card's own button reads "Name, Sunday, …" ("…, add-on" for
+        // an add-on); its other buttons (servings, stars, "Didn't make it?") don't name a day.
+        let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Pick a day"]
         func dinners() -> [XCUIElement] {
-            cards.buttons.allElementsBoundByIndex.filter { !$0.label.localizedCaseInsensitiveContains("add-on") }
+            cards.buttons.allElementsBoundByIndex.filter { button in
+                let label = button.label
+                return !label.localizedCaseInsensitiveContains("add-on")
+                    && days.contains { label.contains(", \($0)") }
+            }
         }
         // Whole below the pinned search: a card half under it takes its tap in the search field
         // (the Duo's cover screen after All Meals' chips, build 132).
