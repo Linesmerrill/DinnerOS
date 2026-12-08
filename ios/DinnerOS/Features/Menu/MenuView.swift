@@ -7,6 +7,7 @@ import SwiftUI
 /// grocery list, Autopilot, and the recipe screen all act on the same week.
 struct MenuView: View {
     @Environment(MenuStore.self) private var menu
+    @Environment(\.dsSheetStyle) private var sheetStyle
     @Environment(PlanStore.self) private var plans
     @Environment(HouseholdStore.self) private var households
     @Environment(RecipeLibrary.self) private var library
@@ -64,6 +65,8 @@ struct MenuView: View {
     @State private var searchText = ""
     @FocusState private var isSearchFocused: Bool
     @State private var isKeyboardUp = false
+    /// The top of the keyboard, in screen points, while it's up: where the search's Done sits.
+    @State private var keyboardTop: CGFloat?
     /// Where a quick action asked the menu to scroll to.
     @State private var jump: MenuJump?
 
@@ -279,6 +282,10 @@ struct MenuView: View {
                             .background(DS.Colors.barBackground)
                     }
                 }
+                // Told to the UI tests as a bar the menu scrolls under, so a shot can keep a
+                // heading whole or wholly under it, never cut in half (Hark's build 136 review,
+                // item 19: Your Meals half under the search bar on the Duo).
+                .qaCover(.bar)
             }
             .task(id: searchText) {
                 guard searchText != menu.allMeals.query.search else { return }
@@ -323,7 +330,12 @@ struct MenuView: View {
                 flips: true
             )
             .toolbar { toolbar }
-            .notificationsToolbar()
+            // On the Duo's cover screen the bell leaves the button rail while the search is typed
+            // in. The system moved it between the rail and the top bar as the keyboard came up,
+            // and its glass sometimes stuck halfway as a large panel over the result and Done
+            // (Hark's build 136 review, item 6).
+            .notificationsToolbar(
+                isHidden: MenuSearchDone.hidesBell(coverScreen: sheetStyle == .cover, typing: isSearchKeyboardUp))
             .modifier(MenuDestinations())
             .modifier(
                 AddRecipeChooserSheet(
@@ -516,27 +528,51 @@ struct MenuView: View {
                 .padding(.bottom, DS.Space.xxl)
                 .id(Self.topAnchor)
             }
-            // Room for the floating Done above the keyboard, in the bar's color, so Done never
-            // sits on a result and no photo is cut by the keyboard bar's edge. Inside the tab
-            // bar scrim, so its fade lands on this strip and not on the first result.
+            // Room for Done at the end of the results, so the last one can come up clear of it.
+            // Clear, not a band: the list shows right down to the keyboard, and no result is cut
+            // by an edge (Hark's build 136 review, item 3).
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isSearchKeyboardUp {
-                    Rectangle()
-                        .fill(DS.Colors.barBackground)
+                if MenuSearchDone.shows(focused: isSearchFocused, keyboardUp: isKeyboardUp) {
+                    Color.clear
                         .frame(height: DS.Size.keyboardBar)
+                        .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
-            .tabBarEdge()
-            // A drag on the list puts the meal search's keyboard away, and Done above it does
-            // when the results are too short to drag. The keyboard covers the tab bar.
-            .scrollDismissesKeyboard(.immediately)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    KeyboardDone { Keyboard.dismiss() }
+            // While the search has the keyboard, the keyboard covers the tab bar, so no fade: it
+            // washed out the result resting on the keyboard (Hark's build 136 review, item 3).
+            .modifier(
+                TabBarScrim(
+                    fadeHeight: MenuSearchDone.shows(focused: isSearchFocused, keyboardUp: isKeyboardUp)
+                        ? 0 : DS.Size.tabBarScrimFade))
+            // Done floats over the list's corner, placed from the keyboard's own frame. Drawn
+            // here, not in the system's keyboard bar: on iPhone Duo's cover screen that bar's
+            // glass joined the button rail's into a panel that hid the result's Add button, and
+            // it never came up when Search Meals opened from the Home Screen. Placed by the safe
+            // area instead, Done sat behind the keyboard when it came back after a recipe page
+            // (Hark's build 136 review, items 3 and 6). Outside the tab bar scrim, so its fade
+            // never washes Done out.
+            .overlay {
+                if MenuSearchDone.shows(focused: isSearchFocused, keyboardUp: isKeyboardUp),
+                    let keyboardTop
+                {
+                    GeometryReader { proxy in
+                        let room = MenuSearchDone.room(keyboardTop: keyboardTop, viewTop: proxy.frame(in: .global).minY)
+                        HStack {
+                            Spacer()
+                            KeyboardDone { isSearchFocused = false }
+                                .accessibilityIdentifier(MenuSearchDone.identifier)
+                        }
+                        .padding(.horizontal, DS.Space.l)
+                        .padding(.bottom, DS.Space.s)
+                        .frame(width: proxy.size.width, height: room, alignment: .bottomTrailing)
+                    }
+                    .ignoresSafeArea(.keyboard)
                 }
             }
+            // A drag on the list puts the meal search's keyboard away, and Done does when the
+            // results are too short to drag. The keyboard covers the tab bar.
+            .scrollDismissesKeyboard(.immediately)
             // The scroll view's width doesn't depend on what's in it, so this can't loop.
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
@@ -581,11 +617,19 @@ struct MenuView: View {
                     collapse.release(offset: scrollOffset)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
                 isKeyboardUp = true
+                keyboardTop = MenuSearchDone.keyboardTop($0)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
+                keyboardTop = MenuSearchDone.keyboardTop($0)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
+                if isKeyboardUp { keyboardTop = MenuSearchDone.keyboardTop($0) }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 isKeyboardUp = false
+                keyboardTop = nil
             }
             // Results as rows: bring the first one up under the chips, clear of the keyboard.
             .onChange(of: isSearchKeyboardUp) { _, typing in
@@ -954,4 +998,39 @@ private enum MenuJump: Equatable {
 @MainActor
 private final class KeyboardShown {
     var shown = false
+}
+
+/// The meal search's own Done, floating above the keyboard while the search is being typed in.
+enum MenuSearchDone {
+    static let identifier = "MenuSearchDone"
+
+    /// Only for the search's keyboard: another field's keyboard (a sheet over the Menu) has its own.
+    static func shows(focused: Bool, keyboardUp: Bool) -> Bool {
+        focused && keyboardUp
+    }
+
+    /// The bell stays out of the cover screen's button rail while the search is typed in.
+    static func hidesBell(coverScreen: Bool, typing: Bool) -> Bool {
+        coverScreen && typing
+    }
+
+    /// The height from the Menu's top to the keyboard's: Done rests at its bottom.
+    static func room(keyboardTop: CGFloat, viewTop: CGFloat) -> CGFloat {
+        max(keyboardTop - viewTop, 0)
+    }
+
+    /// The keyboard's top from its notification, in screen points; `nil` when it ends off the
+    /// screen (a hardware keyboard), where there is nothing to float Done over.
+    static func keyboardTop(_ note: Notification) -> CGFloat? {
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return nil }
+        // The notification comes from the keyboard's own screen: on iPhone Duo that's the cover
+        // screen when the app is there, not the main one.
+        let screen = (note.object as? UIScreen) ?? UIScreen.main
+        return keyboardTop(frame: frame, screenHeight: screen.bounds.height)
+    }
+
+    static func keyboardTop(frame: CGRect, screenHeight: CGFloat) -> CGFloat? {
+        guard !frame.isEmpty, frame.minY < screenHeight - 1 else { return nil }
+        return frame.minY
+    }
 }

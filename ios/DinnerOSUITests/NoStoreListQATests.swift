@@ -199,7 +199,14 @@ final class NoStoreListQATests: XCTestCase {
         let garlic = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] 'garlic'")).firstMatch
         XCTAssertTrue(garlic.waitForExistence(timeout: 15), "The typed lines didn’t come back as ingredients")
         reveal(garlic, in: app)
+        // The lines end at Add Ingredient, shown whole above the Save bar and its fade: on the
+        // Duo a white Save bar cut it in half (Hark's build 136 review, item 22).
+        let addIngredient = app.buttons["Add Ingredient"].firstMatch
+        bringWhole(addIngredient, in: app)
         snap(app, "Write Your Own › Typed ingredients (\(mode))")
+        let typedProblems = FadeQAChecks.checkClear(
+            addIngredient, what: "Add Ingredient", in: app, screen: "Write Your Own › Typed ingredients")
+        XCTAssertTrue(typedProblems.isEmpty, typedProblems.joined(separator: "\n"))
         let save = recipeSaveButton(app)
         XCTAssertTrue(save.waitForExistence(timeout: 5), "No Save for the recipe")
         XCTAssertTrue(save.isHittable, "Save can’t be tapped")

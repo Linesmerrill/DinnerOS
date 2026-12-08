@@ -46,3 +46,28 @@ final class MenuFitQAChecksTests: XCTestCase {
         XCTAssertEqual(a, MenuFitQAChecks.key("Remove", CGRect(x: 10, y: 20, width: 80, height: 44)))
     }
 }
+
+/// The typed search's result against the keyboard and the search's Done, with no app.
+final class SearchResultClearQAChecksTests: XCTestCase {
+    private let row = CGRect(x: 16, y: 190, width: 320, height: 60)
+    private let add = CGRect(x: 320, y: 198, width: 44, height: 44)
+
+    func testAResultAboveTheKeyboardWithDoneBelowItPasses() {
+        let done = CGRect(x: 290, y: 330, width: 76, height: 44)
+        XCTAssertEqual(
+            MenuQAChecks.searchResultProblems(row: row, add: add, done: done, keyboardTop: 376, name: "s"), [])
+    }
+
+    func testDoneOverTheAddButtonFails() {
+        let done = CGRect(x: 300, y: 200, width: 76, height: 44)
+        let problems = MenuQAChecks.searchResultProblems(row: row, add: add, done: done, keyboardTop: 376, name: "s")
+        XCTAssertTrue(problems.contains("s: Done covers the result’s add button"))
+        XCTAssertTrue(problems.contains("s: Done sits on the result"))
+    }
+
+    func testAResultUnderTheKeyboardFails() {
+        XCTAssertEqual(
+            MenuQAChecks.searchResultProblems(row: row, add: add, done: nil, keyboardTop: 230, name: "s"),
+            ["s: the result runs under the keyboard, to 250 of 230"])
+    }
+}

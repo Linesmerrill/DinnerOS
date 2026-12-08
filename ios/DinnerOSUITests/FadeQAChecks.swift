@@ -74,6 +74,18 @@ enum FadeQAChecks {
         return covers
     }
 
+    /// Where the screen is clear for `frame`, top to bottom: under the lowest cover in the top half
+    /// and above the highest in the bottom half, counting only covers across the same columns.
+    /// iPhone Duo's cover screen keeps its tab bar and buttons in a rail beside the page, and
+    /// counting the rail as a bottom bar scrolled a card far too high, cutting the Your Meals
+    /// heading in half under the search bar (Hark's build 136 review, item 19).
+    static func clearSpan(for frame: CGRect, covers: [Cover], screen: CGRect) -> (top: CGFloat, bottom: CGFloat) {
+        let over = covers.filter { $0.frame.minX < frame.maxX - 1 && $0.frame.maxX > frame.minX + 1 }
+        let top = over.filter { $0.frame.midY < screen.midY }.map(\.frame.maxY).max() ?? screen.minY
+        let bottom = over.filter { $0.frame.midY >= screen.midY }.map(\.frame.minY).min() ?? screen.maxY
+        return (top, bottom)
+    }
+
     /// Problems with `element` (`what`, for the message) as it rests: it must be wholly on the
     /// screen, clear of every fade and bar, and (given the screenshot) drawn at full strength.
     @MainActor
