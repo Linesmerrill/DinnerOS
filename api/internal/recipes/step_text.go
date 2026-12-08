@@ -13,6 +13,7 @@ import (
 // glyph ("½"), so a step reads the same everywhere.
 var (
 	fractionSlashRe = regexp.MustCompile(`\b([1-7])\x{2044}([2-8])\b`)
+	mixedFractionRe = regexp.MustCompile(`\b([1-9])([1-7])\x{2044}([2-8])\b`)
 	fractionGlyphs  = map[string]string{
 		"1/2": "½", "1/3": "⅓", "2/3": "⅔", "1/4": "¼", "3/4": "¾", "1/8": "⅛", "3/8": "⅜", "5/8": "⅝", "7/8": "⅞",
 	}
@@ -43,6 +44,7 @@ var (
 	// "beef , panko"); a card's line break leaves "medium- high" and "20-
 	// 24".
 	spaceBeforePunctRe = regexp.MustCompile(`[ \t]+([,;:.!?])(\s|$)`)
+	closeThenNumberRe  = regexp.MustCompile(`\)([\d½¼¾⅓⅔⅛])`)
 	brokenDashRe       = regexp.MustCompile(`(?i)\b(medium|low|high|\d+)- +(high|low|\d+)\b`)
 )
 
@@ -50,6 +52,8 @@ var (
 // comma or period, "medium- high", "20- 24".
 func tidyStepText(s string) string {
 	s = spaceBeforePunctRe.ReplaceAllString(s, "$1$2")
+	// "(20-24 for 4)1½-inch meatballs"
+	s = closeThenNumberRe.ReplaceAllString(s, ") $1")
 	return brokenDashRe.ReplaceAllString(s, "$1-$2")
 }
 
@@ -79,6 +83,10 @@ func stepNumber(s string) string {
 func CleanStepText(s string) string {
 	// "1∕3" with the division slash reads like "1⁄3".
 	s = strings.ReplaceAll(s, "\u2215", "\u2044")
+	// "4\u00a0servings": a no-break space reads as a space.
+	s = strings.ReplaceAll(s, "\u00a0", " ")
+	// "11⁄2 cups" is a card's "1 1⁄2 cups" with the space lost.
+	s = mixedFractionRe.ReplaceAllString(s, "$1 $2\u2044$3")
 	s = fractionSlashRe.ReplaceAllStringFunc(s, fractionGlyph)
 	s = starsRe.ReplaceAllString(s, "")
 	s = tbspRe.ReplaceAllString(s, "Tbsp")

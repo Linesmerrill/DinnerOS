@@ -623,6 +623,11 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 	// Recipes imported before HTML was cleaned still read as plain text.
 	step.Text = CleanStepText(step.Text)
 	original := step.Text
+	var forms []string
+	for _, m := range mentions {
+		forms = append(forms, m.forms...)
+	}
+	step.Text = servingNotesFor(step.Text, amounts.servings, amounts.base, forms)
 	step.Text = dropForeignNotes(step.Text, amounts.servings, amounts.base)
 	out := InstructionStep{Index: step.Index, Text: step.Text, ImageURL: step.ImageURL}
 	candidates := make([]candidate, 0, len(mentions)*3)
@@ -647,7 +652,9 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 	noted := map[string]bool{}
 	flush := func() {
 		if len(plain) > 0 {
-			text := boxNotes(string(plain), amounts.servings, amounts.base)
+			text := boxNotesWith(string(plain), amounts.servings, amounts.base, func(amount, unit string) bool {
+				return swapBeforeName(segments, amount, unit)
+			})
 			segments = append(segments, Segment{Kind: SegmentText, Text: text})
 			plain = plain[:0]
 		}
@@ -999,11 +1006,17 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		}
 		flush()
 		surface := string(runes[i : i+length])
+		container := ""
+		if amount != nil && amount.Unit == "count" && !m.swapped && !m.substituted {
+			container = packageOf(m.name)
+		}
 		switch {
 		case m.swapped:
 			surface = matchCase(m.display, surface)
 		case m.substituted:
 			surface = m.display
+		case container != "":
+			// "1 packet ketchup", never "2 ketchups" (packageOf).
 		case amount != nil && inText && amount.Unit == "count" && amount.Quantity.Cmp(ingredients.NewQuantity(1, 1)) > 0 &&
 			singularize(surface) == surface && len(strings.Fields(surface)) <= 2:
 			// "Quarter 3 limes", not "Quarter 3 lime". A longer name is a
@@ -1013,6 +1026,9 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		text := surface
 		if amount != nil && inText {
 			text = amount.Text() + " " + prep + surface
+			if container != "" {
+				text = packageAmount(*amount, container) + " " + prep + surface
+			}
 		}
 		// "a squeeze of lime juice" is a wedge, not the whole lime: the card
 		// quartered it earlier. It reads "a squeeze of 1 lime wedge".
@@ -1138,6 +1154,13 @@ var (
 // servings)") stays as written when that size is the closer one, and goes
 // otherwise.
 func boxNotes(text string, servings, base int) string {
+	return boxNotesWith(text, servings, base, nil)
+}
+
+// boxNotesWith is boxNotes with a way to put a note's amount in front of the
+// name just before the text ("1 tsp thyme leaves (2 tsp for 4 servings)"),
+// when nothing in the text itself takes it.
+func boxNotesWith(text string, servings, base int, earlier func(amount, unit string) bool) string {
 	locs := boxNoteRe.FindAllStringSubmatchIndex(text, -1)
 	for j := len(locs) - 1; j >= 0; j-- {
 		loc := locs[j]
@@ -1171,6 +1194,9 @@ func boxNotes(text string, servings, base int) string {
 					unitWord += "s"
 				}
 				prefix = prefix[:last[2]] + strings.TrimSpace(note[1]) + " " + unitWord + prefix[last[5]:]
+			} else if earlier != nil && len(strings.Fields(prefix)) <= 1 && !strings.ContainsAny(prefix, ",;.") &&
+				earlier(strings.TrimSpace(note[1]), note[2]) {
+				// Said before the name: "1 tsp thyme leaves" → "2 tsp thyme leaves".
 			} else {
 				// Nothing to swap it into: keep what the note says.
 				text = prefix + " (" + strings.TrimSpace(inner) + ")" + rest

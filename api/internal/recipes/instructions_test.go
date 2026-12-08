@@ -546,7 +546,7 @@ func TestAnnotateSqueezeWithNonBreakingSpace(t *testing.T) {
 	r := instructionRecipe(
 		[]RecipeIngredient{instructionLine("ing-lime", "Lime", "1", "count")},
 		"Add a squeeze of lime juice.")
-	if got := joined(Annotate(r, 2, nil, true).Steps[0]); got != "Add a squeeze of 1 lime wedge." {
+	if got := joined(Annotate(r, 2, nil, true).Steps[0]); got != "Add a squeeze of 1 lime wedge." {
 		t.Errorf("got %q", got)
 	}
 }
