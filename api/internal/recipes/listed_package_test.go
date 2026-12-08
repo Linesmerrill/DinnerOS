@@ -38,7 +38,9 @@ func TestAListedCountSaysItsContainer(t *testing.T) {
 		{"Lime", "1", "1"},
 		// Only the last words of the name say what it is.
 		{"Butter Lettuce", "1", "1"},
-		{"Honey Butter Corn Bread", "1", "1"},
+		{"Honey Butter Biscuits", "1", "1"},
+		// Corn bread is counted in pieces, never as a packet of butter.
+		{"Honey Butter Corn Bread", "1", "1 piece"},
 		{"Pumpkin Spice Bundt Cake with Caramel Sauce", "1", "1"},
 		{"Green Beans", "1", "1"},
 		// A name that already says its container gets no second one.

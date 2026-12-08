@@ -845,6 +845,12 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 				amount = nil
 			}
 		}
+		// "Once oil is hot", "until butter melts": a clause about something
+		// already in the pan, not an amount to add (proofread fix list, items
+		// 1 and 2: "Once 2 Tbsp oil is hot").
+		if waitsOn(lowerBefore) {
+			amount = nil
+		}
 		// "Spoon enough salsa over", "Thinly slice one lemon": the step says
 		// how much, and a later mention ("until salsa is bubbly") isn't the
 		// place for the total either.
@@ -1089,6 +1095,11 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			// "Stir in 1 26.5 oz jar spaghetti sauce": the step already says
 			// what the count is of.
 			if containerWordRe.MatchString(prep) || containerWordRe.MatchString(m.name) {
+				container = ""
+			}
+			// "Halve ciabattas" already counts them: "2 ciabattas", not "2
+			// rolls ciabattas".
+			if countWords[strings.ToLower(strings.TrimSpace(m.name))] != "" && singularize(string(runes[i:i+length])) != string(runes[i:i+length]) {
 				container = ""
 			}
 		}
@@ -1449,4 +1460,21 @@ func isNumberWord(word string) bool {
 		}
 	}
 	return digits
+}
+
+// waitWords open a clause that waits on something already cooking: "Once
+// oil is hot", "until the butter melts", "when water boils".
+var waitWords = []string{"once", "when", "until", "while", "as soon as", "if"}
+
+// waitsOn reports a mention right after a waitWords word, with or without
+// "the" or "your" between.
+func waitsOn(before string) bool {
+	for _, w := range waitWords {
+		for _, tail := range []string{"", " the", " your"} {
+			if endsWithWord(before, w+tail) {
+				return true
+			}
+		}
+	}
+	return false
 }
