@@ -89,3 +89,33 @@ func TestUseNoteJoinsTheWeUsedNote(t *testing.T) {
 		}
 	}
 }
+
+// "(use all the … for 4 servings)": at 4, "half the" reads "all the", the
+// water takes the note's amount, and the note goes.
+func TestUseAllNoteGoesOnceApplied(t *testing.T) {
+	r := instructionRecipe([]RecipeIngredient{
+		{IngredientID: "c", Name: "Cannellini Beans", Amounts: []Amount{{Servings: 2, Quantity: "1", Unit: "count"}, {Servings: 4, Quantity: "1", Unit: "count"}}},
+		{IngredientID: "k", Name: "Kidney Beans", Amounts: []Amount{{Servings: 2, Quantity: "1", Unit: "count"}, {Servings: 4, Quantity: "1", Unit: "count"}}},
+	}, "Stir in half the cannellini beans, half the kidney beans, 2 cups water, and a big pinch of salt and pepper (use all the cannellini and kidney beans and 4 cups water for 4 servings).\nIncrease heat.")
+	for n, want := range map[int]string{
+		2: "Stir in half the cannellini beans, half the kidney beans, 2 cups water, and a big pinch of salt and pepper.\nIncrease heat.",
+		4: "Stir in all the cannellini beans, all the kidney beans, 4 cups water, and a big pinch of salt and pepper.\nIncrease heat.",
+	} {
+		if got := joined(Annotate(r, n, nil, true).Steps[0]); got != want {
+			t.Errorf("%d servings: got %q, want %q", n, got, want)
+		}
+	}
+}
+
+// A "we used" note a mention doesn't read keeps the card's words for the
+// size cooked: "(we used ⅛ tsp; ¼ tsp for 4)".
+func TestWeUsedNoteKeepsTheSizeCooked(t *testing.T) {
+	r := instructionRecipe([]RecipeIngredient{instructionLine("", "Chili Flakes", "1", "tsp")},
+		"Stir in chili flakes to taste (we used ⅛ tsp; ¼ tsp for 4). Taste.")
+	for n, want := range map[int]string{2: "(we used ⅛ tsp)", 4: "(we used ¼ tsp)"} {
+		got := joined(Annotate(r, n, nil, true).Steps[0])
+		if !strings.Contains(got, want) || strings.Contains(got, "for 4") {
+			t.Errorf("%d servings: got %q, want it to contain %q", n, got, want)
+		}
+	}
+}

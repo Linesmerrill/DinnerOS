@@ -247,9 +247,9 @@ func TestBoxNotesSettleForTheSizeBeingCooked(t *testing.T) {
 		{"Cook, 5 to 7 minutes (7 to 10 minutes for 4 servings).", 2, 2, "Cook, 5 to 7 minutes."},
 		{"Reserve 2 cups pasta water (4 cups for 4 servings), then drain.", 6, 2, "Reserve 4 cups pasta water, then drain."},
 		{"Adjust rack to middle position (middle and top positions for 4 servings).", 2, 2, "Adjust rack to middle position."},
-		{"Adjust rack to middle position (middle and top positions for 4 servings).", 4, 2, "Adjust rack to middle position (middle and top positions for 4 servings)."},
+		{"Adjust rack to middle position (middle and top positions for 4 servings).", 4, 2, "Adjust rack to middle position (middle and top positions)."},
 		{"Stir in salt (2 tsp water and 1½ tsp salt for 4 servings).", 2, 2, "Stir in salt."},
-		{"Stir in salt (2 tsp water and 1½ tsp salt for 4 servings).", 4, 2, "Stir in salt (2 tsp water and 1½ tsp salt for 4 servings)."},
+		{"Stir in salt (2 tsp water and 1½ tsp salt for 4 servings).", 4, 2, "Stir in salt (2 tsp water and 1½ tsp salt)."},
 		{"Stir (you'll use the rest later).", 4, 2, "Stir (you'll use the rest later)."},
 	} {
 		if got := boxNotes(tc.text, tc.servings, tc.base); got != tc.want {
