@@ -3,6 +3,7 @@ package recipes
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Hark's proofread (Dec 7 2026): an amount must never land inside a name
@@ -117,4 +118,39 @@ func packageNext(rest string) bool {
 		}
 	}
 	return false
+}
+
+// verbUse is a name used as a verb: "then oil it", "butter them".
+func verbUse(rest string) bool {
+	rest = strings.ToLower(rest)
+	for _, p := range []string{" it", " them", " the pan", " the dish", " the baking", " a baking", " your"} {
+		if strings.HasPrefix(rest, p) && (len(rest) == len(p) || !unicode.IsLetter([]rune(rest[len(p):])[0])) {
+			return true
+		}
+	}
+	return false
+}
+
+// inParens is whether the text so far is inside a short side note: an open
+// parenthesis whose words start in lower case and hold no full sentence
+// ("(you'll add pork then)"), not "(If desired, preheat oven. Bake rolls".
+func inParens(before []rune) bool {
+	open := -1
+	for i, r := range before {
+		switch r {
+		case '(':
+			open = i
+		case ')':
+			open = -1
+		}
+	}
+	if open < 0 {
+		return false
+	}
+	note := strings.TrimSpace(string(before[open+1:]))
+	if note == "" || strings.Contains(note, ". ") {
+		return false
+	}
+	first, _ := utf8.DecodeRuneInString(note)
+	return unicode.IsLower(first)
 }

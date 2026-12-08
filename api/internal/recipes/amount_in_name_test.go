@@ -57,3 +57,21 @@ func TestRemainingWedgesKeepTheirWords(t *testing.T) {
 		}
 	}
 }
+
+// Pattern 12: no amount where the words aren't an ingredient being added.
+func TestNoAmountOnAVerbANumberedLineOrASideNote(t *testing.T) {
+	for _, tc := range []struct {
+		name, quantity, unit, step, want string
+	}{
+		{"Oil", "2", "tsp", "Cover a baking sheet with foil, then oil it.", "Cover a baking sheet with foil, then oil it."},
+		{"Spring Rolls", "2", "oz", "OVEN 1. Preheat oven to 375 degrees. 2. Arrange spring rolls on a baking sheet.",
+			"OVEN 1. Preheat oven to 375 degrees. 2. Arrange 2 oz spring rolls on a baking sheet."},
+		{"Pork Tenderloin", "10", "oz", "Pat pork dry with paper towels (you'll add pork then).",
+			"Pat 10 oz pork dry with paper towels (you'll add pork then)."},
+	} {
+		r := instructionRecipe([]RecipeIngredient{instructionLine("ing-1", tc.name, tc.quantity, tc.unit)}, tc.step)
+		if got := joined(Annotate(r, 2, nil, true).Steps[0]); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}

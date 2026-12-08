@@ -81,6 +81,11 @@ func statedAmount(text []rune) (m Measure, length int, ok bool) {
 	// still the step's own, with "of" between.
 	end -= unitOfLen(text[:end])
 	word, start := lastWord(text, end)
+	if end > 0 && text[end-1] == '.' {
+		// "375 degrees. 2. Arrange spring rolls": a numbered line, not an
+		// amount (Hark's proofread, Dec 7 2026).
+		return Measure{}, 0, false
+	}
 	unit := ""
 	numEnd := end
 	if code, isUnit := unitCodes[strings.ToLower(word)]; isUnit {
@@ -980,7 +985,11 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		if amount != nil && inText && amount.Unit != "wedge" && !amountShown[hit] {
 			// The name here keeps its words, and a later mention in the step
 			// ("Transfer rice to a bowl") doesn't take the amount instead.
-			if packageNext(string(runes[i+length:])) {
+			if verbUse(string(runes[i+length:])) || inParens(runes[:i]) {
+				// "then oil it": a verb, not an amount. "(you'll add pork
+				// then)": a side note; the step itself says how much.
+				amount = nil
+			} else if packageNext(string(runes[i+length:])) {
 				amount, amountShown[hit] = nil, true
 			} else if moveLen, drop := nameLead(plain, nameSet, sentenceStart); drop {
 				amount, amountShown[hit] = nil, true
