@@ -281,6 +281,10 @@ struct MenuView: View {
                             .background(DS.Colors.barBackground)
                     }
                 }
+                // Told to the UI tests as a bar the menu scrolls under, so a shot can keep a
+                // heading whole or wholly under it, never cut in half (Hark's build 136 review,
+                // item 19: Your Meals half under the search bar on the Duo).
+                .qaCover(.bar)
             }
             .task(id: searchText) {
                 guard searchText != menu.allMeals.query.search else { return }
