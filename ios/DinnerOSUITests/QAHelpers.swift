@@ -564,6 +564,11 @@ extension XCTestCase {
             let scrim = XCUIApplication().descendants(matching: .any)["qa.tabBarFade"].firstMatch
             print("QA-NOTE: \(name): tab bar fade \(scrim.exists ? scrim.label : "not reported")")
             expectKnownShopFade(FadeQAChecks.checkTextLines(XCUIApplication(), screen: name))
+            // No blank band above the tab bar: the fade's solid part hides at most a line, not a
+            // whole row (Hark's build 136 review: Shop cut flat 40 to 100 points above the bar).
+            if let covers = FadeQAChecks.covers(XCUIApplication()) {
+                for problem in FadeQAChecks.solidBandProblems(covers, screen: name) { XCTFail("QA-FADE: \(problem)") }
+            }
         }
     }
 

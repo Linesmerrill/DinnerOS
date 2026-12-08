@@ -391,6 +391,15 @@ enum FadeQAChecks {
         return name(of: next)
     }
 
+    /// A fade's solid part taller than `maxBlankBand`: blank page above the bar, the list looking
+    /// cut flat (Hark's build 136 review: Shop's list ended 40 to 100 points above the tab bar).
+    static func solidBandProblems(_ covers: [Cover], screen: String) -> [String] {
+        covers.filter { $0.isSolid && $0.frame.height > maxBlankBand + slack }.map {
+            "\(screen): the fade’s solid part leaves a blank band \(Int($0.frame.height)) pt tall above the bar "
+                + "(want \(Int(maxBlankBand)) or less), at \(describe($0.frame))"
+        }
+    }
+
     /// The tallest a stretch of nothing may be between the cut row's name and the bar: about a
     /// line of text and the room under it. Taller reads as a blank band, the list looking
     /// finished (Hark's build 123 review, round 11: "10 oz", then 110 px of white above Add to

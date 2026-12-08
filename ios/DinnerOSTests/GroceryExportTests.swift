@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import DinnerOS
 
@@ -490,5 +491,11 @@ struct GroceryExportTests {
                 == GroceryListText.make(
                     try list(), week: model.week, weekStartsOn: model.weekStartsOn, checked: ["i-salt"], locale: locale)
         )
+    }
+
+    /// The share sheet shows the app's icon for "Grocery List: Dec 6-12", not a blank
+    /// placeholder (Hark's build 136 review): the image is in the app.
+    @Test func theSharePreviewHasTheAppsIcon() {
+        #expect(UIImage(named: GroceryShareText.previewImageName) != nil)
     }
 }

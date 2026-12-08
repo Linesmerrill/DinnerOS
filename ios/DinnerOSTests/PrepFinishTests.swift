@@ -33,6 +33,27 @@ struct PrepFinishTests {
         #expect(text.systemImage == "checkmark.circle.fill")
     }
 
+    /// Hark's build 136 review: "9 bags in the freezer" read wrong. The total is the bags each
+    /// item was frozen in, a count changed on one item included, never the suggestions.
+    @Test func theBagTotalCountsTheBagsChosen() throws {
+        let start = try session(PrepPreviewData.oneBagJSON, PrepPreviewData.severalBagsJSON)
+        let chosen = [2, 1]
+        let answers = zip(start.cards, chosen).map { card, bags in
+            PendingPrepAnswer(
+                householdID: "household-1", week: start.week, cardID: card.id, name: card.name, status: .done,
+                portions: bags)
+        }
+        let done = start.applying(answers)
+        #expect(PrepSummaryText(session: done, answers: answers).detail == "3 bags in the freezer.")
+        // Two more bags on the second item: two more in the total.
+        let more = [answers[0]] + [
+            PendingPrepAnswer(
+                householdID: "household-1", week: start.week, cardID: start.cards[1].id, name: start.cards[1].name,
+                status: .done, portions: 3)
+        ]
+        #expect(PrepSummaryText(session: start.applying(more), answers: more).detail == "5 bags in the freezer.")
+    }
+
     @Test func aSkippedItemIsNamedAndOfferedAgain() throws {
         let start = try session(PrepPreviewData.oneBagJSON, PrepPreviewData.noPhotoJSON)
         let answers = [answer(start.cards[0], .done), answer(start.cards[1], .skipped)]
