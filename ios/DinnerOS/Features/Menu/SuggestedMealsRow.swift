@@ -125,7 +125,7 @@ struct SuggestedMealsRow: View {
                 .padding(.horizontal, DS.Space.l)
             }
             .scrollIndicators(.hidden)
-            .carouselInSafeArea(fadesEdges: true)
+            .carouselInSafeArea()
             .scrollTargetBehavior(.viewAligned)
         }
     }

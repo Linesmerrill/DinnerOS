@@ -5,6 +5,81 @@ import XCTest
 /// an empty list means it passed. AppSweepQATests runs them on the shared test household in every
 /// matrix config; MenuCardsQATests runs the Menu ones on a household made like Merrill's week.
 enum MenuQAChecks {
+    /// No fade over a carousel's card names (Merrill, Dec 7 2026: a dark fade at the edges of
+    /// Your Meals covered "Penne Rustica with a Kick" and the next card's "Garlic…"). Each column
+    /// of a name's first line has ink as strong as text gets; a fade weakens the columns near the
+    /// screen's edge. The strongest columns within `edgeZone` of either edge must be as strong as
+    /// the strongest anywhere in the names (95%: a name half in the old fade measured 89%), the card peeking in at the edge included.
+    static let edgeZone: CGFloat = 48
+
+    @MainActor
+    static func checkCardNamesNotFaded(
+        _ app: XCUIApplication, names: [String], image: QAShotImage?, screen: String
+    ) -> [String] {
+        guard let image else { return ["\(screen): no screenshot to check the card names against"] }
+        let bounds = app.frame
+        var inner: [Int] = []
+        var edges: [(String, CGRect, [Int])] = []
+        for name in names {
+            for text in app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex {
+                let frame = text.frame
+                let line = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(frame.height, 22))
+                    .intersection(bounds.insetBy(dx: 1, dy: 1))
+                guard !line.isNull, line.width >= 8 else { continue }
+                let columns = inkColumns(image, in: line)
+                for (x, strength) in columns {
+                    let nearEdge = CGFloat(x) < bounds.minX + edgeZone || CGFloat(x) > bounds.maxX - edgeZone
+                    if !nearEdge { inner.append(strength) }
+                }
+                let zone = columns.filter { CGFloat($0.x) < bounds.minX + edgeZone || CGFloat($0.x) > bounds.maxX - edgeZone }
+                if zone.count >= 4 { edges.append((name, line, zone.map(\.strength))) }
+            }
+        }
+        guard let reference = strongest(inner) else { return ["\(screen): no card names on screen to check for a fade"] }
+        guard !edges.isEmpty else {
+            print("QA-INFO: \(screen) no card name reaches a screen edge (reference ink \(reference))")
+            return []
+        }
+        var problems: [String] = []
+        for (name, line, zone) in edges {
+            let atEdge = strongest(zone) ?? 0
+            print("QA-INFO: \(screen) “\(name)” ink near the edge \(atEdge) of \(reference) at \(line.integral)")
+            if atEdge * 100 < reference * 95 {
+                problems.append(
+                    "\(screen): “\(name)” fades at the screen’s edge (ink \(atEdge) of \(reference) at \(line.integral)): something covers the card names")
+            }
+        }
+        return problems
+    }
+
+    /// The ink in each column of `rect` that has any: how far the column's darkest and lightest
+    /// points differ, 0 to 255.
+    static func inkColumns(_ image: QAShotImage, in rect: CGRect) -> [(x: Int, strength: Int)] {
+        let minX = max(Int(rect.minX.rounded(.up)), 0), maxX = min(Int(rect.maxX.rounded(.down)), image.width)
+        let minY = max(Int(rect.minY.rounded(.up)), 0), maxY = min(Int(rect.maxY.rounded(.down)), image.height)
+        guard minX < maxX, minY < maxY else { return [] }
+        var out: [(Int, Int)] = []
+        for x in minX..<maxX {
+            var dark = 255, light = 0
+            for y in minY..<maxY {
+                let p = (y * image.width + x) * 4
+                let b = (299 * Int(image.pixels[p]) + 587 * Int(image.pixels[p + 1]) + 114 * Int(image.pixels[p + 2])) / 1000
+                dark = min(dark, b)
+                light = max(light, b)
+            }
+            if light - dark > 40 { out.append((x, light - dark)) }
+        }
+        return out
+    }
+
+    /// The strength of a run of ink's strongest columns (the 80th percentile, so one stray
+    /// pixel doesn't count), or nil with none.
+    static func strongest(_ strengths: [Int]) -> Int? {
+        guard !strengths.isEmpty else { return nil }
+        let sorted = strengths.sorted()
+        return sorted[min(sorted.count - 1, sorted.count * 8 / 10)]
+    }
+
     static let cardPrefix = "menu.mealCard."
     static let addOnPrefix = "menu.mealCard.addOn."
     static let ratingRow = "menu.mealRating"
