@@ -660,7 +660,7 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		if len(plain) > 0 {
 			text := boxNotesWith(string(plain), amounts.servings, amounts.base, func(amount, unit string) bool {
 				return swapBeforeName(segments, amount, unit)
-			})
+			}, func() bool { return halfBeforeName(segments) })
 			segments = append(segments, Segment{Kind: SegmentText, Text: text})
 			plain = plain[:0]
 		}
@@ -1161,6 +1161,9 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		i += length + skipAfter
 	}
 	flush()
+	// "(use all the beans … for 4 servings)" was read by the names in it;
+	// the note itself goes (Hark's Dec 7 2026 review).
+	segments = dropUseAllNotes(segments)
 	for hit := range seenHere {
 		amounts.seen[hit] = true
 	}
@@ -1229,7 +1232,11 @@ func boxNotes(text string, servings, base int) string {
 // boxNotesWith is boxNotes with a way to put a note's amount in front of the
 // name just before the text ("1 tsp thyme leaves (2 tsp for 4 servings)"),
 // when nothing in the text itself takes it.
-func boxNotesWith(text string, servings, base int, earlier func(amount, unit string) bool) string {
+func boxNotesWith(text string, servings, base int, earlier func(amount, unit string) bool, earlierHalfs ...func() bool) string {
+	var earlierHalf func() bool
+	if len(earlierHalfs) > 0 {
+		earlierHalf = earlierHalfs[0]
+	}
 	locs := boxNoteRe.FindAllStringSubmatchIndex(text, -1)
 	for j := len(locs) - 1; j >= 0; j-- {
 		loc := locs[j]
@@ -1245,9 +1252,7 @@ func boxNotesWith(text string, servings, base int, earlier func(amount, unit str
 		prefix, rest := text[:loc[0]], text[loc[1]:]
 		note := noteAmountRe.FindStringSubmatch(strings.TrimSpace(inner))
 		if note == nil {
-			if !useNote {
-				text = prefix + rest
-			}
+			text = settleWordNote(prefix, rest, strings.TrimSpace(inner), useNote, earlierHalf)
 			continue
 		}
 		unit := strings.TrimSuffix(strings.ToLower(note[2]), "s")

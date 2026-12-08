@@ -37,6 +37,7 @@ func servingNotesFor(text string, servings, base int, forms []string) string {
 	text = weUsedWords(text, servings, base)
 	text = splitNoteTails(text)
 	text = tipClauses(text, servings, base)
+	text = useAllAmounts(text, servings, base)
 	text = useNotes(text, servings, base, forms)
 	text = forNotes(text, servings, base, forms)
 	text = phraseNotes(text, servings, base)
@@ -724,4 +725,173 @@ func toCardSize(content string, n, base int, forms []string) string {
 		content = content[:h.from] + m.Text() + " " + content[h.to:]
 	}
 	return content
+}
+
+var (
+	weUsedSplitRe = regexp.MustCompile(`(?i)^we used ([^;]+);\s*(.+)$`)
+	halfTheEndRe  = regexp.MustCompile(`(?i)\bhalf (?:of )?the ([A-Za-z][A-Za-z -]{0,30})$`)
+	halfTheTailRe = regexp.MustCompile(`(?i)\bhalf (?:of )?the $`)
+)
+
+// settleWordNote settles a note with no single amount left in the text by
+// the time boxNotes sees it ("(all for 4 servings)", "(we used ⅛ tsp; ¼ tsp
+// for 4)", "(use all the chili flakes and 2 tsp oil for 4 servings)"): for
+// the card's size it goes, keeping what the card used; for the note's size
+// "half the" becomes "all the", or the note's words stay without "for 4".
+func settleWordNote(prefix, rest, inner string, useNote bool, earlierHalf func() bool) string {
+	if m := weUsedSplitRe.FindStringSubmatch(inner); m != nil {
+		used := strings.TrimSpace(m[1])
+		if useNote {
+			used = strings.TrimSpace(m[2])
+		}
+		return prefix + " (we used " + used + ")" + rest
+	}
+	if !useNote {
+		return prefix + rest
+	}
+	if strings.EqualFold(inner, "all") {
+		if loc := halfTheEndRe.FindStringSubmatchIndex(prefix); loc != nil {
+			return prefix[:loc[0]] + "all the " + prefix[loc[2]:] + rest
+		}
+		if strings.TrimSpace(prefix) == "" && earlierHalf != nil && earlierHalf() {
+			return prefix + rest
+		}
+	}
+	return prefix + " (" + inner + ")" + rest
+}
+
+// halfBeforeName turns "half the " right before the last ingredient name in
+// segments into "all the ", for the note's size. It reports whether it did.
+func halfBeforeName(segments []Segment) bool {
+	j := len(segments) - 1
+	if j < 1 || segments[j].Kind != SegmentIngredient || segments[j-1].Kind != SegmentText {
+		return false
+	}
+	prev := segments[j-1].Text
+	loc := halfTheTailRe.FindStringIndex(prev)
+	if loc == nil {
+		return false
+	}
+	segments[j-1].Text = prev[:loc[0]] + "all the "
+	return true
+}
+
+var useAllSpanRe = regexp.MustCompile(`(?i)\s*\(use all (?:of )?the [^()]*?` + forServings + `\)`)
+
+// dropUseAllNotes settles "(use all the … for 4 servings)" notes in a
+// rendered step's segments, for the note's size: each name the note names
+// that read "half the" earlier in its sentence now reads "all the", and the
+// note goes; when one can't be, the note stays without "for 4 servings".
+func dropUseAllNotes(segments []Segment) []Segment {
+	var joined strings.Builder
+	for _, seg := range segments {
+		joined.WriteString(seg.Text)
+	}
+	text := joined.String()
+	locs := useAllSpanRe.FindAllStringIndex(text, -1)
+	for j := len(locs) - 1; j >= 0; j-- {
+		from, to := locs[j][0], locs[j][1]
+		note := strings.ToLower(text[from:to])
+		sentence := strings.LastIndexAny(text[:from], ".!?\n") + 1
+		all := true
+		pos := 0
+		for k, seg := range segments {
+			start := pos
+			pos += len(seg.Text)
+			if start < sentence || start >= from || seg.Kind != SegmentIngredient || k == 0 || segments[k-1].Kind != SegmentText {
+				continue
+			}
+			loc := halfTheTailRe.FindStringIndex(segments[k-1].Text)
+			if loc == nil {
+				continue
+			}
+			named := false
+			for _, w := range strings.Fields(strings.ToLower(seg.Text)) {
+				if len(w) > 3 && strings.Contains(note, w) {
+					named = true
+				}
+			}
+			if !named {
+				all = false
+				continue
+			}
+			segments[k-1].Text = segments[k-1].Text[:loc[0]] + "all the "
+		}
+		// "all the" is shorter than "half the": find the note again.
+		text = joinSegments(segments)
+		locs = useAllSpanRe.FindAllStringIndex(text, -1)
+		from, to = locs[j][0], locs[j][1]
+		if all {
+			segments = removeSpan(segments, from, to)
+			continue
+		}
+		// "(use all the curry powder and 2 Tbsp water for 4 servings)" →
+		// "(use all the curry powder and 2 Tbsp water)"
+		if m := regexp.MustCompile(forServings + `\)$`).FindStringIndex(text[from:to]); m != nil {
+			segments = removeSpan(segments, from+m[0], to-1)
+		}
+	}
+	return segments
+}
+
+// removeSpan removes bytes [from, to) of the segments' joined text: text
+// segments are cut, and ingredient segments inside the span go.
+func removeSpan(segments []Segment, from, to int) []Segment {
+	out := segments[:0:0]
+	pos := 0
+	for _, seg := range segments {
+		start, end := pos, pos+len(seg.Text)
+		pos = end
+		switch {
+		case end <= from || start >= to:
+			out = append(out, seg)
+		case seg.Kind != SegmentText:
+			// A name inside the note.
+		default:
+			cutFrom, cutTo := max(from, start)-start, min(to, end)-start
+			seg.Text = seg.Text[:cutFrom] + seg.Text[cutTo:]
+			if seg.Text != "" {
+				out = append(out, seg)
+			}
+		}
+	}
+	return out
+}
+
+// useAllAmounts gives each measured amount in a "(use all the beans and 4
+// cups water for 4 servings)" note its own note after the line it measures,
+// for the note's size; the names in it read the rest (useAllFor).
+func useAllAmounts(text string, servings, base int) string {
+	locs := useAllSpanRe.FindAllStringSubmatchIndex(text, -1)
+	for j := len(locs) - 1; j >= 0; j-- {
+		loc := locs[j]
+		n, _ := strconv.Atoi(text[loc[2]:loc[3]])
+		if n <= 0 || !noteSizeCloser(servings, base, n) {
+			continue
+		}
+		note := text[loc[0]:loc[1]]
+		open := strings.Index(note, "(")
+		inner := note[open+1:]
+		inner = inner[:strings.LastIndex(strings.ToLower(inner), " for ")]
+		before := text[:loc[0]]
+		for _, item := range noteListSplitRe.Split(inner, -1) {
+			amount, name, ok := noteItem(strings.TrimSpace(item))
+			if !ok {
+				continue
+			}
+			if placed, ok := placeAmounts(before, amount+" "+name, n); ok {
+				before = placed
+			}
+		}
+		text = before + text[loc[0]:]
+	}
+	return text
+}
+
+func joinSegments(segments []Segment) string {
+	var b strings.Builder
+	for _, seg := range segments {
+		b.WriteString(seg.Text)
+	}
+	return b.String()
 }
