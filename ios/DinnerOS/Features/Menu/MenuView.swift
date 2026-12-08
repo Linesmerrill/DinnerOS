@@ -7,6 +7,7 @@ import SwiftUI
 /// grocery list, Autopilot, and the recipe screen all act on the same week.
 struct MenuView: View {
     @Environment(MenuStore.self) private var menu
+    @Environment(\.dsSheetStyle) private var sheetStyle
     @Environment(PlanStore.self) private var plans
     @Environment(HouseholdStore.self) private var households
     @Environment(RecipeLibrary.self) private var library
@@ -329,7 +330,12 @@ struct MenuView: View {
                 flips: true
             )
             .toolbar { toolbar }
-            .notificationsToolbar()
+            // On the Duo's cover screen the bell leaves the button rail while the search is typed
+            // in. The system moved it between the rail and the top bar as the keyboard came up,
+            // and its glass sometimes stuck halfway as a large panel over the result and Done
+            // (Hark's build 136 review, item 6).
+            .notificationsToolbar(
+                isHidden: MenuSearchDone.hidesBell(coverScreen: sheetStyle == .cover, typing: isSearchKeyboardUp))
             .modifier(MenuDestinations())
             .modifier(
                 AddRecipeChooserSheet(
@@ -996,6 +1002,11 @@ enum MenuSearchDone {
     /// Only for the search's keyboard: another field's keyboard (a sheet over the Menu) has its own.
     static func shows(focused: Bool, keyboardUp: Bool) -> Bool {
         focused && keyboardUp
+    }
+
+    /// The bell stays out of the cover screen's button rail while the search is typed in.
+    static func hidesBell(coverScreen: Bool, typing: Bool) -> Bool {
+        coverScreen && typing
     }
 
     /// The height from the Menu's top to the keyboard's: Done rests at its bottom.

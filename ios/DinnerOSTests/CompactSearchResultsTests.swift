@@ -47,6 +47,12 @@ struct MenuSearchDoneTests {
         #expect(MenuSearchDone.identifier == "MenuSearchDone")
     }
 
+    @Test func theBellLeavesTheCoverScreensRailOnlyWhileTyping() {
+        #expect(MenuSearchDone.hidesBell(coverScreen: true, typing: true))
+        #expect(!MenuSearchDone.hidesBell(coverScreen: true, typing: false))
+        #expect(!MenuSearchDone.hidesBell(coverScreen: false, typing: true))
+    }
+
     @Test func doneRestsOnTheKeyboardsTop() {
         // The Duo's cover screen, 678 points tall, the keyboard's top at 374.
         #expect(MenuSearchDone.room(keyboardTop: 374, viewTop: 0) == 374)
