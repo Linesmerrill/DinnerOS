@@ -51,6 +51,7 @@ var (
 // tidyStepText closes up the gaps the card's typing leaves: a space before a
 // comma or period, "medium- high", "20- 24".
 func tidyStepText(s string) string {
+	s = dropKitNotes(s)
 	s = spaceBeforePunctRe.ReplaceAllString(s, "$1$2")
 	// "(20-24 for 4)1½-inch meatballs"
 	s = closeThenNumberRe.ReplaceAllString(s, ") $1")
