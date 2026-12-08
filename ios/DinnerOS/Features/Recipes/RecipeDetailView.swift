@@ -474,10 +474,12 @@ struct RecipeDetailView: View {
             Color.clear.frame(width: 1, height: 1)
                 .qaMarker(
                     "qa.recipeTabStart",
-                    label: "rest \(Int(restScrolled)) top \(Int(pinTop)) zone \(snapZone.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "none") "
+                    label:
+                        "rest \(Int(restScrolled)) top \(Int(pinTop)) zone \(snapZone.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "none") "
                         + "filler \(Int(sectionsMinHeight)) sections \(Int(sectionsHeight)) visible \(Int(visibleHeight)) "
                         + "pending \(shortTabPending) atTop \(shortTabAtTop) heading \(shortTabHeadingTop)",
-                    isShown: true)
+                    isShown: true
+                )
                 .allowsHitTesting(false)
         }
         // The page has nothing to type in.
@@ -770,7 +772,8 @@ struct RecipeDetailView: View {
     /// (`RecipeDetailHeader.shortTabStartsAtTop`).
     private func startShortTab() {
         guard shortTabPending,
-            RecipeDetailHeader.shortTabStartsAtTop(offset: scrollState.offset, zone: snapZone, filler: sectionsMinHeight)
+            RecipeDetailHeader.shortTabStartsAtTop(
+                offset: scrollState.offset, zone: snapZone, filler: sectionsMinHeight)
         else { return }
         shortTabPending = false
         shortTabHeadingTop = true

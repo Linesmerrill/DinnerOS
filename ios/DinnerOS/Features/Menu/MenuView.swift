@@ -335,7 +335,8 @@ struct MenuView: View {
             // and its glass sometimes stuck halfway as a large panel over the result and Done
             // (Hark's build 136 review, item 6).
             .notificationsToolbar(
-                isHidden: MenuSearchDone.hidesBell(coverScreen: sheetStyle == .cover, typing: isSearchKeyboardUp))
+                isHidden: MenuSearchDone.hidesBell(coverScreen: sheetStyle == .cover, typing: isSearchKeyboardUp)
+            )
             .modifier(MenuDestinations())
             .modifier(
                 AddRecipeChooserSheet(
@@ -544,7 +545,8 @@ struct MenuView: View {
             .modifier(
                 TabBarScrim(
                     fadeHeight: MenuSearchDone.shows(focused: isSearchFocused, keyboardUp: isKeyboardUp)
-                        ? 0 : DS.Size.tabBarScrimFade))
+                        ? 0 : DS.Size.tabBarScrimFade)
+            )
             // Done floats over the list's corner, placed from the keyboard's own frame. Drawn
             // here, not in the system's keyboard bar: on iPhone Duo's cover screen that bar's
             // glass joined the button rail's into a panel that hid the result's Add button, and

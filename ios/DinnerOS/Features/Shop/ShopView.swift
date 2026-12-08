@@ -424,7 +424,9 @@ private struct ShopWeekList: View {
         // already in the cart, the button sits in the pinned bar over its note instead, so the
         // note never lies over it (Hark's build 136 review, Duo).
         let chooseInBar = ShopHandoffBar.offersChoose(shopping: shopping, proposal: proposal)
-        if shopping.canEdit, !proposal.needsProduct.isEmpty, !chooseInBar || (shopping.writesCart && shopping.canMatchFromWalmart) {
+        if shopping.canEdit, !proposal.needsProduct.isEmpty,
+            !chooseInBar || (shopping.writesCart && shopping.canMatchFromWalmart)
+        {
             Section {
                 // Fry's can start from what the household already buys at Walmart.
                 if shopping.writesCart, shopping.canMatchFromWalmart {
@@ -451,7 +453,8 @@ private struct ShopWeekList: View {
                     Text(
                         shopping.writesCart
                             ? "Search \(shopping.providerName) for each item and tap the one to buy."
-                            : "Walmart opens here with each item along the top. Tap a product, then Use This.")
+                            : "Walmart opens here with each item along the top. Tap a product, then Use This."
+                    )
                     .dsRestText(.lines, font: .footnote)
                 }
             }
@@ -561,7 +564,8 @@ private struct ShopWeekList: View {
                 Text(
                     shopping.canEdit
                         ? "Choose a \(shopping.providerName) product once and it’s used every week."
-                        : "Your role can’t choose products.")
+                        : "Your role can’t choose products."
+                )
                 .dsRestText(.lines, font: .footnote)
             }
         }

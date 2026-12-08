@@ -97,11 +97,13 @@ struct Build136ReviewTests {
             { _ in true } == nil)
         let amount = DSRestText.Block(top: 430, bottom: 450, pitch: nil, kind: .whole)
         #expect(
-            RecipeDetailHeader.textRestShift(blocks: [amount], barTop: 450, usual: 32, allowed: 0...0, maxShift: 72)
-            { _ in true } == nil)
+            RecipeDetailHeader.textRestShift(blocks: [amount], barTop: 450, usual: 32, allowed: 0...0, maxShift: 72) {
+                _ in true
+            } == nil)
         // Where every place would leave a row half under the picker, it stays.
         #expect(
-            RecipeDetailHeader.textRestShift(blocks: [amount], barTop: 450, usual: 32, allowed: -100...100, maxShift: 72)
-            { _ in false } == nil)
+            RecipeDetailHeader.textRestShift(
+                blocks: [amount], barTop: 450, usual: 32, allowed: -100...100, maxShift: 72
+            ) { _ in false } == nil)
     }
 }

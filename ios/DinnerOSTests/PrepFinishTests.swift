@@ -46,11 +46,12 @@ struct PrepFinishTests {
         let done = start.applying(answers)
         #expect(PrepSummaryText(session: done, answers: answers).detail == "3 bags in the freezer.")
         // Two more bags on the second item: two more in the total.
-        let more = [answers[0]] + [
-            PendingPrepAnswer(
-                householdID: "household-1", week: start.week, cardID: start.cards[1].id, name: start.cards[1].name,
-                status: .done, portions: 3)
-        ]
+        let more =
+            [answers[0]] + [
+                PendingPrepAnswer(
+                    householdID: "household-1", week: start.week, cardID: start.cards[1].id, name: start.cards[1].name,
+                    status: .done, portions: 3)
+            ]
         #expect(PrepSummaryText(session: start.applying(more), answers: more).detail == "5 bags in the freezer.")
     }
 
