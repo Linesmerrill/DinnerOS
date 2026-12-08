@@ -21,6 +21,10 @@ nonisolated enum DSRestText {
         case head
         /// One piece drawn to its edges, read whole or not at all (a button, a heading row).
         case whole
+        /// A heading's lines, read like `lines`, kept with the first line of the block under it:
+        /// at rest it never reads whole above the fade with what it heads hidden under it ("Steps"
+        /// over Add to Library with no step showing, Hark's build 136 review, item 21).
+        case heading
     }
 
     /// A block of text in one space down the screen: its top and bottom, how far apart its lines
@@ -61,7 +65,7 @@ nonisolated enum DSRestText {
             // A button's capsule shows to its edges: a sliver of one over a fade's solid part
             // read as a cut button (Add Nutrition on the Duo).
             return [block.top...block.bottom]
-        case .lines, .head:
+        case .lines, .head, .heading:
             guard let pitch = block.pitch, pitch > 0.5 else { return [block.top...block.bottom] }
             let count = lineCount(height: height, pitch: pitch)
             let line = height / CGFloat(count)
@@ -129,7 +133,23 @@ nonisolated enum DSRestText {
     static func sparing(fadeTop: CGFloat, solidFrom: CGFloat, blocks: [Block], highestSolid: CGFloat = -.infinity)
         -> (fadeTop: CGFloat, solidFrom: CGFloat)
     {
-        sparing(fadeTop: fadeTop, solidFrom: solidFrom, heads: blocks.flatMap(heads), highestSolid: highestSolid)
+        sparing(fadeTop: fadeTop, solidFrom: solidFrom, heads: allHeads(blocks), highestSolid: highestSolid)
+    }
+
+    /// The heads of `blocks` (`heads`), with each heading's last line joined to the first line of
+    /// the block right under it, so no fade's ramp can lie between them: the two read whole
+    /// together or are hidden together.
+    static func allHeads(_ blocks: [Block]) -> [ClosedRange<CGFloat>] {
+        var all = blocks.flatMap(heads)
+        for heading in blocks where heading.kind == .heading {
+            guard let last = heads(heading).last,
+                let next = blocks.filter({ $0 != heading && $0.top >= heading.bottom - 0.5 })
+                    .min(by: { $0.top < $1.top }),
+                let first = heads(next).first
+            else { continue }
+            all.append(last.lowerBound...max(last.upperBound, first.upperBound))
+        }
+        return all
     }
 
     /// The marker label the UI tests read a block's kind and pitch from ("lines 22.0").

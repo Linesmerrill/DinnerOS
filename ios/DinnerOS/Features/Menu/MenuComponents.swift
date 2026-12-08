@@ -613,7 +613,8 @@ struct PlannerToastView: View {
         }
         .padding(.horizontal, DS.Space.l)
         .padding(.vertical, DS.Space.sm)
-        .background(.regularMaterial, in: .capsule)
+        // Solid, so nothing under it shows through (Hark's build 136 review, item 10).
+        .background(DS.Colors.raisedSurface, in: .capsule)
         .overlay(Capsule().strokeBorder(.quaternary))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .padding(.bottom, DS.Space.s)

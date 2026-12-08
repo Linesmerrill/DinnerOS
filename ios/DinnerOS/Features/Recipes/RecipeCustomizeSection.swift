@@ -53,8 +53,10 @@ struct RecipeCustomizeSection: View {
                 .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
             IngredientPhoto(url: choice.thumbnailURL(in: group), name: choice.label, size: 40)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                // At rest the bottom bar's fade lies between these lines, never over one
-                // (`DSRestText`): the name reads whole, the amount under it whole or hidden.
+                // At rest the bottom bar's fade never lies over the name (`DSRestText`). The
+                // amount under it may go on into the fade, as an ingredient row's does: hiding it
+                // whole took a solid band over the row, cutting "2x Chopped Chicken Breast" on an
+                // SE (Hark's build 136 review, item 12).
                 Text(choice.label)
                     .font(.headline)
                     .foregroundStyle(Color.primary)
@@ -69,8 +71,6 @@ struct RecipeCustomizeSection: View {
                         MenuChip(text: badge, isProminent: true)
                     }
                 }
-                // The amount and its badge ("2x") are one line.
-                .dsRestText(.whole)
             }
             Spacer(minLength: 0)
         }

@@ -210,6 +210,17 @@ final class NoStoreListQATests: XCTestCase {
         let pageToast = app.staticTexts["Added \(name) to your list"].firstMatch
         assertQuick(pageToast, since: pageTapped, "Add to List from the recipe page", missing: "No word that the recipe went on the list")
         snap(app, "Recipe page › Added to the list (\(mode))")
+        // The word floats above the bottom bar's buttons, never over them (Hark's build 136
+        // review, item 10: it covered Pick a Day and Add to Week, Start Cooking on the Duo).
+        let undo = app.buttons["Undo"].firstMatch
+        let toastBottom = max(pageToast.frame.maxY, undo.exists ? undo.frame.maxY : 0)
+        for label in ["Pick a Day", "Add to Week", "Start Cooking"] {
+            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).allElementsBoundByIndex
+                .filter { $0.exists && !$0.frame.isEmpty && $0.frame.minY > app.frame.midY }
+            for b in button where b.frame.minY < toastBottom - 1 {
+                XCTFail("The Added to your list word covers \(label) (word ends \(Int(toastBottom)), button at \(Int(b.frame.minY)))")
+            }
+        }
         let after = groceryItems(own)
         XCTAssertTrue(after.contains { $0.localizedCaseInsensitiveContains("noodles") }, "No noodles on the list: \(after)")
         XCTAssertEqual(after.filter { $0 == "Carrots" }.count, 1, "Carrots aren’t one line: \(after)")

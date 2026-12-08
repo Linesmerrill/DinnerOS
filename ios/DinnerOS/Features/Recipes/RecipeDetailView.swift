@@ -100,6 +100,9 @@ struct RecipeDetailView: View {
     /// The page has moved once to a stop where the next ingredient's name shows above the fade
     /// since it was last touched.
     @State private var peekSettled = false
+    /// A tab was just picked and hasn't been checked for being too short to pin the picker
+    /// (`RecipeDetailHeader.shortTabStart`).
+    @State private var shortTabPending = false
     /// Moves the page to the end of the snap zone when a drag stops inside it (`settle`).
     @State private var scrollPosition = ScrollPosition(edge: .top)
     /// The one-line title's row under the bar's buttons.
@@ -312,6 +315,7 @@ struct RecipeDetailView: View {
         // once the page stops, it settles at the nearer end.
         .onScrollPhaseChange { _, phase, context in
             if phase == .interacting {
+                shortTabPending = false
                 rowsSettled = false
                 peekSettled = false
             }
@@ -524,7 +528,9 @@ struct RecipeDetailView: View {
         } action: {
             safeArea = $0
         }
-        .overlay(alignment: .bottom) { toast }
+        // Above the bottom bar, never over Pick a Day, Add to Week or Start Cooking (Hark's build
+        // 136 review, item 10).
+        .overlay(alignment: .bottom) { toast.padding(.bottom, planBarFrame.height) }
         // Over the bottom bar too, so a tap anywhere outside the menu closes it.
         .dsMenuPopover(isPresented: $showsMore, anchor: moreAnchor, items: moreItems)
         .onChange(of: showsCooking) { if showsCooking { showsMore = false } }
@@ -534,9 +540,24 @@ struct RecipeDetailView: View {
         // Duo, Serves 2 on Ingredients).
         .onChange(of: shownTab) {
             endExtra = 0
+            shortTabPending = true
             guard let target = RecipeDetailHeader.tabStart(offset: scrollState.offset, zone: snapZone) else { return }
             rowsSettled = true
             scrollPosition.dsScroll(toY: target)
+        }
+        // A tab too short to pin the picker by itself (Nutrition with no values) starts with the
+        // large title just under the bar instead: pinned, the room the page adds under it to let
+        // the picker pin showed as a blank band above Start Cooking (Hark's build 136 review,
+        // item 8: 220 pt on the Duo). Read once the new tab has laid out.
+        .onChange(of: sectionsHeight) {
+            guard shortTabPending else { return }
+            guard
+                let target = RecipeDetailHeader.shortTabStart(
+                    offset: scrollState.offset, zone: snapZone, filler: sectionsMinHeight)
+            else { return }
+            shortTabPending = false
+            rowsSettled = true
+            withAnimation(.snappy) { scrollPosition.dsScroll(toY: target) }
         }
         .recipeDeletion($deleting, isPlanned: { _ in !plannedEntries.isEmpty }) { dismiss() }
         .fullScreenCover(isPresented: $showsCooking) {
@@ -1544,6 +1565,16 @@ enum RecipeDetailHeader {
     nonisolated static func tabStart(offset: CGFloat, zone: ClosedRange<CGFloat>?) -> CGFloat? {
         guard let zone, offset > zone.upperBound + 0.5 else { return nil }
         return zone.upperBound
+    }
+
+    /// Where a newly picked tab that can't pin the picker by itself starts: the zone's start, the
+    /// large title just under the bar, when the page needs `filler` room at its end to pin the
+    /// picker (`sectionsMinHeight`) and rests past that start. Pinned, the filler showed as a
+    /// blank band above the bottom bar (Hark's build 136 review, item 8). `nil` when the tab is
+    /// tall enough or the page already rests at or above the zone's start.
+    nonisolated static func shortTabStart(offset: CGFloat, zone: ClosedRange<CGFloat>?, filler: CGFloat) -> CGFloat? {
+        guard let zone, filler > 0.5, offset > zone.lowerBound + 0.5 else { return nil }
+        return zone.lowerBound
     }
 
     /// The room between the photo and the large title (the title's top padding): where the

@@ -430,10 +430,13 @@ struct CatalogRecipeDetailView: View {
     @ViewBuilder
     private func steps(_ recipe: CatalogRecipe) -> some View {
         if !recipe.steps.isEmpty {
+            // Never resting whole above Add to Library with every step hidden under its fade
+            // (Hark's build 136 review, item 21): it reads with the first step's line or not at all.
             Text("Steps")
                 .font(.title3.bold())
                 .accessibilityAddTraits(.isHeader)
-                .dsRestText(.lines, font: .title3.bold())
+                .accessibilityIdentifier("catalogRecipe.stepsHeading")
+                .dsRestText(.heading, font: .title3.bold())
             ForEach(recipe.steps) { step in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Text("\(step.index).")

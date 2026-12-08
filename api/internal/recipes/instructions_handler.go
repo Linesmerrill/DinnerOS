@@ -376,14 +376,33 @@ func checklistResponse(c Checklist) ChecklistResponse {
 	for _, g := range c.ByStep {
 		gr := CookStepGroupResponse{Index: g.Index, Items: make([]CookStepItemResponse, 0, len(g.Items))}
 		for _, it := range g.Items {
+			amount, prep := splitOrAmount(it.AmountText, it.Prep)
 			gr.Items = append(gr.Items, CookStepItemResponse{
-				ID: it.ID, IngredientIndex: it.IngredientIndex, Name: copytext.IngredientName(it.Name), AmountText: it.AmountText, Prep: it.Prep,
+				ID: it.ID, IngredientIndex: it.IngredientIndex, Name: copytext.IngredientName(it.Name), AmountText: amount, Prep: prep,
 				Parts: ingredientNames(it.Parts), LeftOut: it.LeftOut, IngredientKey: it.IngredientKey,
 			})
 		}
 		out.ByStep = append(out.ByStep, gr)
 	}
 	return out
+}
+
+// splitOrAmount moves another way to measure out of a cooking row's amount
+// and into the note under its name: "1 tsp (or 1 bouillon cube)" is "1 tsp"
+// with "or 1 bouillon cube" under Chicken Stock Concentrate. The whole text
+// didn't fit the amount column and pushed the name over (Hark's build 136
+// review, item 1). Any other note follows it: "or 1 bouillon cube, from step
+// 2". An amount with no "(or ...)" is unchanged.
+func splitOrAmount(amount, prep string) (string, string) {
+	head, or, ok := strings.Cut(amount, " (or ")
+	if !ok || !strings.HasSuffix(or, ")") || head == "" {
+		return amount, prep
+	}
+	note := "or " + strings.TrimSuffix(or, ")")
+	if prep != "" {
+		note += ", " + prep
+	}
+	return head, note
 }
 
 // ingredientNames are names in the app's Title Case ("Scallion Whites"). A
