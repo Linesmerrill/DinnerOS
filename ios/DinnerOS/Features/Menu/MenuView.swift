@@ -539,7 +539,12 @@ struct MenuView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .tabBarEdge()
+            // While the search has the keyboard, the keyboard covers the tab bar, so no fade: it
+            // washed out the result resting on the keyboard (Hark's build 136 review, item 3).
+            .modifier(
+                TabBarScrim(
+                    fadeHeight: MenuSearchDone.shows(focused: isSearchFocused, keyboardUp: isKeyboardUp)
+                        ? 0 : DS.Size.tabBarScrimFade))
             // Done floats over the list's corner, placed from the keyboard's own frame. Drawn
             // here, not in the system's keyboard bar: on iPhone Duo's cover screen that bar's
             // glass joined the button rail's into a panel that hid the result's Add button, and
