@@ -321,6 +321,33 @@ func NewAmountResponse(a Amount) AmountResponse {
 	return ar
 }
 
+// NewIngredientAmountResponse is NewAmountResponse for an amount of the named
+// ingredient. A card counts what comes in a packet, can, or jar by the piece
+// ("1 unit Red Pepper Jam"), and the recipe page showed a bare "1" under the
+// name; its text says the container instead: "1 jar", "2 packets", "1 can"
+// (Hark's Dec 7 2026 proofread), or what to scoop where the steps measure it
+// ("2 Tbsp" of tomato paste). Produce and other things you count ("2" Red
+// Onions) keep the bare count. Unit and quantity stay as stored, so a client
+// that reads them sees what it always has.
+func NewIngredientAmountResponse(a Amount, name string) AmountResponse {
+	ar := NewAmountResponse(a)
+	if ar.Text == "" || a.Unit != "count" || containerWordRe.MatchString(name) {
+		return ar
+	}
+	q, ok := a.ExactQuantity()
+	if !ok {
+		return ar
+	}
+	// What a cook scoops, the way the steps say it: "2 Tbsp" of tomato paste,
+	// "1 tsp (or 1 bouillon cube)" of stock concentrate (kitchenMeasure).
+	if m := kitchenMeasure(name, &Measure{Quantity: q, Unit: a.Unit}); m != nil && m.Unit != a.Unit {
+		ar.Text = m.Text()
+	} else if container := listedPackageOf(name); container != "" {
+		ar.Text = packageAmount(Measure{Quantity: q}, container)
+	}
+	return ar
+}
+
 // AmountText is an exact amount as the app shows it: "1 ½ cups" (never
 // "1 1/2"), "10 oz", "2 Tbsp", or the bare number for a count.
 func AmountText(q ingredients.Quantity, unit string) string {
@@ -402,7 +429,7 @@ func newRecipeResponse(r Recipe, bands autopilot.TimeBands) RecipeResponse {
 			Note: line.Note, Amounts: make([]AmountResponse, 0, len(line.Amounts)),
 		}
 		for _, a := range line.Amounts {
-			lr.Amounts = append(lr.Amounts, NewAmountResponse(a))
+			lr.Amounts = append(lr.Amounts, NewIngredientAmountResponse(a, line.Name))
 		}
 		resp.Ingredients = append(resp.Ingredients, lr)
 	}

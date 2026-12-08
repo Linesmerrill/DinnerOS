@@ -47,3 +47,29 @@ func packageAmount(m Measure, container string) string {
 	}
 	return m.Quantity.Format() + " " + container
 }
+
+// listedPackageOf is packageOf for an ingredient-list line, where the name
+// stands alone: only a name whose last words are the packed thing counts,
+// so "Red Pepper Jam" is a jar but "Butter Lettuce" and "Honey Butter Corn
+// Bread" are not packets. Words after "with" or a comma don't count ("Bundt
+// Cake with Caramel Sauce").
+func listedPackageOf(name string) string {
+	head := strings.ToLower(name)
+	for _, cut := range []string{", ", " with "} {
+		if i := strings.Index(head, cut); i >= 0 {
+			head = head[:i]
+		}
+	}
+	head = strings.TrimSpace(head)
+	for _, fresh := range []string{"green beans", "string beans", "wax beans", "jelly beans"} {
+		if head == fresh || strings.HasSuffix(head, " "+fresh) {
+			return ""
+		}
+	}
+	for _, p := range packageWords {
+		if head == p.word || strings.HasSuffix(head, " "+p.word) {
+			return p.container
+		}
+	}
+	return ""
+}

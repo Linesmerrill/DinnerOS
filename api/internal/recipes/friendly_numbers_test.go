@@ -111,8 +111,13 @@ func TestConvertedAmountsReadAsFriendlyNumbers(t *testing.T) {
 	} {
 		r := instructionRecipe([]RecipeIngredient{instructionLine("ing-x", "Crushed Tomatoes", tc.quantity, tc.unit)}, "Stir in crushed tomatoes.")
 		got := ProofAt(r, 2)
-		if line := got.Ingredients[0]; line != strings.TrimSpace(tc.want+" Crushed Tomatoes") {
-			t.Errorf("%s %s: list reads %q, want %q", tc.quantity, tc.unit, line, tc.want+" Crushed Tomatoes")
+		listWant := tc.want + " Crushed Tomatoes"
+		if tc.unit == "count" {
+			// The list says the container of a counted can too (Hark's Dec 7 proofread).
+			listWant = tc.want + " cans Crushed Tomatoes"
+		}
+		if line := got.Ingredients[0]; line != listWant {
+			t.Errorf("%s %s: list reads %q, want %q", tc.quantity, tc.unit, line, listWant)
 		}
 		stepWant := tc.want + " crushed tomatoes"
 		if tc.unit == "count" {

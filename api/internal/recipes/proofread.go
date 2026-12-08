@@ -36,7 +36,9 @@ func ProofAt(r Recipe, servings int) ProofRecord {
 	rec := ProofRecord{ID: r.ID, HouseholdID: r.HouseholdID, SourceType: r.Source, Title: r.Name, Servings: servings}
 	for _, ing := range in.Ingredients {
 		line := ing.Name
-		if ing.Amount != nil && ing.Amount.Text() != "" {
+		if text := listedContainerText(r, ing.Index, servings); text != "" {
+			line = text + " " + ing.Name // as the recipe page shows it: "1 jar"
+		} else if ing.Amount != nil && ing.Amount.Text() != "" {
 			line = ing.Amount.Text() + " " + ing.Name
 		}
 		rec.Ingredients = append(rec.Ingredients, line)
@@ -215,4 +217,23 @@ func ScanRecipes(ctx context.Context, coll *mongo.Collection, fn func(Recipe) er
 		}
 	}
 	return cur.Err()
+}
+
+// listedContainerText is the recipe page's "1 jar" or "2 packets" for a
+// counted packed line at servings, or "" for any other line.
+func listedContainerText(r Recipe, index, servings int) string {
+	if index < 0 || index >= len(r.Ingredients) {
+		return ""
+	}
+	line := r.Ingredients[index]
+	for _, a := range line.Amounts {
+		if a.Servings == servings {
+			listed, bare := NewIngredientAmountResponse(a, line.Name).Text, NewAmountResponse(a).Text
+			if listed != bare {
+				return listed
+			}
+			return ""
+		}
+	}
+	return ""
 }
