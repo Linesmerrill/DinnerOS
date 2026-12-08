@@ -61,6 +61,8 @@ func main() {
 		exportAll(ctx, coll, os.Args[2], os.Args[3:])
 	case "check":
 		check(ctx, coll, os.Args[2:])
+	case "fixlist":
+		fixList(ctx, coll, os.Args[2], os.Args[3:])
 	default:
 		log.Fatal("export or check")
 	}
