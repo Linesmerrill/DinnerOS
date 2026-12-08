@@ -49,3 +49,13 @@ func TestACountThatSaysItsContainerKeepsIt(t *testing.T) {
 		t.Errorf("got %q, want the step's own words", got)
 	}
 }
+
+// The same with the container in the line's own name ("26.5 oz jar spaghetti
+// sauce", typed in by hand).
+func TestANameThatSaysItsContainerGetsNoPacket(t *testing.T) {
+	r := homeRecipe([]RecipeIngredient{homeLine("26.5 oz jar spaghetti sauce", "1", "")},
+		"Add Sauce: Stir in 1 26.5 oz jar spaghetti sauce with the beef and heat through.")
+	if got := joined(homeSteps(t, r).Steps[0]); strings.Contains(got, "packet") {
+		t.Errorf("got %q, want no packet", got)
+	}
+}

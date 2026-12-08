@@ -1088,7 +1088,7 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			container = packageOf(m.name)
 			// "Stir in 1 26.5 oz jar spaghetti sauce": the step already says
 			// what the count is of.
-			if containerWordRe.MatchString(prep) {
+			if containerWordRe.MatchString(prep) || containerWordRe.MatchString(m.name) {
 				container = ""
 			}
 		}
