@@ -1086,6 +1086,11 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		container := ""
 		if amount != nil && amount.Unit == "count" && !m.swapped && !m.substituted {
 			container = packageOf(m.name)
+			// "Stir in 1 26.5 oz jar spaghetti sauce": the step already says
+			// what the count is of.
+			if containerWordRe.MatchString(prep) {
+				container = ""
+			}
 		}
 		switch {
 		case m.swapped:
@@ -1214,6 +1219,8 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 
 // noteNumber is a number or a range of them in a card's note: "7-10", "7 to
 // 10", "1½".
+var containerWordRe = regexp.MustCompile(`(?i)\b(jars?|cans?|packets?|packages?|bags?|box(es)?|bottles?|cartons?|containers?|tubs?|oz|g)\b`)
+
 const noteNumber = `[\d½¼¾⅓⅔⅛](?:[\d½¼¾⅓⅔⅛\-–/. ]| to )*?`
 
 var (
@@ -1394,7 +1401,9 @@ func trailingNumbers(text []rune, end int) int {
 		// amount from the rest of the sentence survives.
 		consumed = end - start
 		gap := trailingSpaces(text, start)
-		if gap == 0 {
+		// Only a fraction joins the number before it: "1 ½", "1 1/2", but
+		// "1 26.5 oz jar" is one jar of 26.5 oz.
+		if gap == 0 || !strings.ContainsAny(word, "/⁄½¼¾⅓⅔⅛⅜⅝⅞") {
 			break
 		}
 		pos = start - gap

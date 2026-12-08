@@ -1,6 +1,9 @@
 package recipes
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Hark's Dec 7 2026 review (pattern 13): a packet, can, or jar counted by the
 // piece reads with its container, never "2 ketchups" or "1 Black Beans".
@@ -34,5 +37,15 @@ func TestCountedPackagesReadWithTheirContainer(t *testing.T) {
 		if got := packageOf(name); got != want {
 			t.Errorf("packageOf(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// "Stir in 1 26.5 oz jar spaghetti sauce" read "1 packet 26.5 oz jar".
+func TestACountThatSaysItsContainerKeepsIt(t *testing.T) {
+	r := homeRecipe([]RecipeIngredient{homeLine("spaghetti sauce", "1", "count")},
+		"Add Sauce: Stir in 1 26.5 oz jar spaghetti sauce with the beef and heat through.")
+	got := joined(homeSteps(t, r).Steps[0])
+	if strings.Contains(got, "packet") || strings.Contains(got, "27") || !strings.Contains(got, "oz jar spaghetti sauce") {
+		t.Errorf("got %q, want the step's own words", got)
 	}
 }
