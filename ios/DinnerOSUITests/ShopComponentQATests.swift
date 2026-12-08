@@ -48,6 +48,14 @@ final class ShopComponentQATests: XCTestCase {
         snap(app, "\(withStore) (\(mode))")
         let milkOptions = app.buttons["Remove Milk"].firstMatch
         reveal(milkOptions, in: app)
+        // On the small iPhone one swipe carried Milk's button up under Shop's pinned week header
+        // (y 64 of 667), where the tap missed it and no menu opened (build 131 and 132 matrix):
+        // brought back down into the open list first.
+        for _ in 0..<3 where milkOptions.exists && milkOptions.frame.minY < app.frame.height * 0.25 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.2)))
+            sleep(1)
+        }
         XCTAssertTrue(milkOptions.waitForExistence(timeout: 10), "No Remove for Milk")
         milkOptions.tap()
         let have = app.buttons["Have It This Week"].firstMatch
