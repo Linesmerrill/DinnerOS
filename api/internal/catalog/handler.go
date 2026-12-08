@@ -540,7 +540,7 @@ func recipeResponse(it Result) CatalogRecipeResponse {
 			ImageURL: line.ImageURL, Amounts: make([]recipes.AmountResponse, 0, len(line.Amounts)),
 		}
 		for _, a := range line.Amounts {
-			l.Amounts = append(l.Amounts, recipes.NewAmountResponse(a))
+			l.Amounts = append(l.Amounts, recipes.NewIngredientAmountResponse(a, line.Name))
 		}
 		out.Ingredients = append(out.Ingredients, l)
 	}
