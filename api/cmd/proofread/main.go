@@ -57,6 +57,8 @@ func main() {
 	switch os.Args[1] {
 	case "export":
 		export(ctx, coll, os.Args[2], os.Args[3:])
+	case "export-all":
+		exportAll(ctx, coll, os.Args[2], os.Args[3:])
 	case "check":
 		check(ctx, coll, os.Args[2:])
 	default:
@@ -151,4 +153,66 @@ func check(ctx context.Context, coll *mongo.Collection, exclude []string) {
 	for _, l := range lines {
 		fmt.Println(l)
 	}
+}
+
+// exportAll writes every starter recipe once (one copy per HelloFresh recipe,
+// taken from the first listed household that has it), plus the listed
+// households' own recipes (Hark, Dec 7 2026: "every recipe that exists").
+// Nothing else of any household is written.
+func exportAll(ctx context.Context, coll *mongo.Collection, path string, households []string) {
+	rank := func(h string) int {
+		if i := slices.Index(households, h); i >= 0 {
+			return i
+		}
+		return len(households)
+	}
+	best := map[string]recipes.Recipe{}
+	var order []string
+	var own []recipes.Recipe
+	err := recipes.ScanRecipes(ctx, coll, func(r recipes.Recipe) error {
+		if r.Source != "hellofresh" || r.SourceRecipeID == "" {
+			if slices.Contains(households, r.HouseholdID) {
+				own = append(own, r)
+			}
+			return nil
+		}
+		prev, ok := best[r.SourceRecipeID]
+		if !ok {
+			order = append(order, r.SourceRecipeID)
+		}
+		if !ok || rank(r.HouseholdID) < rank(prev.HouseholdID) {
+			best[r.SourceRecipeID] = r
+		}
+		return nil
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	w := bufio.NewWriter(f)
+	write := func(r recipes.Recipe) {
+		p := recipes.Proof(r)
+		rec := record{ID: r.ID, SourceType: r.Source, Title: r.Name, Default: render(r, p.Servings)}
+		if p.Servings != 4 && slices.Contains(r.Servings, 4) {
+			at := render(r, 4)
+			rec.At4 = &at
+		}
+		b, err := json.Marshal(rec)
+		if err != nil {
+			log.Fatal(err)
+		}
+		w.Write(append(b, '\n'))
+	}
+	for _, id := range order {
+		write(best[id])
+	}
+	for _, r := range own {
+		write(r)
+	}
+	w.Flush()
+	f.Close()
+	fmt.Printf("exported %d starters and %d own recipes\n", len(order), len(own))
 }
