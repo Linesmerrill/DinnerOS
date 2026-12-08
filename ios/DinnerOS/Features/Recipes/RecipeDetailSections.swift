@@ -538,7 +538,9 @@ nonisolated enum IngredientPeek {
     }
 
     /// The space after each row but the last: `rowGap`, less on both sides of a row taller than
-    /// the usual one (a name on two lines), by half its extra height each, down to `minRowGap`.
+    /// the usual one (a name on two lines), by half its extra height each, down to `minRowGap`;
+    /// where that much less won't fit, more by half of what's left of a whole row each, up to
+    /// `maxRowGapAroundTall`.
     /// So the rows after it stand where they would without it, and every stop keeps the bar's
     /// edge on a row's amount ("Shawarma Seasoning Blend" on an SE left a 37-point blank band
     /// over the bar; Hark's build 123 review, round 12).
@@ -548,16 +550,35 @@ nonisolated enum IngredientPeek {
         guard let usual = counts.max(by: { ($0.value.count, -$0.key) < ($1.value.count, -$1.key) })?.key
         else { return Array(repeating: rowGap, count: shapes.count - 1) }
         var gaps = Array(repeating: rowGap, count: shapes.count - 1)
+        let pitch = usual + rowGap
         for (index, shape) in shapes.enumerated() where shape.height > usual + 1 {
-            let half = (shape.height - usual) / 2
-            if index > 0 { gaps[index - 1] = max(gaps[index - 1] - half, minRowGap) }
-            if index < gaps.count { gaps[index] = max(gaps[index] - half, minRowGap) }
+            let sides = [index - 1, index].filter { $0 >= 0 && $0 < gaps.count }
+            guard !sides.isEmpty else { continue }
+            let extra = shape.height - usual
+            let room = sides.map { gaps[$0] - minRowGap }.min() ?? 0
+            let shrink = extra / CGFloat(sides.count)
+            // Closer by the extra height where the gaps have room for it. Where they don't (a
+            // tall row against close rows: 83 points with gaps of 10 on an SE), further apart by
+            // what's left of a whole row, so the rows after it are a row on and still in step.
+            // Out of step, a stop left a 33-point blank band over the bar (build 133's matrix).
+            let grow = (pitch * (extra / pitch).rounded(.up) - extra) / CGFloat(sides.count)
+            let change: CGFloat
+            if shrink <= room + 0.01 {
+                change = -shrink
+            } else if grow > 0.01, sides.allSatisfy({ gaps[$0] + grow <= maxRowGapAroundTall }) {
+                change = grow
+            } else {
+                change = -room
+            }
+            for side in sides { gaps[side] = max(gaps[side] + change, minRowGap) }
         }
         return gaps
     }
 
     /// The least space between two rows, around a taller row.
     static let minRowGap: CGFloat = 4
+    /// The most space beside a taller row, when the rows after it move a row on to stay in step.
+    static let maxRowGapAroundTall: CGFloat = 40
 
     /// How far the screen may be off what the spacing was worked out for (a name a fraction of a
     /// point lower, a pitch rounded to the pixel) and the stop still need no solid part: on the

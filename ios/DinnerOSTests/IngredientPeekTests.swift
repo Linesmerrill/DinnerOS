@@ -252,6 +252,30 @@ struct IngredientPeekTests {
         #expect(IngredientPeek.gaps(settled, rowGap: 9).allSatisfy { $0 >= IngredientPeek.minRowGap })
     }
 
+    /// A tall row against close rows (an 83-point row with gaps of 10 on an SE, build 133's
+    /// matrix): the gaps can't close by its extra 35 points, so they open by what's left of a
+    /// whole row instead, and the rows after it stay in step with the bar: no stop needs a solid
+    /// band over the bar.
+    @Test func aTallRowAgainstCloseRowsMovesTheRestARowOn() {
+        var shapes = Array(repeating: recipeShape, count: 12)
+        shapes[2] = IngredientPeek.Shape(height: 83, nameOffset: 45.5)
+        let settled = IngredientPeek.Shape.settled(shapes)
+        let gaps = IngredientPeek.gaps(settled, rowGap: 10)
+        #expect(gaps[1] == 21.5 && gaps[2] == 21.5)
+        #expect(gaps[0] == 10 && gaps[5] == 10)
+        let rows = IngredientPeek.laidOut(settled, rowGap: 10, from: 0)
+        let plain = IngredientPeek.laidOut(Array(repeating: recipeShape, count: 12), rowGap: 10, from: 0)
+        #expect(rows[3].top == plain[4].top)
+        #expect(rows[9].top == plain[10].top)
+        // The SE's recipe page, the first row just under the picker and 328 points above the
+        // bar: the bar's edge falls on a row's amount, with no solid band (it was 27 points).
+        #expect(IngredientPeek.fit(rows, barTop: 328).isClean)
+        #expect(IngredientPeek.fit(plain, barTop: 328).isClean)
+        // Where gaps do have room, they still close as before.
+        let wide = IngredientPeek.gaps(settled, rowGap: 22)
+        #expect(wide[1] == 4.5 && wide[2] == 4.5)
+    }
+
     /// With a two-line name in the list, some stops can't be clean: a stop moves to the nearest
     /// one with plainly less solid instead, and never to one with more.
     @Test func withNoCleanStopTheLeastSolidOneIsTaken() {
