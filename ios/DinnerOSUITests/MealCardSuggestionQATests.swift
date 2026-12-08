@@ -155,11 +155,16 @@ final class MealCardSuggestionQATests: XCTestCase {
                 for: element.frame, covers: FadeQAChecks.covers(app) ?? [], screen: app.frame
             ).bottom
             let need = span.top - frame.minY + 8
-            if element.frame.maxY + need <= below - 4 {
-                MenuQAChecks.dragList(app, by: -need)
-            } else {
-                MenuQAChecks.dragList(app, by: frame.maxY - span.top + 8)
-            }
+            // Dragged from the line under the heading, not the middle of the screen: a short
+            // slow drag on a meal card is taken as a press and opens its menu.
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.minX + 40, dy: frame.maxY + 14))
+            let distance = element.frame.maxY + need <= below - 4 ? need : -(frame.maxY - span.top + 8)
+            // The first points of a drag go before the list moves.
+            let slop: CGFloat = distance > 0 ? 12 : -12
+            start.press(
+                forDuration: 0.01, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance + slop)),
+                withVelocity: .slow, thenHoldForDuration: 0.4)
             sleep(1)
         }
         guard heading.exists else { return [] }
