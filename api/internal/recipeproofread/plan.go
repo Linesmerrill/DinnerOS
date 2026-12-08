@@ -1,4 +1,7 @@
-package main
+// Package recipeproofread holds the Dec 8 2026 recipe proofread data fixes
+// (plan.json) and the code that works them out and writes them. The
+// recipe-proofread migration runs it; cmd/proofreadfix reports it read-only.
+package recipeproofread
 
 import (
 	"crypto/sha256"
@@ -90,6 +93,15 @@ type AddAmount struct {
 	Quantity string `json:"quantity"`
 	Unit     string `json:"unit,omitempty"`
 }
+
+// MerrillHouseholdID is Merrill's household: the one holding his own recipe
+// (a typed one, not from the meal kit). On production it is also the starter
+// household (STARTER_RECIPES_HOUSEHOLD_ID). Only these households' recipes,
+// and the Shared Recipes entries of their recipes, are in the plan's scope.
+const MerrillHouseholdID = "6aa940907895ff325b652912"
+
+// Load reads and checks the embedded plan, and returns it with its hash.
+func Load() (Plan, string, error) { return loadPlan(planJSON) }
 
 // loadPlan reads and checks a plan.
 func loadPlan(raw []byte) (Plan, string, error) {

@@ -1,4 +1,4 @@
-package main
+package recipeproofread
 
 import (
 	"fmt"
@@ -7,6 +7,16 @@ import (
 	"sort"
 	"strings"
 )
+
+// Summary writes the counts per op and pattern as plain text.
+func Summary(out io.Writer, docs []Doc) {
+	rows, keys := tally(docs)
+	fmt.Fprintf(out, "%-14s %-55s %8s %8s %8s %6s %8s\n", "op", "pattern", "starter", "shared", "copies", "done", "changed")
+	for _, k := range keys {
+		r := rows[k]
+		fmt.Fprintf(out, "%-14s %-55s %8d %8d %8d %6d %8d\n", k.op, k.pattern, r.changes[KindStarter], r.changes[KindEntry], r.changes[KindCopy], r.done, r.changed)
+	}
+}
 
 // counts is changes and skips per op and pattern, by where the document sits.
 type countKey struct{ op, pattern string }
@@ -17,7 +27,7 @@ type countRow struct {
 	changed int
 }
 
-func tally(docs []docPlan) (map[countKey]*countRow, []countKey) {
+func tally(docs []Doc) (map[countKey]*countRow, []countKey) {
 	rows := map[countKey]*countRow{}
 	get := func(op Op) *countRow {
 		k := countKey{op.Op, op.Pattern}
@@ -30,7 +40,7 @@ func tally(docs []docPlan) (map[countKey]*countRow, []countKey) {
 		for _, c := range d.Changes {
 			get(c.Op).changes[d.Kind]++
 		}
-		if d.Kind == kindCopy {
+		if d.Kind == KindCopy {
 			continue
 		}
 		for _, s := range d.Skips {
@@ -108,10 +118,10 @@ func wordDiff(a, b string) [][2]string {
 
 func quoteMD(s string) string { return strings.ReplaceAll(s, "|", "\\|") }
 
-// writeReport writes the run as markdown. Starter recipes and Shared Recipes
+// WriteReport writes the run as markdown. Starter recipes and Shared Recipes
 // entries are listed change by change; other households' copies only as
 // counts.
-func writeReport(w io.Writer, plan *Plan, docs []docPlan, database, mode string, copies bool, when string) {
+func WriteReport(w io.Writer, plan *Plan, docs []Doc, database, mode, when string) {
 	fmt.Fprintf(w, "# Proofread data fixes: %s\n\n", mode)
 	fmt.Fprintf(w, "Plan `%s`, database `%s`, %s.\n\n", plan.Name, database, when)
 	var starters, entries, copyDocs, copyChanges int
@@ -120,27 +130,23 @@ func writeReport(w io.Writer, plan *Plan, docs []docPlan, database, mode string,
 			continue
 		}
 		switch d.Kind {
-		case kindStarter:
+		case KindStarter:
 			starters++
-		case kindEntry:
+		case KindEntry:
 			entries++
-		case kindCopy:
+		case KindCopy:
 			copyDocs++
 			copyChanges += len(d.Changes)
 		}
 	}
 	fmt.Fprintf(w, "Would change %d starter recipes and %d Shared Recipes entries.", starters, entries)
-	if copies {
-		fmt.Fprintf(w, " Also %d other households' unedited copies (%d changes): counts only.\n\n", copyDocs, copyChanges)
-	} else {
-		fmt.Fprintf(w, " Other households' unedited copies that the same fixes would change: %d (%d changes), left alone unless run with -copies.\n\n", copyDocs, copyChanges)
-	}
+	fmt.Fprintf(w, " Other households' unedited copies the same fixes would change: %d (%d changes), counts only; they are never changed.\n\n", copyDocs, copyChanges)
 
 	rows, keys := tally(docs)
 	fmt.Fprintf(w, "| Op | Pattern | Starter recipes | Shared Recipes | Copies (counts only) | Already fixed | No longer in old state |\n|---|---|---|---|---|---|---|\n")
 	for _, k := range keys {
 		r := rows[k]
-		fmt.Fprintf(w, "| %s | %s | %d | %d | %d | %d | %d |\n", k.op, k.pattern, r.changes[kindStarter], r.changes[kindEntry], r.changes[kindCopy], r.done, r.changed)
+		fmt.Fprintf(w, "| %s | %s | %d | %d | %d | %d | %d |\n", k.op, k.pattern, r.changes[KindStarter], r.changes[KindEntry], r.changes[KindCopy], r.done, r.changed)
 	}
 
 	fmt.Fprintf(w, "\n## Every change\n\nEach line says where it applies: starter (the starter library, Merrill's household) and Shared Recipes.\n")
@@ -156,7 +162,7 @@ func writeReport(w io.Writer, plan *Plan, docs []docPlan, database, mode string,
 	byRecipe := map[string]*recipeLines{}
 	var order []string
 	for _, d := range docs {
-		if d.Kind == kindCopy || len(d.Changes) == 0 {
+		if d.Kind == KindCopy || len(d.Changes) == 0 {
 			continue
 		}
 		rl := byRecipe[d.Recipe.CatalogKey]
@@ -198,7 +204,7 @@ func writeReport(w io.Writer, plan *Plan, docs []docPlan, database, mode string,
 		for _, t := range rl.order {
 			l := rl.lines[t]
 			var where []string
-			for _, kind := range []string{kindStarter, kindEntry} {
+			for _, kind := range []string{KindStarter, KindEntry} {
 				if l.kinds[kind] {
 					where = append(where, kind)
 				}

@@ -23,7 +23,7 @@ const StarterDescriptionsID = "starter-descriptions-768"
 func All(starterHouseholdID string, now func() time.Time) []Migration {
 	return []Migration{
 		StarterDescriptions(starterHouseholdID, now), StreetCartTurmeric(), StarterRegionCuisines(),
-		SharedPhotoChecks(), ReportHides(),
+		SharedPhotoChecks(), ReportHides(), RecipeProofread(starterHouseholdID, now),
 	}
 }
 
