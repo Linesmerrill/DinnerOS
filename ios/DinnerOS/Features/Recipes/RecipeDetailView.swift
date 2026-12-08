@@ -725,7 +725,7 @@ struct RecipeDetailView: View {
             let shift = IngredientPeek.restShift(
                 rest.rows(scrolled: scrolled), barTop: rest.barTop, restLine: rest.restLine,
                 allowed: (floor - offset)...max(floor - offset, reachable - offset), current: false,
-                maxShift: IngredientPeek.maxRestShift),
+                maxShift: IngredientPeek.maxRestShift, stops: [floor - offset]),
             abs(shift) > 0.5
         else { return nil }
         return shift
@@ -1797,7 +1797,7 @@ nonisolated struct IngredientRest: Equatable, Sendable {
             let shift = IngredientPeek.restShift(
                 rows(scrolled: scrolled), barTop: barTop, restLine: restLine,
                 allowed: (floor - offset)...max(floor - offset, reachable - offset), current: false,
-                maxShift: IngredientPeek.maxRestShift)
+                maxShift: IngredientPeek.maxRestShift, stops: [floor - offset])
         else { return offset }
         return offset + shift
     }
