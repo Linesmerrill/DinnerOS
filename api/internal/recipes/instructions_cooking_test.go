@@ -95,9 +95,9 @@ func TestAnnotateReadsCitrusInWedges(t *testing.T) {
 		want     []string
 	}{
 		{2, []string{"Quarter 1 lime.", "Combine juice from 2 lime wedges and a pinch of sugar.",
-			"Stir in a squeeze of 1 lime wedge.", "Serve with remaining 1 lime wedge."}},
+			"Stir in a squeeze of 1 lime wedge.", "Serve with remaining lime wedges."}},
 		{6, []string{"Quarter 3 limes.", "Combine juice from 6 lime wedges and a pinch of sugar.",
-			"Stir in a squeeze of 3 lime wedges.", "Serve with remaining 3 lime wedges."}},
+			"Stir in a squeeze of 3 lime wedges.", "Serve with remaining lime wedges."}},
 	} {
 		in := Annotate(r, tc.servings, nil, true)
 		for i, want := range tc.want {

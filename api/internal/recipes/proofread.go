@@ -73,7 +73,19 @@ var (
 	servingsNoteRe = regexp.MustCompile(`(?i)\([^)]*\bfor \d+ servings?\)|\(\s*` + proofNum + `\s*` + proofUnit + `\s*\)`)
 	danglingUnitRe = regexp.MustCompile(`(?:^|[^\d½¼¾⅓⅔⅛⅜⅝⅞\s]\s+|[.,;:]\s+)(Tbsp|tbsp|TBSP|tsp|TSP|tablespoons?|teaspoons?|oz)\b`)
 	listWordRe     = regexp.MustCompile(`(?i)\b(and|or|then|with|plus|to|into|in|of)\b|[,;]`)
-	unitArticleRe  = regexp.MustCompile(`(?i)\b(a|an|another|each|per|one|half a|of a|the|several|few|some|two|three|more)\s+` + proofUnit + `\b`)
+	// Hark's proofread patterns (Dec 7 2026).
+	amountMidNameRe = regexp.MustCompile(`\b([A-Za-z]+)\s+` + proofNum + `(?:\s*` + proofUnit + `)?\s+([a-z][a-z-]*)`)
+	stepUnitRe      = regexp.MustCompile(`(?i)\bsteps?\s+\d+\s*` + proofUnit + `\b`)
+	inchUnitRe      = regexp.MustCompile(proofNum + `\s*` + proofUnit + `\s+inch`)
+	wordAmountRe    = regexp.MustCompile(`(?i)\b(one|two|three|enough|a packet|one packet|a can|one can)\s+` + proofNum + `(?:\s|$)`)
+	remainingRe     = regexp.MustCompile(`(?i)\bremaining\s+` + proofNum)
+	rawDecimalRe    = regexp.MustCompile(`\b\d+\.\d+\s*(?:` + proofUnit + `|thumbs?|units?)?\b`)
+	forFourRe       = regexp.MustCompile(`(?i)\(\s*for \d+\b|\bfor \d+ servings\b`)
+	heatMinutesRe   = regexp.MustCompile(`(?i)heat,\s*\d+\s*minutes`)
+	spaceCommaRe    = regexp.MustCompile(`\s+,|  +|[a-z]- [a-z]`)
+	hyphenAmountRe  = regexp.MustCompile(`[a-z]-` + proofNum + `\s*` + proofUnit + `\b`)
+	stepRefRe       = regexp.MustCompile(`(?i)\bstep\s+(\d+)`)
+	unitArticleRe   = regexp.MustCompile(`(?i)\b(a|an|another|each|per|one|half a|of a|the|several|few|some|two|three|more)\s+` + proofUnit + `\b`)
 )
 
 // toTaste are the lines a card lists without an amount on purpose.
@@ -114,8 +126,76 @@ func StepProblems(text string) []string {
 		out = append(out, "unit without an amount: "+strings.TrimSpace(text[max(0, loc[2]-15):min(len(text), loc[3]+15)]))
 		break
 	}
+	for _, m := range amountMidNameRe.FindAllStringSubmatch(text, -1) {
+		if amountSlot[strings.ToLower(m[1])] || notAmountWord[strings.ToLower(m[2])] {
+			continue
+		}
+		out = append(out, "amount inside a name: "+m[0])
+		break
+	}
+	if m := stepUnitRe.FindString(text); m != "" {
+		out = append(out, "unit on a step number: "+m)
+	} else if m := inchUnitRe.FindString(text); m != "" {
+		out = append(out, "unit on a size: "+m)
+	} else if m := wordAmountRe.FindString(text); m != "" {
+		out = append(out, "amount after a word amount: "+m)
+	} else if m := hyphenAmountRe.FindString(text); m != "" {
+		out = append(out, "amount inside a hyphenated word: "+m)
+	}
+	if m := remainingRe.FindString(text); m != "" {
+		out = append(out, "count after remaining: "+m)
+	}
+	if m := rawDecimalRe.FindString(text); m != "" {
+		out = append(out, "raw decimal: "+m)
+	}
+	if !servingsNoteRe.MatchString(text) {
+		if m := forFourRe.FindString(text); m != "" {
+			out = append(out, "servings note left in: "+m)
+		}
+	}
+	if m := heatMinutesRe.FindString(text); m != "" {
+		out = append(out, "minutes after heat: "+m)
+	}
+	if m := spaceCommaRe.FindString(text); m != "" {
+		out = append(out, "spacing: "+strings.ReplaceAll(m, " ", "·"))
+	}
 	return out
 }
+
+// StepNumbers lists the "Step N" numbers a step names, so a check can see
+// whether scaling changed them.
+func StepNumbers(text string) []string {
+	var out []string
+	for _, m := range stepRefRe.FindAllStringSubmatch(text, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// amountSlot are the words an amount may follow: verbs, joins and
+// prepositions. After any other word an amount splits a name in two.
+var amountSlot = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`and or with of in into to onto over on plus then from for by about
+		add adding added stir stirring combine melt whisk toss season sprinkle sprinkle drizzle pour place top
+		mix heat use using reserve spread fold cook bake roast boil simmer measure keep set leave save divide
+		blend beat cream rub coat brush mash squeeze zest juice grate shred chop dice mince slice cut halve
+		quarter trim peel crush serve garnish dollop spoon scoop transfer arrange layer fill stuff wrap
+		dissolve warm microwave bring cover soak rinse drain pat dry sear brown fry saute sauté grill broil
+		toast steam whip knead roll shape form press dust spray grease line oil butter
+		thinly finely roughly coarsely remaining reserved about approximately another additional extra
+		the a an each together remove removing strip have has least within at take grab need needs
+		about only just all both lay sit rest stand let wait drop pinch dash cool chill marinate
+		than between peeling reduce increase double halve scale make makes yields yield is are be`) {
+		amountSlot[w] = true
+	}
+}
+
+// notAmountWord follow a number that counts time, heat or size, not food.
+var notAmountWord = map[string]bool{"minutes": true, "minute": true, "seconds": true, "hours": true, "hour": true,
+	"days": true, "day": true, "degrees": true, "inch": true, "inches": true, "times": true, "more": true,
+	"to": true, "or": true, "and": true, "servings": true, "people": true, "pieces": true, "piece": true, "at": true, "a": true, "each": true, "per": true}
 
 // ScanRecipes calls fn with every recipe in the collection that isn't
 // deleted, read only.
