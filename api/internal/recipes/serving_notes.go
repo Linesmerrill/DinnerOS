@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
 )
 
 // Meal-kit cards are written for their smallest box and note the bigger one
@@ -678,9 +680,42 @@ func swapBeforeName(segments []Segment, amount, unit string) bool {
 	prev := segments[j-1].Text
 	loc := beforeNameRe(unit).FindStringSubmatchIndex(prev)
 	if loc == nil {
-		return false
+		return swapMeasureBeforeName(segments, j-1, amount, unit)
 	}
 	segments[j-1].Text = prev[:loc[2]] + amount + prev[loc[3]:]
+	return true
+}
+
+// measureUnitWords are the measures a card's note can swap for another:
+// "3 TBSP reserved bean liquid (⅓ cup for 4 servings)".
+const measureUnitWords = `tsp|teaspoons?|tbsp|tablespoons?|cups?|oz|ounces?|ml|g|lbs?|pounds?`
+
+var (
+	measureUnitRe = regexp.MustCompile(`(?i)^(?:` + measureUnitWords + `)$`)
+	// An amount, then at most two describing words, at the very end of the
+	// text before a name: "3 TBSP reserved ".
+	measureBeforeNameRe = regexp.MustCompile(`(?i)(?:^|\s)(` + noteNumber + `\s*(?:` + measureUnitWords + `))(\s+(?:[a-z]+\s+){0,2})$`)
+)
+
+// swapMeasureBeforeName is swapBeforeName for a note in another measure
+// than the step's own, or with a word between the amount and the name: "Add
+// 3 TBSP reserved bean liquid (⅓ cup for 4 servings)" reads "Add ⅓ cup
+// reserved bean liquid" at 4 (proofread fix list, item 3). Both must be
+// measures, so a count or a "1 can" never turns into a cup.
+func swapMeasureBeforeName(segments []Segment, at int, amount, unit string) bool {
+	if !measureUnitRe.MatchString(unit) {
+		return false
+	}
+	prev := segments[at].Text
+	loc := measureBeforeNameRe.FindStringSubmatchIndex(prev)
+	if loc == nil {
+		return false
+	}
+	if q, err := ingredients.ParseQuantity(strings.ReplaceAll(amount, "\u2044", "/")); err == nil &&
+		q.Cmp(ingredients.NewQuantity(1, 1)) > 0 && countedUnitWords[strings.ToLower(unit)] {
+		unit += "s"
+	}
+	segments[at].Text = prev[:loc[2]] + amount + " " + unit + prev[loc[3]:]
 	return true
 }
 

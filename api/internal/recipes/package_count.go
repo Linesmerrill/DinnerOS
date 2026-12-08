@@ -31,6 +31,9 @@ var packageWords = []struct{ word, container string }{
 // packageOf is the container a counted ingredient comes in ("packet", "can",
 // "jar"), or "" when it's something you count by the piece.
 func packageOf(name string) string {
+	if word := countWords[strings.ToLower(strings.TrimSpace(name))]; word != "" {
+		return word
+	}
 	lower := " " + strings.ToLower(name) + " "
 	for _, p := range packageWords {
 		if strings.Contains(lower, " "+p.word+" ") || strings.HasSuffix(strings.TrimSpace(lower), " "+p.word) {
@@ -43,8 +46,8 @@ func packageOf(name string) string {
 // packageAmount writes a count in its container: "1 packet", "2 cans".
 func packageAmount(m Measure, container string) string {
 	if m.Quantity.Cmp(ingredients.NewQuantity(1, 1)) > 0 {
-		if strings.HasSuffix(container, "x") {
-			container += "es" // "2 boxes"
+		if strings.HasSuffix(container, "x") || strings.HasSuffix(container, "ch") {
+			container += "es" // "2 boxes", "2 bunches"
 		} else {
 			container += "s"
 		}
@@ -65,6 +68,12 @@ func listedPackageOf(name string) string {
 		}
 	}
 	head = strings.TrimSpace(head)
+	if word := countWords[head]; word != "" {
+		return word
+	}
+	if word := listedCountWords[head]; word != "" {
+		return word
+	}
 	for _, fresh := range []string{"green beans", "string beans", "wax beans", "jelly beans"} {
 		if head == fresh || strings.HasSuffix(head, " "+fresh) {
 			return ""
@@ -85,4 +94,30 @@ var listedPackageWords = []struct{ word, container string }{
 	{"microwavable rice", "packet"}, {"microwaveable rice", "packet"}, {"jasmine rice", "packet"},
 	{"grain blend", "packet"}, {"herb blend", "packet"}, {"fresh noodles", "packet"}, {"lentils", "packet"},
 	{"croutons", "bag"}, {"raisins", "box"}, {"milk", "carton"},
+}
+
+// countWords say what a card's bare count of these is, by the whole name:
+// "2 heads" of Baby Lettuce, "1 package" of Tofu, "2 packets" of Kimchi,
+// never "2 Baby Lettuces" or a bare "2" (recipe proofread fix list, Dec 8
+// 2026). Broccoli counted by the unit is a head; by weight it's ounces and
+// never reaches here.
+var countWords = map[string]string{
+	"broccoli":                    "head",
+	"baby broccoli":               "bunch",
+	"baby lettuce":                "head",
+	"baby iceberg lettuce":        "head",
+	"chicken demi-glace":          "packet",
+	"sesame ginger crunch":        "packet",
+	"kimchi":                      "packet",
+	"honey butter corn bread":     "piece",
+	"tofu":                        "package",
+	"sesame ginger chicken gyoza": "package",
+	"apple crisp":                 "tray",
+}
+
+// listedCountWords are countWords for the ingredient list only: a step
+// already reads "Halve 2 ciabattas" or "Warm 2 pitas" well.
+var listedCountWords = map[string]string{
+	"ciabatta": "roll", "ciabatta bread": "roll",
+	"pita bread": "piece", "naan bread": "piece",
 }
