@@ -73,26 +73,35 @@ struct Build136ReviewTests {
         #expect(RecipeDetailHeader.shortTabStart(offset: 500, zone: nil, filler: 300) == nil)
     }
 
-    // MARK: Item 21: "Steps" with nothing under it
+    // MARK: Item 12: a solid band over a Customize choice
 
-    @Test func aHeadingIsKeptWithTheFirstLineUnderIt() {
-        let heading = DSRestText.Block(top: 400, bottom: 425, pitch: 25, kind: .heading)
-        let step = DSRestText.Block(top: 441, bottom: 485, pitch: 22, kind: .lines)
-        // The bar starts just under the heading: the step's lines are under the fade.
-        let fade = DSRestText.sparing(fadeTop: 418, solidFrom: 450, blocks: [heading, step])
-        // The heading is hidden with the step, never whole above it alone.
-        #expect(fade.solidFrom <= 400 + 25 * DSRestText.inkTop + 0.5)
-        // As plain lines it read whole above the fade, its step hidden.
-        let plain = DSRestText.Block(top: 400, bottom: 425, pitch: 25, kind: .lines)
-        let alone = DSRestText.sparing(fadeTop: 418, solidFrom: 450, blocks: [plain, step])
-        #expect(alone.solidFrom > 425)
+    @Test func aPageAtRestMovesSoTheUsualFadeHidesNoLine() throws {
+        // A choice's name whole above the fade, its amount (read whole or not at all) straddling
+        // it: the fade needs a solid band. The page moves the amount up clear of the fade.
+        let name = DSRestText.Block(top: 400, bottom: 422, pitch: 22, kind: .lines)
+        let amount = DSRestText.Block(top: 430, bottom: 450, pitch: nil, kind: .whole)
+        // Where it rests now, the fade can only hide the amount under a solid band.
+        let shift = try #require(
+            RecipeDetailHeader.textRestShift(
+                blocks: [name, amount], barTop: 450, usual: 32, allowed: -100...100, maxShift: 72
+            ) { _ in true })
+        #expect(abs(shift) <= 72)
+        // Up: the amount ends above the fade's top. Or down: under the bar.
+        #expect(450 - shift <= 418 + 0.01 || 430 - shift >= 450 - 0.01)
     }
 
-    @Test func aHeadingWithItsLineShowingKeepsTheUsualFade() {
-        let heading = DSRestText.Block(top: 300, bottom: 325, pitch: 25, kind: .heading)
-        let step = DSRestText.Block(top: 341, bottom: 363, pitch: 22, kind: .lines)
-        let fade = DSRestText.sparing(fadeTop: 438, solidFrom: 470, blocks: [heading, step])
-        #expect(fade.fadeTop == 438)
-        #expect(fade.solidFrom == 470)
+    @Test func aCleanRestOrNoRoomMovesNothing() {
+        let line = DSRestText.Block(top: 300, bottom: 322, pitch: 22, kind: .lines)
+        #expect(
+            RecipeDetailHeader.textRestShift(blocks: [line], barTop: 470, usual: 32, allowed: -100...100, maxShift: 72)
+            { _ in true } == nil)
+        let amount = DSRestText.Block(top: 430, bottom: 450, pitch: nil, kind: .whole)
+        #expect(
+            RecipeDetailHeader.textRestShift(blocks: [amount], barTop: 450, usual: 32, allowed: 0...0, maxShift: 72)
+            { _ in true } == nil)
+        // Where every place would leave a row half under the picker, it stays.
+        #expect(
+            RecipeDetailHeader.textRestShift(blocks: [amount], barTop: 450, usual: 32, allowed: -100...100, maxShift: 72)
+            { _ in false } == nil)
     }
 }

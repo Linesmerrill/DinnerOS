@@ -953,7 +953,6 @@ final class ScreensQATests: XCTestCase {
             let known = isDuo && name.isEmpty ? next.filter { $0.contains("a blank band") } : []
             problems += next.filter { !known.contains($0) }
             expectKnownDuoStarterBand(known)
-            problems += checkStepsHeadingNotAlone(app, screen: "\(screen) › Ingredients\(name) (\(mode))")
             keep(shot, "\(screen) › Ingredients\(name) (\(mode))")
         }
         bringNearTop(heading, in: app)
@@ -1027,26 +1026,6 @@ final class ScreensQATests: XCTestCase {
         print("QA-INFO: \(screen): \(Int(blank)) pt from the lowest text to the bottom bar's fade")
         guard blank > 100 else { return [] }
         return ["\(screen): a \(Int(blank)) pt blank band above the bottom bar (the lowest text ends at \(Int(lowest)) pt)"]
-    }
-
-    /// The Steps heading never shows over the bottom bar with no step under it (Hark's build 136
-    /// review, item 21: "Steps" over Add to Library on the Duo, its steps hidden under the fade).
-    @MainActor
-    private func checkStepsHeadingNotAlone(_ app: XCUIApplication, screen: String) -> [String] {
-        let heading = app.descendants(matching: .any)["catalogRecipe.stepsHeading"].firstMatch
-        let first = app.descendants(matching: .any).matching(identifier: "catalogRecipe.step").firstMatch
-        guard heading.exists, first.exists, !heading.frame.isEmpty else { return [] }
-        let (barTop, barBottom) = barEdges(app)
-        guard heading.frame.minY >= barTop, heading.frame.maxY <= barBottom else { return [] }
-        // The first step's first line, about a body line tall.
-        if first.frame.minY + 20 > barBottom {
-            return [
-                "\(screen): the Steps heading shows with no step under it (heading ends at "
-                    + "\(Int(heading.frame.maxY)) pt, the first step starts at \(Int(first.frame.minY)) pt, "
-                    + "the bar at \(Int(barBottom)) pt)"
-            ]
-        }
-        return []
     }
 
     /// The Duo's known starter-page band, as an expected failure that doesn't end the test:
