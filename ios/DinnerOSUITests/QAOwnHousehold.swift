@@ -495,6 +495,14 @@ extension XCTestCase {
         }
         if app.buttons["Thanks"].waitForExistence(timeout: 4) { app.buttons["Thanks"].tap() }
         if app.buttons["Start Planning"].waitForExistence(timeout: 10) { app.buttons["Start Planning"].tap() }
+        // A tap the moment the sign-in screen appears can be lost (the Duo's cover screen, build
+        // 133 matrix: the app sat on the sign-in screen). Still there with no Menu: tap it again.
+        if !app.buttons["Week Menu"].waitForExistence(timeout: 5), devSignIn.exists, devSignIn.isHittable {
+            print("QA-OWN: the sign-in tap didn’t take; tapping it again")
+            devSignIn.tap()
+            if app.buttons["Thanks"].waitForExistence(timeout: 4) { app.buttons["Thanks"].tap() }
+            if app.buttons["Start Planning"].waitForExistence(timeout: 10) { app.buttons["Start Planning"].tap() }
+        }
         XCTAssertTrue(app.buttons["Week Menu"].waitForExistence(timeout: 30), "The Menu tab didn’t open after sign-in")
         closeNewsBanner(app)
         return app
