@@ -645,7 +645,10 @@ struct CookIngredientList: View {
         .accessibilityIdentifier(QAMarkers.cookIngredient)
         .accessibilityLabel(
             Text(
-                [item.amountText, RecipeFormat.countedName(item.name, amount: item.amountText), item.prep, item.isLeftOut ? nil : save?.short].compactMap { $0 }
+                [
+                    item.amountText, RecipeFormat.countedName(item.name, amount: item.amountText), item.prep,
+                    item.isLeftOut ? nil : save?.short,
+                ].compactMap { $0 }
                     .joined(separator: " "))
         )
         .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
@@ -705,7 +708,9 @@ struct CookIngredientList: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier(QAMarkers.cookIngredient)
         .accessibilityLabel(
-            Text([ingredient.amountText, ingredient.shownName ?? ingredient.name].compactMap { $0 }.joined(separator: " "))
+            Text(
+                [ingredient.amountText, ingredient.shownName ?? ingredient.name].compactMap { $0 }.joined(
+                    separator: " "))
         )
         .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
     }
