@@ -408,13 +408,17 @@ nonisolated enum IngredientPeek {
     /// (`fit`), so that it doesn't: to the nearest place where a row's top lies on `restLine`
     /// (where a row rests whole under a pinned bar), within `allowed`. Positive moves the content
     /// up. 0 when `current` is true and it's fine where it is; `nil` when no place within
-    /// `allowed` works.
+    /// `allowed` works. `stops` are other places the page may rest (the picker's pin, where the
+    /// tab opens): a Duo page let go a little past the pin, with a tall row cut by the bar, had
+    /// no row stop within `maxShift` and rested with a 64-point blank band over the bar, though
+    /// the pin 60 points back was clean (build 135 matrix).
     static func restShift(
         _ rows: [Row], barTop: CGFloat, restLine: CGFloat, allowed: ClosedRange<CGFloat>, current: Bool = true,
-        maxShift: CGFloat = .infinity
+        maxShift: CGFloat = .infinity, stops: [CGFloat] = []
     ) -> CGFloat? {
         var shifts: [CGFloat] = current ? [0] : []
         shifts += rows.map { $0.top - restLine }
+        shifts += stops
         let near =
             shifts
             .filter { allowed.contains($0) && abs($0) <= maxShift }

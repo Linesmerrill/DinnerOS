@@ -155,6 +155,43 @@ struct IngredientPeekTests {
                 rows, barTop: barTop, restLine: restLine, allowed: -500...500, maxShift: 15) == nil)
     }
 
+    /// A page let go a little past the picker's pin, a tall row cut by the bar, and no row stop
+    /// within reach: it goes back to the pin, where the tab opens clean, rather than resting with
+    /// a blank band over the bar (the Duo's imported recipe, build 135 matrix: Chicken Stock
+    /// Concentrate on two lines, 64 points blank).
+    @Test func aPageJustPastThePinGoesBackToItWhenNoRowStopIsNear() {
+        func row(_ top: CGFloat, _ height: CGFloat = 48, name: CGFloat = 21) -> IngredientPeek.Row {
+            IngredientPeek.Row(top: top, nameBottom: top + name, bottom: top + height)
+        }
+        // Where the Duo's page rested, 60 points past the pin, the bar's edge at 502.
+        let rows = [
+            row(213), row(280), row(364, 82, name: 42), row(481), row(548), row(615), row(682),
+        ]
+        let barTop: CGFloat = 502
+        let restLine: CGFloat = 124
+        #expect(IngredientPeek.fit(rows, barTop: barTop).solid > 50)
+        // The pin is clean.
+        #expect(IngredientPeek.fit(rows.map { $0.moved(by: 60) }, barTop: barTop).isClean)
+        // The nearest row stop is 89 points on, too far: before, nothing moved.
+        #expect(
+            IngredientPeek.restShift(
+                rows, barTop: barTop, restLine: restLine, allowed: -60...800, current: false,
+                maxShift: IngredientPeek.maxRestShift) == nil)
+        #expect(
+            IngredientPeek.restShift(
+                rows, barTop: barTop, restLine: restLine, allowed: -60...800, current: false,
+                maxShift: IngredientPeek.maxRestShift, stops: [-60]) == -60)
+        // A stop outside what's allowed or past the farthest move is left alone.
+        #expect(
+            IngredientPeek.restShift(
+                rows, barTop: barTop, restLine: restLine, allowed: -50...800, current: false,
+                maxShift: IngredientPeek.maxRestShift, stops: [-60]) == nil)
+        #expect(
+            IngredientPeek.restShift(
+                rows, barTop: barTop, restLine: restLine, allowed: -100...800, current: false,
+                maxShift: IngredientPeek.maxRestShift, stops: [-90]) == nil)
+    }
+
     /// A fling past the picker's pin ends with a row resting under the picker where the fade
     /// needs no solid part.
     @Test func aFlingEndsOnACleanStop() {
