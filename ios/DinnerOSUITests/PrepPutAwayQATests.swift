@@ -450,10 +450,6 @@ final class PrepPutAwayQATests: XCTestCase {
     }
 
     private var mode: String { ProcessInfo.processInfo.environment["QA_MODE"] ?? "light" }
-}
-
-private final class PutAwayBox: @unchecked Sendable {
-    var pending: Int?
 
     /// With the rest in the cart, Choose N Products sits in the pinned bar over its note: the
     /// note never lies over it and no fade washes it out (Hark's build 136 review, Duo: the
@@ -476,4 +472,9 @@ private final class PutAwayBox: @unchecked Sendable {
             XCTFail("The Choose button (\(choose.frame)) rests part way under a fade or bar (\(cover.frame))")
         }
     }
+}
+
+private final class PutAwayBox: @unchecked Sendable {
+    var pending: Int?
+
 }
