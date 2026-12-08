@@ -550,10 +550,12 @@ private struct RemindersListPickerSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            // The sheet's own background under the button, with the soft scroll edge over the
-            // preview: a solid white footer cut "1 Lemon" with a hard edge (Hark's build 136
-            // review).
-            .dsBottomBar(background: DS.Colors.groupedBackground) {
+            // The list's own background under the button, and a soft fade above it over the
+            // preview: a solid footer of another color cut "1 Lemon" with a hard edge (Hark's
+            // build 136 review).
+            .scrollContentBackground(.hidden)
+            .background(DS.Colors.groupedBackground)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button {
                     dismiss()
                     add(picker)
@@ -561,6 +563,10 @@ private struct RemindersListPickerSheet: View {
                     Text(buttonTitle)
                 }
                 .buttonStyle(.dsPrimary(fullWidth: true))
+                .padding(DS.Space.l)
+                .dsReadableWidth()
+                .background(DS.Colors.groupedBackground)
+                .dsEdgeFade(.top, color: DS.Colors.groupedBackground)
             }
         }
         .presentationDetents([.medium, .large])
