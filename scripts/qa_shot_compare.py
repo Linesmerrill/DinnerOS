@@ -63,6 +63,11 @@ ALLOWED_PAIRS = {
     "Menu search, one card each": frozenset({"menu-search-typed-imported", "menu-search-typed-typed-by-hand"}),
     # A household without Plus differs only in its name, initials and Plus line.
     "Household with and without Plus": frozenset({"household-new-household", "household"}),
+    # A household with no store: Shop opens on Send List above the store setup, the same top as a
+    # new household's Shop (build 134 matrix).
+    "Shop with no store, new or not": frozenset({"shop-new-household", "shop-send-list-with-no-store"}),
+    # The Copied note is light gray on a light page, under 1% of the screen (build 134 matrix).
+    "Household with its Copied note": frozenset({"household", "household-version-copied"}),
     # On an iPad, the cooking screen at rest from Start Cooking on a scrolled recipe page and from
     # the recipe page at its top: both panes at their tops (Hark's review, build 121 round 2, item 1).
     "iPad cooking screen at its top, from either way in": frozenset({"start-cooking-steps", "cooking-imported"}),
