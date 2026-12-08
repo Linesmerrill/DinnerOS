@@ -116,13 +116,26 @@ final class SharedRecipeHideQATests: XCTestCase {
         let unhideReported = app.buttons["Unhide \(reported)"].firstMatch
         XCTAssertTrue(unhideHidden.waitForExistence(timeout: 10), "\(hidden) isn’t in Hidden Recipes")
         XCTAssertTrue(unhideReported.waitForExistence(timeout: 5), "\(reported) isn’t in Hidden Recipes")
-        snap(app, "Household › Hidden Recipes (\(mode))")
+        let filledShot = capture(app)
+        keep(filledShot, "Household › Hidden Recipes (\(mode))")
         unhideHidden.tap()
         XCTAssertTrue(waitGone(unhideHidden, timeout: 10), "\(hidden) stayed in Hidden Recipes after Unhide")
         unhideReported.tap()
         let empty = app.staticTexts["No Hidden Recipes"].firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 10), "No empty state once nothing is hidden")
-        snap(app, "Household › Hidden Recipes › empty (\(mode))")
+        let emptyShot = capture(app)
+        keep(emptyShot, "Household › Hidden Recipes › empty (\(mode))")
+        // Empty, the page is the same gray as with recipes, edge to edge: no white panel between
+        // gray strips on an iPad (Hark's build 136 review, item 17).
+        if let filled = filledShot.image, let empty = emptyShot.image {
+            let gray = Self.color(atX: 0.01, y: 0.8, in: filled)
+            for (x, y) in [(0.01, 0.3), (0.5, 0.3), (0.99, 0.3), (0.01, 0.7), (0.5, 0.7), (0.99, 0.7)] {
+                let here = Self.color(atX: x, y: y, in: empty)
+                XCTAssertTrue(
+                    Self.close(here, gray),
+                    "The empty page at (\(x), \(y)) is \(here), not the list’s gray \(gray)")
+            }
+        }
 
         // Both are back in this household's Shared Recipes, on the server.
         let back = try run { try await Self.searchNames(hidden, as: me) + Self.searchNames(reported, as: me) }
@@ -301,5 +314,18 @@ final class SharedRecipeHideQATests: XCTestCase {
         }
         let flaggedHit = try await searchHits(flagged, as: household).first { $0.0 == flagged }
         return (nil, flaggedHit?.1)
+    }
+
+    /// The color at a share of the screen's width and height.
+    static func color(atX x: Double, y: Double, in image: QAShotImage) -> (r: Int, g: Int, b: Int) {
+        let px = min(max(Int(Double(image.width) * x), 0), image.width - 1)
+        let py = min(max(Int(Double(image.height) * y), 0), image.height - 1)
+        let i = (py * image.width + px) * 4
+        return (Int(image.pixels[i]), Int(image.pixels[i + 1]), Int(image.pixels[i + 2]))
+    }
+
+    /// Within a few levels on every channel.
+    static func close(_ a: (r: Int, g: Int, b: Int), _ b: (r: Int, g: Int, b: Int)) -> Bool {
+        abs(a.r - b.r) <= 6 && abs(a.g - b.g) <= 6 && abs(a.b - b.b) <= 6
     }
 }

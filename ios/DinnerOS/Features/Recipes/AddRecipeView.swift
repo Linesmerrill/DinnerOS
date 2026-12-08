@@ -164,12 +164,13 @@ struct AddRecipeForm: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     // Paste reads the link right away: no Next to find after pasting.
-                    PasteButton(payloadType: String.self) { strings in
+                    DSPasteButton(accessibilityIdentifier: "ImportPasteLink") { strings in
                         guard let first = strings.first else { return }
                         link = RecipePageLoader.link(in: first)
                         Keyboard.dismiss()
                         Task { await store.parse(url: link) }
                     }
+                    .fixedSize()
                 } header: {
                     Text("Paste a Link")
                 } footer: {
