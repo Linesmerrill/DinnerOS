@@ -185,7 +185,7 @@ struct YourMealsSection: View {
                 .padding(.horizontal, DS.Space.l)
             }
             .scrollIndicators(.hidden)
-            .carouselInSafeArea(fadesEdges: true)
+            .carouselInSafeArea()
             .scrollTargetBehavior(.viewAligned)
             // The Menu's height on screen, for the cards' photo shape (`MealCarouselLayout`).
             .onGeometryChange(for: CGFloat.self) {

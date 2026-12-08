@@ -102,6 +102,9 @@ final class MenuCardsQATests: XCTestCase {
         problems += MenuQAChecks.checkLoaded(app, screen: screen)
         problems += MenuQAChecks.checkMealCountMatchesCards(app, screen: screen)
         problems += Self.servingsClearOfTabBar(app, cards: cards, screen: screen)
+        problems += MenuQAChecks.checkCardNamesNotFaded(
+            app, names: ["Chicken Penne al Limone", "One-Pan Beef Stir-Fry Tacos", "Sesame-Soy Pork Bowls", "Garlic Bread"],
+            image: capture(app).image, screen: screen)
         snap(app, "Menu › Your Meals at rest (\(mode))")
 
         // Made already: the card asks how it was, and the week still has no band under it.

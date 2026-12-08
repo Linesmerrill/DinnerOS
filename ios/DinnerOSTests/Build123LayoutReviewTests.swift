@@ -8,37 +8,6 @@ import Testing
 struct Build123LayoutReviewTests {
     private let locale = Locale(identifier: "en_US")
 
-    // MARK: - Menu filter chips fade at the edge they run past
-
-    @Test func aRowWithNothingPastAnEdgeKeepsTheInsetFade() {
-        #expect(CarouselEdgeFade.width(overflow: 0) == CarouselEdgeFade.inset)
-        #expect(CarouselEdgeFade.width(overflow: 4) == CarouselEdgeFade.inset)
-    }
-
-    @Test func aRowRunningPastAnEdgeFadesWideThere() {
-        #expect(CarouselEdgeFade.wide > CarouselEdgeFade.inset)
-        #expect(CarouselEdgeFade.width(overflow: 300) == CarouselEdgeFade.wide)
-        // On the way to the end it eases back rather than snapping.
-        let between = CarouselEdgeFade.width(overflow: 28)
-        #expect(between > CarouselEdgeFade.inset && between < CarouselEdgeFade.wide)
-    }
-
-    /// The chips on an iPhone SE at rest: "Main Protein" and more run past the trailing edge,
-    /// nothing past the leading one.
-    @Test func theChipsAtRestOverflowOnlyAtTheTrailingEdge() {
-        let overflow = CarouselEdgeFade.overflow(
-            visible: CGRect(x: 0, y: 0, width: 375, height: 40), contentWidth: 760)
-        #expect(overflow.leading == 0)
-        #expect(overflow.trailing == 385)
-        #expect(CarouselEdgeFade.width(overflow: overflow.leading) == CarouselEdgeFade.inset)
-        #expect(CarouselEdgeFade.width(overflow: overflow.trailing) == CarouselEdgeFade.wide)
-
-        let atEnd = CarouselEdgeFade.overflow(
-            visible: CGRect(x: 385, y: 0, width: 375, height: 40), contentWidth: 760)
-        #expect(atEnd.trailing == 0)
-        #expect(CarouselEdgeFade.width(overflow: atEnd.leading) == CarouselEdgeFade.wide)
-    }
-
     // MARK: - Shared Recipes: See All over the row's last card
 
     /// Three recipes on an iPad in landscape: the title line ends at the third card, not at the

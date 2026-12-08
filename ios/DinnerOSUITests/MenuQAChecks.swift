@@ -5,6 +5,40 @@ import XCTest
 /// an empty list means it passed. AppSweepQATests runs them on the shared test household in every
 /// matrix config; MenuCardsQATests runs the Menu ones on a household made like Merrill's week.
 enum MenuQAChecks {
+    /// No fade over a carousel's card names (Merrill, Dec 7 2026: a dark fade at the edges of
+    /// Your Meals covered "Penne Rustica with a Kick" and the next card's "Garlic…"). A name
+    /// starts at its card's leading edge, so the first letters of its first line are always ink:
+    /// where any of it shows, those letters must be drawn at full contrast, the card peeking in
+    /// at the screen's edge included.
+    @MainActor
+    static func checkCardNamesNotFaded(
+        _ app: XCUIApplication, names: [String], image: QAShotImage?, screen: String
+    ) -> [String] {
+        guard let image else { return ["\(screen): no screenshot to check the card names against"] }
+        let bounds = app.frame
+        var problems: [String] = []
+        var checked = 0
+        for name in names {
+            for text in app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex {
+                let frame = text.frame
+                guard !frame.isEmpty, frame.minX < bounds.maxX - 8, frame.maxX > bounds.minX else { continue }
+                // The first letters of the first line, as far as the screen shows them.
+                let start = CGRect(x: frame.minX, y: frame.minY + 2, width: 22, height: min(frame.height, 20) - 4)
+                    .intersection(bounds.insetBy(dx: 1, dy: 1))
+                guard !start.isNull, start.width >= 8 else { continue }
+                checked += 1
+                let range = QAShotCompare.brightnessRange(image, in: start)
+                print("QA-INFO: \(screen) “\(name)” first letters at \(start.integral), brightness range \(range)")
+                if range < FadeQAChecks.drawnContrast {
+                    problems.append(
+                        "\(screen): “\(name)” is washed out at \(start.integral) (contrast \(range)): something fades over the card names")
+                }
+            }
+        }
+        if checked == 0 { problems.append("\(screen): no card names on screen to check for a fade") }
+        return problems
+    }
+
     static let cardPrefix = "menu.mealCard."
     static let addOnPrefix = "menu.mealCard.addOn."
     static let ratingRow = "menu.mealRating"
