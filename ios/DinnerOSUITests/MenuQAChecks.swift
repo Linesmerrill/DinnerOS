@@ -17,34 +17,35 @@ enum MenuQAChecks {
         _ app: XCUIApplication, names: [String], image: QAShotImage?, screen: String
     ) -> [String] {
         guard let image else { return ["\(screen): no screenshot to check the card names against"] }
-        let screenBounds = app.frame
-        // The carousel's own edges, not the screen's: on the Duo's cover screen the carousel stops at
-        // the side bar, and the bar's blank glass beside a cut name is not a fade.
-        let scrollers = app.scrollViews.allElementsBoundByIndex.map(\.frame)
+        let bounds = app.frame
         var inner: [Int] = []
         var edges: [(String, CGRect, [Int])] = []
         for name in names {
             for text in app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex {
                 let frame = text.frame
-                let bounds = scrollers
-                    .filter { $0.minY <= frame.minY + 1 && $0.maxY >= frame.minY + 8 && $0.intersects(frame) }
-                    .min { $0.height < $1.height }?
-                    .intersection(screenBounds) ?? screenBounds
                 let line = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(frame.height, 22))
                     .intersection(bounds.insetBy(dx: 1, dy: 1))
                 guard !line.isNull, line.width >= 8 else { continue }
                 let columns = inkColumns(image, in: line)
-                for (x, strength) in columns {
-                    let nearEdge = CGFloat(x) < bounds.minX + edgeZone || CGFloat(x) > bounds.maxX - edgeZone
-                    if !nearEdge { inner.append(strength) }
+                guard let firstInk = columns.first?.x, let lastInk = columns.last?.x else { continue }
+                // A name is cut where its ink stops well short of its own frame: at the screen's
+                // edge, or where something opaque sits over the carousel (the Duo's side bar). The
+                // last stretch of ink before that cut must be as strong as a name in the open.
+                // A fade dims that stretch; a clean cut doesn't.
+                let cutRight = frame.maxX - CGFloat(lastInk) > 12
+                let cutLeft = CGFloat(firstInk) - frame.minX > 12
+                let zone = columns.filter {
+                    (cutRight && CGFloat($0.x) > CGFloat(lastInk) - edgeZone)
+                        || (cutLeft && CGFloat($0.x) < CGFloat(firstInk) + edgeZone)
                 }
-                let zone = columns.filter { CGFloat($0.x) < bounds.minX + edgeZone || CGFloat($0.x) > bounds.maxX - edgeZone }
+                let zoneXs = Set(zone.map(\.x))
+                inner += columns.filter { !zoneXs.contains($0.x) }.map(\.strength)
                 if zone.count >= 4 { edges.append((name, line, zone.map(\.strength))) }
             }
         }
-        guard let reference = strongest(inner) else { return ["\(screen): no card names on screen to check for a fade"] }
+        guard let reference = strongest(inner) else { return ["\(screen): no whole card name on screen to check for a fade"] }
         guard !edges.isEmpty else {
-            print("QA-INFO: \(screen) no card name reaches a screen edge (reference ink \(reference))")
+            print("QA-INFO: \(screen) no card name is cut at an edge (reference ink \(reference))")
             return []
         }
         var problems: [String] = []
