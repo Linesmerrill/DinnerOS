@@ -45,7 +45,7 @@ var (
 	// 24".
 	spaceBeforePunctRe = regexp.MustCompile(`[ \t]+([,;:.!?])(\s|$)`)
 	closeThenNumberRe  = regexp.MustCompile(`\)([\d½¼¾⅓⅔⅛])`)
-	brokenDashRe       = regexp.MustCompile(`(?i)\b(medium|low|high|\d+)- +(high|low|\d+)\b`)
+	brokenDashRe       = regexp.MustCompile(`\b([A-Za-z]+|\d+)- +([a-z]+|\d+)\b`)
 )
 
 // tidyStepText closes up the gaps the card's typing leaves: a space before a
@@ -54,7 +54,28 @@ func tidyStepText(s string) string {
 	s = spaceBeforePunctRe.ReplaceAllString(s, "$1$2")
 	// "(20-24 for 4)1½-inch meatballs"
 	s = closeThenNumberRe.ReplaceAllString(s, ") $1")
-	return brokenDashRe.ReplaceAllString(s, "$1-$2")
+	// "microwave- safe", "half- moons", "stir- fry": one word the card's line
+	// broke. "2- to 3-inch" and "salt- and pepper" keep their space.
+	for {
+		joined := joinBrokenDash(s)
+		if joined == s {
+			return s
+		}
+		s = joined
+	}
+}
+
+// joinBrokenDash closes up one pass of "word- word" (a run like "pancake-
+// batter- like" overlaps, so it takes two).
+func joinBrokenDash(s string) string {
+	return brokenDashRe.ReplaceAllStringFunc(s, func(m string) string {
+		parts := brokenDashRe.FindStringSubmatch(m)
+		switch strings.ToLower(parts[2]) {
+		case "to", "and", "or":
+			return m
+		}
+		return parts[1] + "-" + parts[2]
+	})
 }
 
 // stepNumberRe is the number a pasted step starts with: "1. ", "2) ",

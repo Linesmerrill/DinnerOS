@@ -33,3 +33,18 @@ func TestRenderedStepHasNoSpaceBeforeAComma(t *testing.T) {
 		t.Errorf("text = %q", st.Text)
 	}
 }
+
+// Hark's proofread, pattern 8: a card's line break inside one word.
+func TestLineBrokenWordsCloseUp(t *testing.T) {
+	for in, want := range map[string]string{
+		"Place butter in a medium microwave- safe bowl.":        "Place butter in a medium microwave-safe bowl.",
+		"Slice into ¼-inch-thick half- moons.":                  "Slice into ¼-inch-thick half-moons.",
+		"Brush with remaining stir- fry sauce.":                 "Brush with remaining stir-fry sauce.",
+		"Cut into 2- to 3-inch pieces.":                         "Cut into 2- to 3-inch pieces.",
+		"until it reaches a pancake- batter- like consistency.": "until it reaches a pancake-batter-like consistency.",
+	} {
+		if got := tidyStepText(in); got != want {
+			t.Errorf("tidyStepText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

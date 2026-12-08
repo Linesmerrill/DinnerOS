@@ -826,6 +826,14 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			// pork cooks"): the whole amount again would read as more.
 			amount = nil
 		}
+		// "juice from 1 lime wedge": the step's own count is wedges, so it
+		// reads "2 lime wedges" for the bigger box, not "2 limes wedge".
+		if amount != nil && amountShown[hit] && amount.Unit == "count" && wedgeCitrus(m.name) != "" &&
+			strings.HasPrefix(strings.ToLower(string(runes[i+length:])), " wedge") {
+			w := *amount
+			w.Unit = "wedge"
+			amount = &w
+		}
 		lowerBefore := strings.ToLower(before)
 		eachAll := false
 		if each && !statedEach && amount != nil && amount == m.amount {

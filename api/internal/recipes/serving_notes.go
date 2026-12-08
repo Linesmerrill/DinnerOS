@@ -62,7 +62,7 @@ var (
 	// use the rest in the next step)".
 	noteTailRe = regexp.MustCompile(`\(([^()]+?)` + forServings + `\s*(?:;|—|–|,| -)\s*([^()]+?)\)`)
 	// "(TIP: … stir in 1 Tbsp butter; 2 Tbsp for 4 servings.)"
-	tipClauseRe = regexp.MustCompile(`;\s*(` + noteNumber + `)\s*([A-Za-z]+)` + forServings + `(\.?\))`)
+	tipClauseRe = regexp.MustCompile(`;\s*(` + noteNumber + `)\s*([A-Za-z]+)` + forServings + `(\.?\)|\.)`)
 	// "(Use 1½ tsp salt for 4 servings.)", "(We used 1 tsp salt for 4.)"
 	useNoteRe = regexp.MustCompile(`\s*\(((?:[Uu]se|[Ww]e used) [^();]+?)` + forServings + `\.?\)`)
 	// "(For 4 servings, spread out across entire sheet.)", "(for 4, zest one
@@ -125,7 +125,13 @@ func tipClauses(text string, servings, base int) string {
 		loc := locs[j]
 		before, after := text[:loc[0]], text[loc[8]:]
 		open := strings.LastIndexByte(before, '(')
-		if open < 0 || strings.HasPrefix(strings.ToLower(before[open:]), "(we used") {
+		if !strings.HasSuffix(text[loc[8]:loc[9]], ")") {
+			// "TIP: For extra flavor, stir in 1 Tbsp butter; 2 Tbsp for 4
+			// servings." as a sentence: the step's own amount grows with the
+			// size as any other does, so the clause just goes.
+			text = before + after
+			continue
+		} else if open < 0 || strings.HasPrefix(strings.ToLower(before[open:]), "(we used") {
 			// "(we used ½ tsp; 1 tsp for 4)" is the mention's to read.
 			continue
 		}
@@ -402,11 +408,20 @@ func phraseNotes(text string, servings, base int) string {
 		n, _ := strconv.Atoi(text[loc[4]:loc[5]])
 		phrase := strings.TrimSpace(text[loc[2]:loc[3]])
 		lower := strings.ToLower(phrase)
-		if n <= 0 || !noteSizeCloser(servings, base, n) || measuredNote(phrase) ||
-			strings.HasPrefix(lower, "we used") {
+		if n <= 0 || !noteSizeCloser(servings, base, n) || strings.HasPrefix(lower, "we used") {
 			continue
 		}
 		before, after := text[:loc[0]], text[loc[1]:]
+		// "Reserve 1 tsp maple syrup for sweet potatoes (2 tsp for 4)", "juice
+		// from 1 lime wedge (2 wedges for 4 servings)": the step's own amount,
+		// a few words back, already grows with the size, so the note goes.
+		if amountSaidBefore(before, phrase) {
+			text = before + after
+			continue
+		}
+		if measuredNote(phrase) {
+			continue
+		}
 		// "10-12 meatballs (20-24 for 4)", "8-10 1-inch meatballs (16-20
 		// meatballs for 4 servings)": a count for the bigger box.
 		if swapped, ok := swapCount(before, phrase); ok {
@@ -911,3 +926,38 @@ func joinSegments(segments []Segment) string {
 	}
 	return b.String()
 }
+
+// amountSaidBefore reports whether a note's "2 tsp" or "2 wedges" repeats,
+// for the bigger box, an amount in the same unit that the clause before it
+// already gives more than a name's length back (right after the name, the
+// mention reads the note itself: "1 Tbsp butter (2 Tbsp for 4 servings)").
+func amountSaidBefore(before, phrase string) bool {
+	m := noteUnitRe.FindStringSubmatch(phrase)
+	if m == nil {
+		return false
+	}
+	unit := strings.TrimSuffix(strings.ToLower(m[1]), "s")
+	clause := before
+	if i := strings.LastIndexAny(clause, ".;!?•\n("); i >= 0 {
+		clause = clause[i+1:]
+	}
+	words := strings.Fields(clause)
+	for i := len(words) - 1; i > 0; i-- {
+		w := strings.TrimSuffix(strings.ToLower(strings.Trim(words[i], ",")), "s")
+		if w != unit && !(unit == "wedge" && w == "wedge") {
+			continue
+		}
+		// The unit after a number: "1 tsp", "1 lime wedge".
+		for j := i - 1; j >= 0 && j >= i-2; j-- {
+			if noteLeadNumberRe.MatchString(words[j]) {
+				return len(words)-1-i >= 2 || unit == "wedge"
+			}
+		}
+	}
+	return false
+}
+
+var (
+	noteUnitRe       = regexp.MustCompile(`(?i)^` + noteNumber + `\s*(tsp|tbsp|teaspoons?|tablespoons?|cups?|oz|wedges?)$`)
+	noteLeadNumberRe = regexp.MustCompile(`^[\d½¼¾⅓⅔⅛]`)
+)

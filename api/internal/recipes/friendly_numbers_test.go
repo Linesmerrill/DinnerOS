@@ -63,9 +63,9 @@ func TestNumbersThatAreNotAmountsStayAsWritten(t *testing.T) {
 		{
 			name:  "hyphenated word",
 			lines: []RecipeIngredient{instructionLine("ing-batter", "Tempura Batter Mix", "82", "g")},
-			step:  "If too thick, add more water until it reaches a pancake- batter- like consistency.",
-			want2: "If too thick, add more water until it reaches a pancake- batter- like consistency.",
-			want4: "If too thick, add more water until it reaches a pancake- batter- like consistency.",
+			step:  "If too thick, add more water until it reaches a pancake-batter-like consistency.",
+			want2: "If too thick, add more water until it reaches a pancake-batter-like consistency.",
+			want4: "If too thick, add more water until it reaches a pancake-batter-like consistency.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
