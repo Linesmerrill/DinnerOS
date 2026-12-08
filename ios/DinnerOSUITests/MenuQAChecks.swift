@@ -17,12 +17,19 @@ enum MenuQAChecks {
         _ app: XCUIApplication, names: [String], image: QAShotImage?, screen: String
     ) -> [String] {
         guard let image else { return ["\(screen): no screenshot to check the card names against"] }
-        let bounds = app.frame
+        let screenBounds = app.frame
+        // The carousel's own edges, not the screen's: on the Duo's cover screen the carousel stops at
+        // the side bar, and the bar's blank glass beside a cut name is not a fade.
+        let scrollers = app.scrollViews.allElementsBoundByIndex.map(\.frame)
         var inner: [Int] = []
         var edges: [(String, CGRect, [Int])] = []
         for name in names {
             for text in app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex {
                 let frame = text.frame
+                let bounds = scrollers
+                    .filter { $0.minY <= frame.minY + 1 && $0.maxY >= frame.minY + 8 && $0.intersects(frame) }
+                    .min { $0.height < $1.height }?
+                    .intersection(screenBounds) ?? screenBounds
                 let line = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(frame.height, 22))
                     .intersection(bounds.insetBy(dx: 1, dy: 1))
                 guard !line.isNull, line.width >= 8 else { continue }
