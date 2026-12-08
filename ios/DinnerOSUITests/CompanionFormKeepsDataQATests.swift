@@ -52,7 +52,11 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         // Recipes again, and a swipe down instead of Back: the picker stays (it's pushed, not a
         // sheet), and Back then returns to the same form.
         openRecipes(app)
-        app.navigationBars["Recipes"].swipeDown()
+        // From the title, not the bar's middle: on an iPad the tab bar sits in the middle of the
+        // navigation bar, and a swipe there switched to the Pantry tab.
+        let bar = app.navigationBars["Recipes"]
+        let title = bar.staticTexts["Recipes"]
+        (title.exists ? title : bar).swipeDown()
         app.swipeDown()
         sleep(1)
         if app.navigationBars["Recipes"].exists {
@@ -61,7 +65,9 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         assertFormKept(app, name: companion, recipe: recipe, after: "a swipe down on Recipes")
 
         // A swipe down on the form itself doesn't close it either.
-        app.navigationBars["New Companion"].swipeDown()
+        let formBar = app.navigationBars["New Companion"]
+        let formTitle = formBar.staticTexts["New Companion"]
+        (formTitle.exists ? formTitle : formBar).swipeDown()
         sleep(1)
         assertFormKept(app, name: companion, recipe: recipe, after: "a swipe down on the form")
         XCTAssertFalse(
