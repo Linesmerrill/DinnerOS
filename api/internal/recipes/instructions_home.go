@@ -216,7 +216,7 @@ func describerLen(text []rune) int {
 	for words := 0; words < 2 && pos > 0; words++ {
 		word, start := lastWord(text, pos)
 		lw := strings.ToLower(word)
-		if _, unit := unitCodes[lw]; word == "" || unit || unitWords[lw] || describerStops[lw] || !isPlainWord(word) {
+		if _, unit := unitCodes[lw]; word == "" || unit || unitWords[lw] || describerStops[lw] || sizeWords[lw] || !isPlainWord(word) {
 			return 0
 		}
 		if _, _, ok := statedAmount(text[:start]); ok {

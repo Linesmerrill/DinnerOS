@@ -89,7 +89,7 @@ func statedAmount(text []rune) (m Measure, length int, ok bool) {
 		return Measure{}, 0, false
 	}
 	n := trailingNumbers(text, numEnd)
-	if n == 0 {
+	if n == 0 || namesStep(text, numEnd-n) {
 		return Measure{}, 0, false
 	}
 	// Cards write fractions with the fraction slash ("1⁄4") as often as with "/".
@@ -799,6 +799,15 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 				amount = nil
 			}
 		}
+		// "Spoon enough salsa over", "Thinly slice one lemon": the step says
+		// how much, and a later mention ("until salsa is bubbly") isn't the
+		// place for the total either.
+		if saysHowMuch(lowerBefore) {
+			amount = nil
+			if endsWithWord(lowerBefore, "enough") {
+				amountShown[hit] = true
+			}
+		}
 		// "Add remaining Italian Seasoning": what earlier steps left of the
 		// total, as an amount to measure, never "the rest".
 		// The step keeps its words ("remaining Italian Seasoning"); the
@@ -939,6 +948,12 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			if m.leftOut || shownBefore {
 				amount = nil
 			}
+		}
+		if strings.HasSuffix(before, "-") && !(i > 0 && runes[i-1] == '-') {
+			// "a pancake- batter- like consistency": a description, not a
+			// use, so the amount waits for one.
+			amount = nil
+			amountShown[hit] = true
 		}
 		if i > 0 && runes[i-1] == '-' {
 			// Part of a compound word ("soy-sriracha sauce"): mark it, but an
@@ -1259,12 +1274,12 @@ func trailingAmountLen(text []rune) int {
 	case unitWords[strings.ToLower(word)]:
 		// A unit is only part of an amount when a number comes before it.
 		gap := trailingSpaces(text, start)
-		if n := trailingNumbers(text, start-gap); n > 0 {
+		if n := trailingNumbers(text, start-gap); n > 0 && !namesStep(text, start-gap-n) {
 			return len(text) - (start - gap - n)
 		}
 		return 0
 	case isNumberWord(word):
-		if n := trailingNumbers(text, end); n > 0 {
+		if n := trailingNumbers(text, end); n > 0 && !namesStep(text, end-n) {
 			return len(text) - (end - n)
 		}
 		return 0
@@ -1315,7 +1330,8 @@ func lastWord(text []rune, end int) (word string, start int) {
 // isNumberWord reports whether a word is a written amount: digits, a fraction
 // ("1/2"), or a fraction glyph ("½").
 func isNumberWord(word string) bool {
-	if word == "" {
+	// "step 3." ends a sentence: the period isn't a decimal point.
+	if word == "" || strings.HasSuffix(word, ".") || strings.HasSuffix(word, ",") {
 		return false
 	}
 	digits := false
