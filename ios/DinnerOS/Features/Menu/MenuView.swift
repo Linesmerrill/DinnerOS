@@ -24,7 +24,6 @@ struct MenuView: View {
     @Environment(\.appConfiguration) private var configuration
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
-    @Environment(\.scenePhase) private var scenePhase
 
     @State private var mode: MenuMode = .menu
     @State private var autopilotFlow = WeekAutopilotFlow()
@@ -191,14 +190,37 @@ struct MenuView: View {
         }
         // At a cold launch, wait for the app to be up and All Meals to have its meals: before then
         // the field can't take the keyboard, and the list changing height moves it.
+        // Asks UIApplication, not `scenePhase`: this task holds a copy of the view, whose
+        // `scenePhase` stays what it was when the request came (inactive, coming back from the
+        // background), so waiting on it ran out the clock and the keyboard never came up.
         for _ in 0..<150 {
-            if scenePhase == .active, menu.allMeals.phase != .idle, menu.allMeals.phase != .loading { break }
+            let active = UIApplication.shared.applicationState == .active
+            if active, menu.allMeals.phase != .idle, menu.allMeals.phase != .loading { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
         // Let the menu draw (it may have been on By Day) before scrolling to All Meals, whose
         // pinned chips are only made once they're near the screen.
         try? await Task.sleep(for: .milliseconds(150))
-        isSearchFocused = true
+        // Coming back from the background, a focus set while the app is still waking can be
+        // kept by SwiftUI without the keyboard ever coming up. Ask again until it does (about
+        // three seconds at most; with a hardware keyboard it never shows, and the field just
+        // stays focused).
+        let keyboard = KeyboardShown()
+        let token = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { keyboard.shown = true }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        for attempt in 0..<8 {
+            if attempt > 0 {
+                isSearchFocused = false
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            isSearchFocused = true
+            try? await Task.sleep(for: .milliseconds(350))
+            if keyboard.shown || Task.isCancelled { break }
+        }
     }
 
     /// The pinned search shows while All Meals does: the menu, for a week that isn't past.
@@ -926,4 +948,10 @@ struct MenuScrollReading: Equatable {
 private enum MenuJump: Equatable {
     case top
     case allMeals
+}
+
+/// Whether the keyboard came up while the meal search was being opened.
+@MainActor
+private final class KeyboardShown {
+    var shown = false
 }

@@ -97,6 +97,21 @@ if not main.get("outcome"):
     }]})
     made += f"marked {main['recipe']['name']} made; "
 
+# Chicken Penne al Limone is on every week: the sweep shows its Cream Sauce Base's flour on Shop
+# and Start Cooking opens it. A test that planned a week ahead put another dinner on that week's
+# first day (build 131's run: Beef Flautas Supreme), and the Penne was left out; plan it beside
+# that dinner, made like it.
+penne = by_name.get("Chicken Penne al Limone")
+if penne and not any((e.get("recipe") or {}).get("id") == penne["id"] for e in entries) and main["recipe"]["id"] != penne["id"]:
+    extra = call("POST", f"/households/{hid}/plans/{week}/entries",
+                 {"recipeId": penne["id"], "day": main.get("day") or first_day, "servings": 2})["entry"]
+    call("POST", f"/households/{hid}/events", {"events": [{
+        "clientEventId": str(uuid.uuid4()), "type": "recipe.cooked", "recipeId": penne["id"], "week": week,
+        "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "payload": {"entryId": extra["id"], "date": extra.get("date"), "servings": 2},
+    }]})
+    made += f"planned {penne['name']} and marked it made; "
+
 # The add-on: Garlic Bread (a meal-kit add-on with a photo) with that dinner.
 if not any((e.get("recipe") or {}).get("isAddon") for e in entries):
     bread = by_name.get("Garlic Bread") or next(r for r in recipes if r.get("isAddon") and r.get("imageUrl"))

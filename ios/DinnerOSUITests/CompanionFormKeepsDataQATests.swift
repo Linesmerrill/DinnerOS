@@ -45,23 +45,29 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20), "\(recipe) isn’t in the Recipes picker")
         row.tap()
         snap(app, "Companion form › Recipes picked (\(mode))")
-        app.navigationBars["Recipes"].buttons.firstMatch.tap()
+        recipesBack(app).tap()
         assertFormKept(app, name: companion, recipe: recipe, after: "Back from Recipes")
         snap(app, "Companion form › Kept after Back (\(mode))")
 
         // Recipes again, and a swipe down instead of Back: the picker stays (it's pushed, not a
         // sheet), and Back then returns to the same form.
         openRecipes(app)
-        app.navigationBars["Recipes"].swipeDown()
+        // From the title, not the bar's middle: on an iPad the tab bar sits in the middle of the
+        // navigation bar, and a swipe there switched to the Pantry tab.
+        let bar = app.navigationBars["Recipes"]
+        let title = bar.staticTexts["Recipes"]
+        (title.exists ? title : bar).swipeDown()
         app.swipeDown()
         sleep(1)
         if app.navigationBars["Recipes"].exists {
-            app.navigationBars["Recipes"].buttons.firstMatch.tap()
+            recipesBack(app).tap()
         }
         assertFormKept(app, name: companion, recipe: recipe, after: "a swipe down on Recipes")
 
         // A swipe down on the form itself doesn't close it either.
-        app.navigationBars["New Companion"].swipeDown()
+        let formBar = app.navigationBars["New Companion"]
+        let formTitle = formBar.staticTexts["New Companion"]
+        (formTitle.exists ? formTitle : formBar).swipeDown()
         sleep(1)
         assertFormKept(app, name: companion, recipe: recipe, after: "a swipe down on the form")
         XCTAssertFalse(
@@ -94,8 +100,16 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
             app.navigationBars["New Companion"].waitForExistence(timeout: 10), "The form closed after \(step)")
         let field = app.textFields["CompanionName"]
         // The form scrolled down to Recipes; on a small iPhone the name is a few swipes up.
+        // Dragged from a row on the form, not swiped across the app: on a landscape iPad the
+        // app-wide swipe landed off the form and never scrolled it.
         for _ in 0..<8 where !field.exists {
-            app.swipeDown()
+            let anchor = app.buttons["CompanionRecipes"].firstMatch
+            if anchor.exists, anchor.isHittable {
+                let start = anchor.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 320)))
+            } else {
+                app.swipeDown()
+            }
         }
         XCTAssertEqual(field.value as? String, name, "The name was lost after \(step)")
         let recipes = app.buttons["CompanionRecipes"].firstMatch
@@ -104,5 +118,14 @@ final class CompanionFormKeepsDataQATests: XCTestCase {
         let cuisine = app.buttons["Mexican"].firstMatch
         reveal(cuisine, in: app)
         XCTAssertTrue(cuisine.isSelected, "The Mexican chip was unpicked after \(step)")
+    }
+
+    /// The picker's Back. Not the bar's first button: on an iPad the tab bar sits in the
+    /// navigation bar, and after a swipe its first button can be a tab (Pantry).
+    @MainActor
+    private func recipesBack(_ app: XCUIApplication) -> XCUIElement {
+        let bar = app.navigationBars["Recipes"]
+        let back = bar.buttons["BackButton"]
+        return back.exists ? back : bar.buttons.firstMatch
     }
 }
