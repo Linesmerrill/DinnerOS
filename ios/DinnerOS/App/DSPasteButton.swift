@@ -40,7 +40,7 @@ struct DSPasteButton: UIViewRepresentable {
         let configuration = UIPasteControl.Configuration()
         configuration.displayMode = display == .title ? .labelOnly : .iconAndLabel
         configuration.cornerStyle = .capsule
-        configuration.baseBackgroundColor = UIColor(DS.Colors.accent)
+        configuration.baseBackgroundColor = UIColor(named: "AccentColor") ?? UIColor(DS.Colors.accent)
         configuration.baseForegroundColor = UIColor(DS.Colors.onAccent)
         return configuration
     }
