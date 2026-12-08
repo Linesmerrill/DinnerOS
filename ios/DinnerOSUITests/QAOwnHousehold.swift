@@ -31,15 +31,28 @@ struct QAOwnHousehold {
     static func make(_ prefix: String, recipe: String? = nil, name: String? = nil) async throws
         -> QAOwnHousehold
     {
-        let subject = QAPeople.subject()
-        let displayName = QAPeople.displayName(forSubject: subject)
+        // A person new to the API: a five-digit run number comes round again after enough runs
+        // (or another test's member that run), and a person already in a household opened that
+        // older one in the app, not this one: "Nothing Planned Yet", another household's Mushroom
+        // Risotto as tonight's meal (build 132 matrix: hannah-kim-32771, marcus-hale-11661,
+        // sam-okafor-51432, jordan-avery-34696).
+        var subject = ""
+        var token = ""
+        for attempt in 0..<8 {
+            subject = QAPeople.subject()
+            let displayName = QAPeople.displayName(forSubject: subject)
+            let login = try await call(
+                "POST", "auth/dev", token: nil,
+                body: [
+                    "subject": subject, "displayName": displayName, "email": QAPeople.email(for: displayName),
+                ])
+            token = try XCTUnwrap(login["accessToken"] as? String, "The development sign-in gave no token")
+            let households = try await call("GET", "households", token: token)
+            let existing = (households["items"] as? [[String: Any]]) ?? []
+            if existing.isEmpty { break }
+            print("QA-OWN: \(subject) is already in \(existing.count) household(s); another person (\(attempt + 1))")
+        }
         print("QA-OWN: \(prefix) signs in as \(subject)")
-        let login = try await call(
-            "POST", "auth/dev", token: nil,
-            body: [
-                "subject": subject, "displayName": displayName, "email": QAPeople.email(for: displayName),
-            ])
-        let token = try XCTUnwrap(login["accessToken"] as? String, "The development sign-in gave no token")
         let timeZone = "America/Phoenix"
         let created = try await call(
             "POST", "households", token: token,
