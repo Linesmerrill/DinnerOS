@@ -173,7 +173,7 @@ func TestAnnotateKeepsWordsItCannotRecognizeAsAnAmount(t *testing.T) {
 	r := instructionRecipe(
 		[]RecipeIngredient{instructionLine("ing-rice", "Rice", "1", "cup")},
 		"Fluff the leftover rice.")
-	if got, want := joined(Annotate(r, 2, nil, true).Steps[0]), "Fluff the leftover 1 cup rice."; got != want {
+	if got, want := joined(Annotate(r, 2, nil, true).Steps[0]), "Fluff 1 cup leftover rice."; got != want {
 		t.Errorf("text = %q, want %q", got, want)
 	}
 }

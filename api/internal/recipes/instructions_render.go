@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
 )
@@ -652,6 +653,20 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			plain = plain[:0]
 		}
 	}
+	nameSet := map[string]bool{}
+	for _, m := range mentions {
+		for _, w := range strings.Fields(strings.ToLower(m.name)) {
+			nameSet[strings.Trim(w, ",()")] = true
+		}
+	}
+	sentenceStart := func(before []rune) bool {
+		b := strings.TrimRightFunc(string(before), unicode.IsSpace)
+		if b == "" {
+			return len(segments) == 0
+		}
+		last, _ := utf8.DecodeLastRuneInString(b)
+		return strings.ContainsRune(".!?:•)\n", last)
+	}
 	// Mentions this step gives their own amount somewhere ("Shake coconut
 	// milk … Stir ⅔ cup coconut milk"): an earlier mention without one
 	// doesn't take the whole amount.
@@ -959,6 +974,21 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 			// the first mention, so the second is only marked.
 			amount = nil
 		}
+		// "Serve with tortilla chips": the amount goes before the whole name
+		// ("1 ½ oz tortilla chips"), or not at all ("a drizzle of olive
+		// oil", "sealed honey packets") (Hark's proofread, Dec 7 2026).
+		if amount != nil && inText && amount.Unit != "wedge" && !amountShown[hit] {
+			// The name here keeps its words, and a later mention in the step
+			// ("Transfer rice to a bowl") doesn't take the amount instead.
+			if packageNext(string(runes[i+length:])) {
+				amount, amountShown[hit] = nil, true
+			} else if moveLen, drop := nameLead(plain, nameSet, sentenceStart); drop {
+				amount, amountShown[hit] = nil, true
+			} else if moveLen > 0 {
+				prep = string(plain[len(plain)-moveLen:]) + prep
+				plain = plain[:len(plain)-moveLen]
+			}
+		}
 		if amount != nil && !amountShown[hit] {
 			plain = plain[:len(plain)-trailingAmountLen(plain)]
 			amountShown[hit] = true
@@ -1016,7 +1046,7 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		}
 		// "a squeeze of lime juice" is a wedge, not the whole lime: the card
 		// quartered it earlier. It reads "a squeeze of 1 lime wedge".
-		if amount != nil && amount.Unit == "wedge" {
+		if amount != nil && amount.Unit == "wedge" && !remaining {
 			noun := "wedge"
 			if amount.Quantity.Cmp(ingredients.NewQuantity(1, 1)) > 0 {
 				noun = "wedges"

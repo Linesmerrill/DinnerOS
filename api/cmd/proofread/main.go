@@ -120,8 +120,13 @@ func check(ctx context.Context, coll *mongo.Collection, exclude []string) {
 		if slices.Contains(r.Servings, 4) && sizes[0] != 4 {
 			sizes = append(sizes, 4)
 		}
+		base := recipes.ProofAt(r, sizes[0]).Steps
 		for _, n := range sizes {
-			for _, step := range recipes.ProofAt(r, n).Steps {
+			for i, step := range recipes.ProofAt(r, n).Steps {
+				if n != sizes[0] && i < len(base) && !slices.Equal(recipes.StepNumbers(step), recipes.StepNumbers(base[i])) {
+					counts["step number scaled"]++
+					lines = append(lines, fmt.Sprintf("[step number scaled, %d servings] %s", n, step))
+				}
 				for _, problem := range recipes.StepProblems(step) {
 					kind, _, _ := strings.Cut(problem, ":")
 					counts[kind]++
