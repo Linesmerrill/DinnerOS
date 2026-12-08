@@ -114,8 +114,13 @@ func TestConvertedAmountsReadAsFriendlyNumbers(t *testing.T) {
 		if line := got.Ingredients[0]; line != strings.TrimSpace(tc.want+" Crushed Tomatoes") {
 			t.Errorf("%s %s: list reads %q, want %q", tc.quantity, tc.unit, line, tc.want+" Crushed Tomatoes")
 		}
-		if step := got.Steps[0]; !strings.Contains(step, tc.want+" crushed tomatoes") {
-			t.Errorf("%s %s: step reads %q, want %q", tc.quantity, tc.unit, step, tc.want+" crushed tomatoes")
+		stepWant := tc.want + " crushed tomatoes"
+		if tc.unit == "count" {
+			// A counted can reads as cans in a step (Hark's pattern 13).
+			stepWant = tc.want + " cans crushed tomatoes"
+		}
+		if step := got.Steps[0]; !strings.Contains(step, stepWant) {
+			t.Errorf("%s %s: step reads %q, want %q", tc.quantity, tc.unit, step, stepWant)
 		}
 	}
 }

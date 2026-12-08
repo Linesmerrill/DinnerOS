@@ -35,8 +35,8 @@ var nameWords = wordSet(`white red green yellow black brown orange purple golden
 	cheddar parmesan mozzarella rice wine apple cider balsamic rice pita naan flour corn bread egg
 	leftover tomato pasta curry chili taco enchilada pizza pie hoagie brioche sandwich hamburger hot-dog`)
 
-// quantityWords already say how much of the name after them.
-var quantityWords = []string{"drizzle of", "splash of", "dash of", "handful of", "bit of", "sprinkle of",
+// leadQuantityWords already say how much of the name after them.
+var leadQuantityWords = []string{"drizzle of", "splash of", "dash of", "handful of", "bit of", "sprinkle of",
 	"dollop of", "knob of", "pinch of", "squeeze of", "a", "an", "one", "each", "enough", "and", "or"}
 
 // packageAfter are words after a name that make it a package, not food to
@@ -90,7 +90,7 @@ func nameLead(plain []rune, names map[string]bool, sentenceStart func(before []r
 		}
 	}
 	before := strings.ToLower(strings.TrimRightFunc(string(plain[:moved]), unicode.IsSpace))
-	for _, q := range quantityWords {
+	for _, q := range leadQuantityWords {
 		if endsWithWord(before, q) {
 			return 0, true
 		}
