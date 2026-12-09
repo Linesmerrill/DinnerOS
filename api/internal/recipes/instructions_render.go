@@ -778,7 +778,11 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 		each, eachItem := perPiece(runes, i, i+length)
 		statedEach := false
 		if stated, statedLen, ok := statedAmount(plain); ok && !ranged && !shownBefore && keepsName && !m.swapped {
-			if amounts.found != nil {
+			// A share per piece ("each tortilla, add ⅓ cup rice") serves out
+			// what an earlier step made, so it doesn't keep the total off the
+			// step that uses all of it ("combine ½ cup rice"; Merrill's iPad,
+			// build 137).
+			if amounts.found != nil && !each {
 				amounts.found[hit] = true
 			}
 			other, otherSize, otherLen, hasOther := otherServings(runes[i+length:])
@@ -1064,7 +1068,10 @@ func renderStep(step Step, mentions []mention, amounts stepAmounts) InstructionS
 				}
 			case fractionUsed:
 				q = new(big.Rat).Mul(m.amount.Quantity.Rat(), fraction)
-			case amount != nil:
+			// A share per piece isn't a part of the list's amount: how many
+			// pieces there are is anyone's guess, and it's often of the
+			// cooked thing ("⅓ cup rice" each, from ½ cup raw).
+			case amount != nil && !statedEach:
 				if inTotal, ok := usedOf(*amount, m); ok && (part || inTotal.Cmp(m.amount.Quantity.Rat()) < 0) {
 					q = inTotal
 				}
