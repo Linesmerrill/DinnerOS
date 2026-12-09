@@ -551,7 +551,9 @@ struct RecipeCardView: View {
     private func stepOwn(_ cell: StepCell, width: CGFloat) -> some View {
         let photoWidth = width * RecipeCardFit.photoShare
         return HStack(alignment: .top, spacing: DS.Space.m) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+            // The number over the text, not beside it: a time in text set beside it reported its
+            // place off by the number's width, so a tap there missed it (build 143's QA).
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(cell.index.formatted())
                     .font(DS.Typography.headline.weight(.bold))
                     .monospacedDigit()
