@@ -41,14 +41,33 @@ enum CookTimerText {
         return out + Text(verbatim: RecipeFormat.unbroken(String(string[cursor...])))
     }
 
+    /// A timer the step's words don't give ("Heat pan, 5 min" after "over medium-high heat"),
+    /// drawn like a written time: green, bold, the timer glyph, and a link that opens it.
+    static func chip(_ timer: InstructionTimer, step: Int) -> Text {
+        var glyph = AttributedString("\u{23F1}\u{FE0E}")
+        glyph.font = .title2.weight(.black)
+        var link =
+            glyph
+            + AttributedString("\u{00A0}" + InstructionTimer.chipText(timer).replacingOccurrences(of: " ", with: "\u{00A0}"))
+        link.link = url(
+            step: step, lowSeconds: timer.lowSeconds, highSeconds: timer.highSeconds, subject: timer.subject,
+            start: timer.startSeconds)
+        link.foregroundColor = .accentColor
+        return Text(verbatim: " ") + Text(link).fontWeight(.bold)
+    }
+
     static func url(step: Int, duration: CookDuration, subject: String? = nil, start: Int? = nil) -> URL? {
+        url(step: step, lowSeconds: duration.lowSeconds, highSeconds: duration.highSeconds, subject: subject, start: start)
+    }
+
+    static func url(step: Int, lowSeconds: Int, highSeconds: Int, subject: String? = nil, start: Int? = nil) -> URL? {
         var components = URLComponents()
         components.scheme = scheme
         components.host = "start"
         components.queryItems = [
             URLQueryItem(name: "step", value: String(step)),
-            URLQueryItem(name: "low", value: String(duration.lowSeconds)),
-            URLQueryItem(name: "high", value: String(duration.highSeconds)),
+            URLQueryItem(name: "low", value: String(lowSeconds)),
+            URLQueryItem(name: "high", value: String(highSeconds)),
         ]
         if let subject, !subject.isEmpty {
             components.queryItems?.append(URLQueryItem(name: "what", value: subject))

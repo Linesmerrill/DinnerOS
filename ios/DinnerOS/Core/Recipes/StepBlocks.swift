@@ -21,7 +21,8 @@ nonisolated enum StepBlocks {
     static func paragraphs(_ segments: [InstructionSegment]) -> [[InstructionSegment]] {
         var out: [[InstructionSegment]] = [[]]
         for segment in segments {
-            guard !segment.isIngredient, segment.text.contains(where: { $0 == "\n" || $0 == "•" }) else {
+            guard !segment.isIngredient, !segment.isTimer, segment.text.contains(where: { $0 == "\n" || $0 == "•" })
+            else {
                 out[out.count - 1].append(segment)
                 continue
             }
@@ -35,7 +36,7 @@ nonisolated enum StepBlocks {
             }
         }
         return out.filter { paragraph in
-            paragraph.contains { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+            paragraph.contains { $0.isTimer || !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
         }
     }
 
@@ -80,7 +81,7 @@ nonisolated enum StepBlocks {
     static func sentences(_ paragraph: [InstructionSegment]) -> [[InstructionSegment]] {
         var out: [[InstructionSegment]] = [[]]
         for segment in paragraph {
-            guard !segment.isIngredient else {
+            guard !segment.isIngredient, !segment.isTimer else {
                 out[out.count - 1].append(segment)
                 continue
             }
