@@ -29,7 +29,7 @@ TESTS = ("AppSweepQATests", "ScreensQATests", "testSignInScreenWithFaceID", "Sta
          "MenuCardsQATests", "ShopSameAsQATests",
           "ChangeProductQATests", "MealCardSuggestionQATests", "GoogleImagesPickerQATests",
           "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests", "LeftoversQATests",
-          "QuickActionQATests", "ExpiredPantryQATests", "PrepPutAwayQATests")
+          "QuickActionQATests", "ExpiredPantryQATests", "PrepPutAwayQATests", "RecipeCardQATests")
 # Screens every config must have.
 REQUIRED = ("Sign-in", "Sign-in › Face ID", "Menu", "Menu › By Day", "Shop", "Pantry", "Pantry › Add an Item",
             "Household", "Plus paywall",

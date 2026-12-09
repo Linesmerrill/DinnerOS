@@ -473,7 +473,7 @@ extension XCTestCase {
             "AppSweepQATests", "ScreensQATests", "StartCookingQATests", "ChangeProductQATests", "ShopPrepQATests",
             "GoogleImagesPickerQATests", "VersionAndBetaQATests", "NoStoreListQATests", "SharedRecipeHideQATests",
             "LeftoversQATests", "QuickActionQATests",
-            "ExpiredPantryQATests", "PrepPutAwayQATests",
+            "ExpiredPantryQATests", "PrepPutAwayQATests", "RecipeCardQATests",
         ]
         return published.contains(String(describing: type(of: self))) || name.contains("testSignInScreenWithFaceID")
     }

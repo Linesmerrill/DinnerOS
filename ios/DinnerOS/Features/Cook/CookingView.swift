@@ -41,6 +41,15 @@ struct CookingView: View {
     @State private var confirmsLeaving = false
     @State private var showsLayout = false
     @AppStorage("cook.ingredientLayout") private var layout: CookIngredientLayout = .byStep
+    /// Step by Step or Recipe Card, as last picked on this device; empty until a pick
+    /// (`CookStepsView.resolve`).
+    @AppStorage(CookStepsView.storageKey) private var savedStepsView = ""
+    @AppStorage(RecipeCardTextSize.storageKey) private var cardTextSize: RecipeCardTextSize = .standard
+    @AppStorage("cook.cardShowsPhotos") private var cardShowsPhotos = true
+    /// The recipe card's pinch zoom: 1 fits the screen.
+    @State private var cardZoom: CGFloat = 1
+    /// The screen's size, which picks the view on an iPad until the person picks one.
+    @State private var screenSize = CGSize.zero
     /// The walkthrough shows once, the first time the cooking screen opens.
     @AppStorage("cook.hasSeenWelcome") private var hasSeenWelcome = false
     @State private var showsWelcome = false
@@ -70,6 +79,14 @@ struct CookingView: View {
                     // short ("Street Cart-St..."). It heads the page instead, on up to two lines.
                     ToolbarItem(placement: .topBarLeading) { switcherButton }
                     ToolbarItem(placement: .topBarLeading) { layoutButton }
+                    // The way between the two views. Only an iPad shows it in the bar; a phone
+                    // has it in the layout menu, since the card is made for a big screen.
+                    if isPad {
+                        ToolbarItem(placement: .principal) { stepsViewPicker }
+                    }
+                    if stepsView == .card {
+                        ToolbarItem(placement: .primaryAction) { cardSettings }
+                    }
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
                             showsWelcome = true
@@ -110,6 +127,11 @@ struct CookingView: View {
         } action: {
             safeArea = $0
         }
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            screenSize = $0
+        }
         .task(id: recipeID) {
             if sync == nil { sync = CookSync(library: library, session: session, timers: timers) }
             sync?.follow(recipe: recipeID)
@@ -132,7 +154,9 @@ struct CookingView: View {
     @ViewBuilder
     private var content: some View {
         if let dish {
-            if sizeClass == .regular {
+            if stepsView == .card {
+                recipeCard(dish)
+            } else if sizeClass == .regular {
                 sideBySide(dish)
             } else {
                 tabs(dish)
@@ -309,6 +333,78 @@ struct CookingView: View {
         DSEdgeFade.height(scrolledUnder: geometry.contentOffset.y + geometry.contentInsets.top)
     }
 
+    // MARK: Recipe card
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    private var stepsView: CookStepsView {
+        CookStepsView.resolve(saved: savedStepsView, isPad: isPad, size: screenSize)
+    }
+
+    private var stepsViewBinding: Binding<CookStepsView> {
+        Binding(
+            get: { stepsView },
+            set: { picked in
+                withAnimation(.snappy(duration: 0.2)) { savedStepsView = picked.rawValue }
+            })
+    }
+
+    private var stepsViewPicker: some View {
+        Picker("Show Steps", selection: stepsViewBinding) {
+            ForEach(CookStepsView.allCases) { view in
+                Text(view.title).tag(view)
+            }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    /// Text size, photos, and a way back from a zoom.
+    private var cardSettings: some View {
+        Menu {
+            Picker("Text Size", selection: $cardTextSize) {
+                Text("Smaller").tag(RecipeCardTextSize.smaller)
+                Text("Default").tag(RecipeCardTextSize.standard)
+                Text("Larger").tag(RecipeCardTextSize.larger)
+            }
+            Toggle("Show Photos", isOn: $cardShowsPhotos)
+            if cardZoom != 1 {
+                Button("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
+                    withAnimation(.snappy) { cardZoom = 1 }
+                }
+            }
+        } label: {
+            Image(systemName: "textformat.size")
+        }
+        .accessibilityLabel("Card Settings")
+    }
+
+    private func recipeCard(_ dish: CookDish) -> some View {
+        RecipeCardView(
+            dish: dish, session: session, textSize: cardTextSize,
+            showsPhotos: cardShowsPhotos, bottomRoom: CGFloat(timers.timers.count) * 72,
+            zoom: $cardZoom, timerRequest: $timerRequest,
+            timerLabel: { timerLabel(step: $0, dish: dish) },
+            startTimer: { request, seconds in
+                timers.start(label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
+                timerRequest = nil
+            }
+        )
+        .background(DS.Colors.background)
+        .overlay(alignment: .bottomTrailing) {
+            CookTimerDock(timers: timers, stacked: true)
+        }
+        .overlay(alignment: .bottomLeading) {
+            if cardZoom != 1 {
+                Button("Fit to Screen") {
+                    withAnimation(.snappy) { cardZoom = 1 }
+                }
+                .buttonStyle(.dsSecondary(.small))
+                .padding(DS.Space.xl)
+            }
+        }
+    }
+
     // MARK: Layout
 
     private var layoutButton: some View {
@@ -319,7 +415,8 @@ struct CookingView: View {
         }
         .accessibilityLabel("Ingredient Layout")
         .popover(isPresented: $showsLayout) {
-            CookLayoutPicker(layout: $layout)
+            // A phone picks the recipe card here; an iPad has it in the bar.
+            CookLayoutPicker(layout: $layout, stepsView: isPad ? nil : stepsViewBinding)
                 .presentationCompactAdaptation(.popover)
         }
     }
@@ -401,6 +498,15 @@ struct CookDish {
     }
 }
 
+extension CookStepsView {
+    var title: LocalizedStringKey {
+        switch self {
+        case .steps: "Step by Step"
+        case .card: "Recipe Card"
+        }
+    }
+}
+
 enum CookTab: String, CaseIterable, Identifiable {
     case ingredients, steps, notes
     var id: String { rawValue }
@@ -417,7 +523,7 @@ enum CookTab: String, CaseIterable, Identifiable {
 
 /// The dish's name at the top of the cooking screen: wraps to two lines rather than being cut,
 /// at spaces only ("One-Pan Beef" / "Stir-Fry Tacos", not "Stir-" / "Fry").
-private struct CookTitle: View {
+struct CookTitle: View {
     let name: String
 
     var body: some View {
@@ -440,7 +546,7 @@ enum CookHeaderIDs {
     static let facts = "cook.servesAndTime"
 }
 
-private struct CookHeader: View {
+struct CookHeader: View {
     let dish: CookDish
     /// The iPad's ingredient column names the dish here; a phone names it above the tabs.
     var showsName = true
@@ -1033,28 +1139,49 @@ struct CookStepList: View {
         .opacity(current == nil || isCurrent ? 1 : 0.45)
         // A short step fades out whole under the bar; a tall one keeps the bar's gradient.
         .dsFadesAtBarEdge()
-        .contentShape(Rectangle())
-        // Simultaneous, so a time in the text still opens its timer (and marks this step).
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                withAnimation(.easeOut(duration: 0.2)) { session.tapStep(index, recipe: dish.recipe.id) }
+        .modifier(
+            CookStepTap(
+                index: index, dish: dish, session: session, isCurrent: isCurrent, timerRequest: $timerRequest,
+                timerLabel: timerLabel, startTimer: startTimer))
+    }
+}
+
+/// What every step on the cooking screen does, in the list and on the recipe card: a tap marks it
+/// as the step you're on (again to clear), VoiceOver reads it as one button, and a time tapped in
+/// its text opens the timer setup beside it.
+struct CookStepTap: ViewModifier {
+    let index: Int
+    let dish: CookDish
+    let session: CookSession
+    let isCurrent: Bool
+    @Binding var timerRequest: CookTimerRequest?
+    let timerLabel: (Int) -> String
+    let startTimer: (CookTimerRequest, Int) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            // Simultaneous, so a time in the text still opens its timer (and marks this step).
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    withAnimation(.easeOut(duration: 0.2)) { session.tapStep(index, recipe: dish.recipe.id) }
+                }
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+            .accessibilityHint(Text(isCurrent ? "Tap to clear" : "Marks this as the step you’re on"))
+            .popover(
+                item: Binding(
+                    get: { timerRequest?.step == index ? timerRequest : nil },
+                    set: { if $0 == nil, timerRequest?.step == index { timerRequest = nil } })
+            ) { request in
+                CookTimerSetup(request: request, label: request.subject ?? timerLabel(index)) { seconds in
+                    startTimer(request, seconds)
+                }
+                // A popover on a phone can open off the top of the screen; a short sheet always fits.
+                .presentationCompactAdaptation(.sheet)
+                .presentationDetents([.height(320)])
             }
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint(Text(isCurrent ? "Tap to clear" : "Marks this as the step you’re on"))
-        .popover(
-            item: Binding(
-                get: { timerRequest?.step == index ? timerRequest : nil },
-                set: { if $0 == nil, timerRequest?.step == index { timerRequest = nil } })
-        ) { request in
-            CookTimerSetup(request: request, label: request.subject ?? timerLabel(index)) { seconds in
-                startTimer(request, seconds)
-            }
-            // A popover on a phone can open off the top of the screen; a short sheet always fits.
-            .presentationCompactAdaptation(.sheet)
-            .presentationDetents([.height(320)])
-        }
     }
 }
 

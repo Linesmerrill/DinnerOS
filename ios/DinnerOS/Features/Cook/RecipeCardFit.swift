@@ -1,0 +1,143 @@
+import CoreGraphics
+import Foundation
+
+/// How the cooking screen shows the steps: one after another, or every step at once on one
+/// screen like the back of a meal-kit recipe card, so several people can cook from it.
+nonisolated enum CookStepsView: String, CaseIterable, Identifiable {
+    case steps
+    case card
+    var id: String { rawValue }
+
+    /// Where the person's last pick is kept, per device.
+    static let storageKey = "cook.stepsView"
+
+    /// The view to show: the person's last pick on this device, else the recipe card on an iPad
+    /// on its side and step by step everywhere else. A phone never gets the card unless the
+    /// person picked it.
+    static func resolve(saved: String, isPad: Bool, size: CGSize) -> CookStepsView {
+        if let picked = CookStepsView(rawValue: saved) { return picked }
+        return isPad && size.width > size.height ? .card : .steps
+    }
+
+    /// For the UI tests (`QA_COOK_VIEW`): "steps" or "card" saves that pick as the app starts,
+    /// "reset" forgets it, and "keep" leaves it. A QA run that says nothing gets step by step, so
+    /// the existing cooking checks see the screen they were written for.
+    /// Returns the value to save, `""` to forget it, or `nil` to leave it.
+    static func launchOverride(environment: [String: String]) -> String? {
+        switch environment["QA_COOK_VIEW"] {
+        case "steps": "steps"
+        case "card": "card"
+        case "reset": ""
+        case "keep": nil
+        default: environment["QA_MARKERS"] == "1" ? "steps" : nil
+        }
+    }
+}
+
+/// The recipe card's text size, picked from its settings menu.
+nonisolated enum RecipeCardTextSize: String, CaseIterable, Identifiable {
+    case smaller, standard, larger
+    var id: String { rawValue }
+
+    static let storageKey = "cook.cardTextSize"
+
+    /// How much bigger or smaller than a card that just fits the screen. Larger runs past the
+    /// screen's bottom, so the card scrolls; smaller leaves room under it.
+    var factor: CGFloat {
+        switch self {
+        case .smaller: 0.85
+        case .standard: 1
+        case .larger: 1.2
+        }
+    }
+}
+
+/// The math that sizes the recipe card to the screen.
+nonisolated enum RecipeCardFit {
+    /// Under this the text is too small to read from the counter, so the card scrolls instead.
+    static let minScale: CGFloat = 0.55
+    /// A short recipe isn't blown up past its normal text size.
+    static let maxScale: CGFloat = 1
+    /// The ingredients' share of the width when they sit beside the steps.
+    static let ingredientsShare: CGFloat = 0.27
+    /// The ingredient column is never narrower than this, in the card's own points.
+    static let ingredientsMinWidth: CGFloat = 270
+    /// The most columns of steps, however many steps.
+    static let maxColumns = 5
+    /// The narrowest a step's column may be on the screen, so a phone gets one or two.
+    static let minColumnWidth: CGFloat = 170
+
+    /// Whether the ingredients sit beside the steps (a wide screen) or above them.
+    static func ingredientsBeside(width: CGFloat, height: CGFloat) -> Bool {
+        width > height
+    }
+
+    /// How many columns of steps suit `steps` steps in an area `width` by `height` on the screen.
+    /// Each step's box should be about as tall as it is wide (a little taller with a photo),
+    /// with few empty boxes in the last row, and no column narrower than `minColumnWidth`.
+    static func columns(steps: Int, width: CGFloat, height: CGFloat, photos: Bool) -> Int {
+        guard steps > 1, width > 0, height > 0 else { return 1 }
+        let target: CGFloat = photos ? 0.75 : 1.1
+        var best = 1
+        var bestScore = CGFloat.infinity
+        let fit = max(1, Int(width / minColumnWidth))
+        for columns in 1...min(steps, maxColumns, fit) {
+            let rows = (steps + columns - 1) / columns
+            let aspect = (width / CGFloat(columns)) / (height / CGFloat(rows))
+            let empty = CGFloat(rows * columns - steps)
+            let score = abs(log(aspect / target)) + 0.8 * empty / CGFloat(columns)
+            if score < bestScore - 0.0001 {
+                best = columns
+                bestScore = score
+            }
+        }
+        return best
+    }
+
+    /// One measurement of the card: laid out `1 / scale` times the screen's width, it was
+    /// `contentHeight` of its own points tall.
+    struct Measure: Equatable {
+        var scale: CGFloat
+        var contentHeight: CGFloat
+        var shown: CGFloat { scale * contentHeight }
+    }
+
+    /// Room kept under the card's last line, so it never sits on the screen's edge.
+    static let bottomMargin: CGFloat = 12
+
+    /// How tall the card should show on a screen `available` points tall: `bottomMargin` under
+    /// it. A text size other than the
+    /// default runs past it or leaves room under it (`factor` squared, since the card's area
+    /// goes with the square of its scale).
+    static func target(available: CGFloat, factor: CGFloat = 1) -> CGFloat {
+        available * factor * factor - bottomMargin
+    }
+
+    /// The next guess at the card's scale, from this measurement and the one before. With two,
+    /// a straight line through them (how tall it showed against its scale) says where it just
+    /// fits; with one, the square root of the gap, since text keeps about the same area as it
+    /// rewraps. Each step moves at most 40%, and never past `minScale` or `maxScale`.
+    static func nextScale(
+        _ now: Measure, previous: Measure? = nil, available: CGFloat, factor: CGFloat = 1
+    ) -> CGFloat {
+        guard now.scale > 0, now.contentHeight > 0, available > 0 else { return now.scale }
+        let target = target(available: available, factor: factor)
+        var next = (now.scale * target / now.contentHeight).squareRoot()
+        if let previous, abs(previous.scale - now.scale) > 0.0005, abs(previous.shown - now.shown) > 0.01 {
+            let slope = (now.shown - previous.shown) / (now.scale - previous.scale)
+            if slope > 0 { next = now.scale + (target - now.shown) / slope }
+        }
+        next = min(max(next, now.scale * 0.6), now.scale * 1.4)
+        return min(max(next, minScale), maxScale * factor)
+    }
+
+    /// Whether the card is done fitting: it shows within a few points under its target, or it's
+    /// at its smallest and still too tall (it scrolls), or at its largest and still short.
+    static func isSettled(_ now: Measure, available: CGFloat, factor: CGFloat = 1) -> Bool {
+        let target = target(available: available, factor: factor)
+        if now.shown <= target + 0.5 && now.shown >= target - 6 { return true }
+        if now.scale <= minScale + 0.0001 && now.shown > target { return true }
+        if now.scale >= maxScale * factor - 0.0001 && now.shown < target { return true }
+        return false
+    }
+}

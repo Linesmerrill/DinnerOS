@@ -9,6 +9,17 @@ struct DinnerOSApp: App {
 
     private var dependencies: AppDependencies { appDelegate.dependencies }
 
+    init() {
+        // The UI tests pick the cooking screen's view as the app starts (`QA_COOK_VIEW`).
+        if let pick = CookStepsView.launchOverride(environment: ProcessInfo.processInfo.environment) {
+            if pick.isEmpty {
+                UserDefaults.standard.removeObject(forKey: CookStepsView.storageKey)
+            } else {
+                UserDefaults.standard.set(pick, forKey: CookStepsView.storageKey)
+            }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
