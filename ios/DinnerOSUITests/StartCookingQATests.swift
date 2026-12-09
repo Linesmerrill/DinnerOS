@@ -350,6 +350,115 @@ final class StartCookingQATests: XCTestCase {
         app.terminate()
     }
 
+    /// Merrill's dinner on Dec 8 (build 137, iPad in landscape): the burritos' step 1 read
+    /// "combine rice" and its Jasmine Rice row had no amount, under "Save ¾ cup for" the week's
+    /// other rice dinner; and step 2's "Heat a drizzle of oil … over medium-high heat." had lost
+    /// its Heat Pan timer. Now the row says ½ cup beside its Save line, the step says "½ cup
+    /// rice", and the pan heat is a timer to tap with no words added to the step.
+    @MainActor
+    func testADishKeepsItsOwnAmountBesideASaveAndThePanHeatIsATimer() throws {
+        // Carries on past a failed check, so the sign-out at the end always runs.
+        continueAfterFailure = true
+        let burritos = QARecipeFixture.poblanoBurritos, bowls = QARecipeFixture.sesamePorkBowls
+        let own = try ownHousehold("cookrice", recipe: "") { own in
+            let ids = try await own.importRecipes([burritos, bowls])
+            for (recipe, day) in zip([burritos, bowls], MenuCardsQATests.nightsFromToday()) {
+                try await own.plan(try XCTUnwrap(ids[recipe.name]), weeksAhead: 0, day: day)
+            }
+        }
+        let app = launchSignedIn(as: own)
+        var problems: [String] = []
+        let screen = "Cooking › \(burritos.name)"
+
+        open(burritos.name, in: app)
+        let start = app.buttons["Start Cooking"].firstMatch
+        if start.waitForExistence(timeout: 15) { start.tap() }
+        let welcome = app.staticTexts["Welcome to Cooking with DinnerOS"]
+        if welcome.waitForExistence(timeout: 4) {
+            app.buttons["Skip"].firstMatch.tap()
+            _ = waitGone(welcome, timeout: 5)
+        }
+        if openedCooking(burritos.name, in: app) {
+            snap(app, "Start Cooking › a dish’s own rice beside its Save line")
+            let card = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH %@", "Save Some for Later")).firstMatch
+            if card.waitForExistence(timeout: 10) {
+                if !card.label.contains("Jasmine Rice: Use ½ cup. Save ¾ cup for \(bowls.name)") {
+                    problems.append("\(screen): the Save Some for Later card doesn’t use ½ cup rice: \(card.label)")
+                }
+            } else {
+                problems.append("\(screen) has no Save Some for Later card")
+            }
+            var rows: [String] = []
+            var stack = (try? app.snapshot()).map { [$0] } ?? []
+            while let element = stack.popLast() {
+                stack.append(contentsOf: element.children)
+                if element.identifier == QAMarkers.cookIngredient { rows.append(element.label) }
+            }
+            let rice = rows.filter { $0.contains("Jasmine Rice") }
+            if !rice.contains(where: { $0.hasPrefix("½ cup Jasmine Rice") }) {
+                problems.append("\(screen): no row says ½ cup Jasmine Rice: \(rice)")
+            }
+            // The row with the Save line is the dish's own ½ cup, not a blank amount.
+            for row in rows where row.contains("Save ¾ cup for") && !row.hasPrefix("½ cup Jasmine Rice") {
+                problems.append("\(screen): the Save line sits under a row without ½ cup: \(row)")
+            }
+            // On a phone the steps are a tab of their own.
+            let stepsTab = app.buttons["Steps"].firstMatch
+            if stepsTab.exists, stepsTab.isHittable { stepsTab.tap() }
+            let stepOne = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "combine ½ cup rice")).firstMatch
+            if !stepOne.waitForExistence(timeout: 10) {
+                problems.append("\(screen): step 1 doesn’t say “combine ½ cup rice”")
+            }
+            let heat = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "over medium-high heat")).firstMatch
+            if heat.waitForExistence(timeout: 5), heat.label.contains("heat, 5 minutes") {
+                problems.append("\(screen): step 2 has words the card never wrote: \(heat.label)")
+            }
+            // The pan's heat is a timer to tap, named for the pan.
+            // The timer is a link inside the step's text; the step itself is a button too.
+            let chip = app.links.matching(NSPredicate(format: "identifier CONTAINS %@", "what=Heat%20Pan")).firstMatch
+            if !chip.waitForExistence(timeout: 5) {
+                problems.append("\(screen): step 2 has no Heat pan timer")
+            } else {
+                reveal(chip, in: app, maxSwipes: 6)
+                // The chip's words use no-break spaces, so they're read with plain ones.
+                let words = chip.label.replacingOccurrences(of: "\u{00A0}", with: " ")
+                if !words.contains("Heat pan, 5 min") || !chip.identifier.contains("start=300") {
+                    problems.append(
+                        "\(screen): the Heat pan timer isn’t a 5 minute Heat Pan timer: \(words) \(chip.identifier)")
+                }
+                chip.tap()
+                let startTimer = app.buttons["Start Timer"].firstMatch
+                if startTimer.waitForExistence(timeout: 5) {
+                    snap(app, "Start Cooking › the pan’s heat as a timer")
+                    // Not started: a timer left running rings over later checks.
+                    app.swipeDown()
+                    _ = waitGone(startTimer, timeout: 5)
+                } else {
+                    problems.append("\(screen): tapping the Heat pan timer didn’t open a timer")
+                }
+            }
+            // Done closes an open timer first, then cooking.
+            let help = app.buttons["How the Cooking Screen Works"].firstMatch
+            for _ in 0..<3 where help.exists {
+                if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+                _ = waitGone(help, timeout: 3)
+            }
+            let back = backButton(app)
+            if back.waitForExistence(timeout: 5) { back.tap() }
+        } else {
+            problems.append("\(screen) didn’t open")
+        }
+
+        // Said before signing out, so a sign-out that goes wrong can't hide what this test found.
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        // Signed out, so the next test signs in to the shared test household, not this one.
+        signOut(app)
+        app.terminate()
+    }
+
     /// Opens `recipe`'s cooking screen from All Meals and reads its Save Some for Later card and
     /// its ingredient rows, then goes back to the Menu. `nil` when it didn't open. Adds to
     /// `problems` when the screen doesn't name the dish and its Serves line.

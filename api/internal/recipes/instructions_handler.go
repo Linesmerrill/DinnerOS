@@ -203,7 +203,7 @@ type InstructionStepResponse struct {
 // recipe lists. Clients render `ingredient` segments however they like —
 // DinnerOS for iOS shows them bold, and spicy ones in red with a flame.
 type StepSegmentResponse struct {
-	// Kind is "text" or "ingredient".
+	// Kind is "text", "ingredient", or "timer".
 	Kind string `json:"kind"`
 	Text string `json:"text"`
 	// IngredientID is the catalog ingredient, empty when the catalog doesn't
@@ -232,6 +232,54 @@ type StepSegmentResponse struct {
 	// LeftOut is true when the household leaves this ingredient out of the
 	// recipe. The text is the step's own words, without an amount.
 	LeftOut bool `json:"leftOut,omitempty"`
+	// Timer is set on a "timer" segment: a time the card didn't write, like
+	// the 5 minutes a pan heats, to show as a timer to tap. Its text is
+	// empty, so the segments still join to the step's text. Clients that
+	// don't know the kind skip it.
+	Timer *StepTimerResponse `json:"timer,omitempty"`
+}
+
+// SegmentTimer is the kind of a segment that is only a timer.
+const SegmentTimer = "timer"
+
+// wireSegment is a step segment, or a timer between two.
+type wireSegment struct {
+	Segment
+	timer *StepTimer
+}
+
+// withHeatTimerSplits is the step's segments with its heat timers in place:
+// the text segment each one ends is split there, with the timer between.
+func withHeatTimerSplits(step InstructionStep) []wireSegment {
+	at := map[int][]HeatTimer{}
+	for _, h := range step.HeatTimers {
+		if h.Segment >= 0 && h.Segment < len(step.Segments) && h.Offset > 0 && h.Offset <= len(step.Segments[h.Segment].Text) {
+			at[h.Segment] = append(at[h.Segment], h)
+		}
+	}
+	out := make([]wireSegment, 0, len(step.Segments)+len(step.HeatTimers)*2)
+	for i, seg := range step.Segments {
+		cut := 0
+		for _, h := range at[i] {
+			if h.Offset < cut {
+				continue
+			}
+			head := seg
+			head.Text = seg.Text[cut:h.Offset]
+			if head.Text != "" {
+				out = append(out, wireSegment{Segment: head})
+			}
+			timer := h.Timer
+			out = append(out, wireSegment{timer: &timer})
+			cut = h.Offset
+		}
+		rest := seg
+		rest.Text = seg.Text[cut:]
+		if cut == 0 || rest.Text != "" {
+			out = append(out, wireSegment{Segment: rest})
+		}
+	}
+	return out
 }
 
 // InstructionAmountResponse is an amount. Quantity is exact ("1/2"); use
@@ -325,7 +373,12 @@ func newInstructionsResponse(in Instructions) InstructionsResponse {
 		if sr.Text == "" {
 			sr.Text = copytext.Ranges(step.Original)
 		}
-		for _, seg := range step.Segments {
+		for _, seg := range withHeatTimerSplits(step) {
+			if seg.timer != nil {
+				t := StepTimerResponse(*seg.timer)
+				sr.Segments = append(sr.Segments, StepSegmentResponse{Kind: SegmentTimer, Text: "", Timer: &t})
+				continue
+			}
 			var index *int
 			if seg.Kind == SegmentIngredient && seg.Ingredient != NoIngredient {
 				index = &seg.Ingredient

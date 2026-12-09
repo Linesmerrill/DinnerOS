@@ -93,7 +93,13 @@ struct InstructionStepText: View {
         var timerIndex = timersBefore
         let names = step.segments.filter(\.isIngredient).map { $0.name ?? $0.text }
         for segment in segments {
-            if segment.isIngredient {
+            if segment.isTimer {
+                // A time the card didn't write (a pan heating): a timer to tap on the cooking
+                // screen, never words in the step.
+                if showsTimers, let timer = segment.timer {
+                    text = text + CookTimerText.chip(timer, step: step.index)
+                }
+            } else if segment.isIngredient {
                 text = text + Self.text(for: segment)
             } else if showsTimers {
                 // A time is named for what the sentence is cooking: "…breaking up meat, until

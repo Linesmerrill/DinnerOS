@@ -107,6 +107,13 @@ nonisolated struct InstructionTimer: Decodable, Equatable, Sendable {
         startSeconds = (try? c.decode(Int.self, forKey: .startSeconds)) ?? highSeconds
         subject = c.decodeLenient(String.self, forKey: .subject).flatMap { $0.isEmpty ? nil : $0 }
     }
+
+    /// A timer the step's words don't give, as its chip reads: "Heat pan, 5 min".
+    static func chipText(_ timer: InstructionTimer) -> String {
+        let time = CookDuration.words(timer.startSeconds)
+        guard let subject = timer.subject else { return time }
+        return subject.prefix(1).uppercased() + subject.dropFirst().lowercased() + ", " + time
+    }
 }
 
 nonisolated extension InstructionChecklist {
