@@ -343,6 +343,9 @@ type InstructionStep struct {
 	Notes    []StepNote
 	// Timers are the step's cooking times, named (timers.go).
 	Timers []StepTimer
+	// HeatTimers are the pan heating times the card didn't write
+	// (heat_timer.go): timers beside the text, never in it.
+	HeatTimers []HeatTimer
 	// LeftOut is true when every ingredient the step names is left out: the
 	// step is there to make something the household doesn't make, and can be
 	// skipped. A step that names nothing is never LeftOut.
@@ -725,6 +728,7 @@ func AnnotateMeal(r Recipe, servings int, specs grocery.Specialties, applied boo
 			text = st.Original
 		}
 		st.Timers = stepTimers(text, names)
+		st.HeatTimers = heatTimers(st)
 		out.Steps = append(out.Steps, st)
 	}
 	for i, m := range mentions {
