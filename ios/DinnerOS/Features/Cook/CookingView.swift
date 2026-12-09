@@ -381,7 +381,7 @@ struct CookingView: View {
 
     private func recipeCard(_ dish: CookDish) -> some View {
         RecipeCardView(
-            dish: dish, session: session, textSize: cardTextSize,
+            dish: dish, session: session, layout: layout, textSize: cardTextSize,
             showsPhotos: cardShowsPhotos, bottomRoom: CGFloat(timers.timers.count) * 72,
             zoom: $cardZoom, timerRequest: $timerRequest,
             timerLabel: { timerLabel(step: $0, dish: dish) },
@@ -599,6 +599,9 @@ struct CookIngredientList: View {
     let dish: CookDish
     let session: CookSession
     var layout: CookIngredientLayout = .all
+    /// On the recipe card: only this step's rows from the by-step list (0 for Have Ready), set
+    /// closer together, with no title or heading, since the step's box already says its number.
+    var cardStep: Int? = nil
 
     /// The amount column, left-aligned and wide enough for "1 ½ Tbsp"; it grows with the text.
     @ScaledMetric(relativeTo: .subheadline) private var amountWidth: CGFloat = 64
@@ -612,6 +615,35 @@ struct CookIngredientList: View {
     private var partInset: CGFloat { CookCircle.size / 2 }
 
     var body: some View {
+        if let cardStep {
+            cardRows(step: cardStep)
+        } else {
+            list
+        }
+    }
+
+    /// One step's rows on the recipe card: the same rows as the by-step list, with their shares,
+    /// what's left over, and what to save for later.
+    @ViewBuilder
+    private func cardRows(step: Int) -> some View {
+        let groups = CookStepGroups.shown(dish.stepGroups)
+        let reminders = CookStepGroups.saveReminderRows(groups, notes: dish.saveForLater)
+        if let group = groups.first(where: { $0.index == step }) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(group.items) { item in
+                    stepItemRow(item, showsSave: reminders.contains(item.id))
+                    ForEach(Array(item.parts.enumerated()), id: \.offset) { index, part in
+                        stepPartRow(part, index: index, of: item, isLast: index == item.parts.count - 1)
+                    }
+                    if item.id != group.items.last?.id {
+                        Divider().padding(.leading, nameInset)
+                    }
+                }
+            }
+        }
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Ingredients")
                 .font(DS.Typography.sectionTitle)
@@ -715,6 +747,8 @@ struct CookIngredientList: View {
                 HStack(spacing: DS.Space.xs) {
                     Text(RecipeFormat.displayName(name))
                         .font(DS.Typography.body.weight(.semibold))
+                        // Wraps in a narrow column instead of being cut short.
+                        .fixedSize(horizontal: false, vertical: true)
                         .strikethrough(isQuiet)
                         .foregroundStyle(isQuiet ? DS.Colors.secondaryText : Color.primary)
                     CookFlagBadge(ingredientKey: ingredientKey)
@@ -723,7 +757,7 @@ struct CookIngredientList: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, DS.Space.s)
+        .padding(.vertical, cardStep == nil ? DS.Space.s : DS.Space.xs)
         .contentShape(Rectangle())
     }
 
@@ -1157,8 +1191,25 @@ struct CookStepTap: ViewModifier {
     @Binding var timerRequest: CookTimerRequest?
     let timerLabel: (Int) -> String
     let startTimer: (CookTimerRequest, Int) -> Void
+    /// Off for the parts of a step split around its ingredients on the recipe card: the step's
+    /// whole box opens the timer setup instead (`marksStep` off).
+    var opensTimers = true
+    /// Off on a step's whole box when its parts take the taps themselves, so the box only opens
+    /// the timer setup.
+    var marksStep = true
 
+    // No popover at all where it can't open: a part's popover inside the box's kept the box's
+    // from opening (the recipe card's timer setup, build 140).
+    @ViewBuilder
     func body(content: Content) -> some View {
+        switch (marksStep, opensTimers) {
+        case (true, true): timerSetup(marking(content))
+        case (true, false): marking(content)
+        case (false, _): timerSetup(content)
+        }
+    }
+
+    private func marking(_ content: Content) -> some View {
         content
             .contentShape(Rectangle())
             // Simultaneous, so a time in the text still opens its timer (and marks this step).
@@ -1170,6 +1221,10 @@ struct CookStepTap: ViewModifier {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityHint(Text(isCurrent ? "Tap to clear" : "Marks this as the step you’re on"))
+    }
+
+    private func timerSetup(_ content: some View) -> some View {
+        content
             .popover(
                 item: Binding(
                     get: { timerRequest?.step == index ? timerRequest : nil },
@@ -1190,6 +1245,8 @@ struct CookStepTap: ViewModifier {
 /// The cook's own notes on the recipe, saved as they type. Nobody else sees them.
 struct CookNotesEditor: View {
     let recipeID: String
+    /// Told the text as it's typed, for a copy shown elsewhere (the recipe card's).
+    var onText: (String) -> Void = { _ in }
 
     @Environment(RecipeLibrary.self) private var library
     @State private var text = ""
@@ -1229,6 +1286,15 @@ struct CookNotesEditor: View {
             text = note?.text ?? ""
             saved = text
             loaded = true
+        }
+        .onChange(of: text) { _, new in
+            if loaded { onText(new) }
+        }
+        // Saved as it closes too, so the last words typed aren't lost to the pause before a save.
+        .onDisappear {
+            guard loaded, text != saved else { return }
+            let recipeID = recipeID, text = text, library = library
+            Task { _ = try? await library.saveNote(recipeID: recipeID, text: text) }
         }
         .task(id: text) {
             guard loaded, text != saved else { return }

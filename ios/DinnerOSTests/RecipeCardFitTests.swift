@@ -193,4 +193,116 @@ struct RecipeCardFitTests {
         let next = RecipeCardFit.nextScale(.init(scale: 0.9, contentHeight: 20_000), available: 700)
         #expect(abs(next - 0.9 * 0.6) < 0.0001 || next == RecipeCardFit.minScale)
     }
+
+    // MARK: Ingredients by step (build 140)
+
+    /// The steps' share of an iPad on its side when each step lists its own ingredients.
+    private var padGridByStep: CGSize {
+        RecipeCardFit.gridArea(screen: padLandscape, stepsHoldIngredients: true)
+    }
+
+    @Test func stepsThatHoldTheirIngredientsGetMoreOfTheWidth() {
+        #expect(RecipeCardFit.sideShare(stepsHoldIngredients: true) < RecipeCardFit.ingredientsShare)
+        #expect(RecipeCardFit.sideShare(stepsHoldIngredients: false) == RecipeCardFit.ingredientsShare)
+        #expect(padGridByStep.width > padGrid.width)
+        #expect(padGridByStep.height == padLandscape.height)
+        // Upright, the one list above the steps takes more of the height than the dish's name.
+        let upright = RecipeCardFit.gridArea(screen: padPortrait, stepsHoldIngredients: true)
+        let uprightList = RecipeCardFit.gridArea(screen: padPortrait, stepsHoldIngredients: false)
+        #expect(upright.width == padPortrait.width && uprightList.width == padPortrait.width)
+        #expect(upright.height > uprightList.height)
+    }
+
+    @Test func sixStepsWithTheirIngredientsAreStillThreeAcross() {
+        let columns = RecipeCardFit.columns(
+            steps: 6, width: padGridByStep.width, height: padGridByStep.height, photos: true, ingredients: true)
+        #expect(columns == 3)
+    }
+
+    @Test func stepsWithTheirIngredientsNeverHaveFewerColumns() {
+        // A step's rows don't shrink as its box widens, so its boxes aim taller: as many columns
+        // or more, never fewer, and never past the most.
+        for steps in 2...12 {
+            for photos in [true, false] {
+                let plain = RecipeCardFit.columns(
+                    steps: steps, width: padGridByStep.width, height: padGridByStep.height, photos: photos)
+                let held = RecipeCardFit.columns(
+                    steps: steps, width: padGridByStep.width, height: padGridByStep.height, photos: photos,
+                    ingredients: true)
+                #expect(held >= plain && held <= RecipeCardFit.maxColumns, "\(steps) steps: \(held) vs \(plain)")
+            }
+        }
+    }
+
+    @Test func aPhoneStillGetsNoMoreThanTwoColumnsWithIngredients() {
+        let area = RecipeCardFit.gridArea(screen: phone, stepsHoldIngredients: true)
+        let columns = RecipeCardFit.columns(
+            steps: 6, width: area.width, height: area.height, photos: true, ingredients: true)
+        #expect(columns <= 2)
+    }
+
+    /// Chicken Penne al Limone listed by step: its six steps' words and photos, plus each step's
+    /// ingredient rows, which keep their height in the card's points however wide it's laid out.
+    @Test func aCardWithEachStepsIngredientsSettlesUnderTheScreensEdge() {
+        let rows: CGFloat = 13 * 30 / 3  // 13 rows of about 30 points, in 2 rows of 3 steps' boxes
+        let (scale, passes) = settle(words: 700_000, photos: 260, fixed: rows, screen: padLandscape)
+        let shown =
+            (cardHeight(scale: scale, words: 700_000, photos: 260, width: padLandscape.width) + rows) * scale
+        #expect(scale > RecipeCardFit.minScale && scale < 1, "\(scale)")
+        #expect(passes < 8, "\(passes) passes")
+        #expect(shown <= padLandscape.height - RecipeCardFit.bottomMargin + 0.5, "\(shown)")
+        #expect(shown >= padLandscape.height - RecipeCardFit.bottomMargin - 6, "\(shown)")
+    }
+
+    @Test func aLongGroupedRecipeStopsAtAReadableSizeAndScrolls() {
+        // Twenty steps' worth of rows: too tall at the smallest readable size, so it scrolls.
+        let rows: CGFloat = 2_400
+        let (scale, _) = settle(words: 900_000, photos: 260, fixed: rows, screen: padLandscape)
+        #expect(scale == RecipeCardFit.minScale)
+        let shown = (cardHeight(scale: scale, words: 900_000, photos: 260, width: padLandscape.width) + rows) * scale
+        #expect(shown > padLandscape.height)
+    }
+
+    @Test func theBottomMarginStaysWithIngredientsInTheSteps() {
+        // Whole above the margin, unless it's at the smallest readable size, where it scrolls.
+        let rows: CGFloat = 400
+        for factor in [RecipeCardTextSize.smaller.factor, 1] {
+            let (scale, _) = settle(words: 700_000, photos: 260, fixed: rows, screen: padLandscape, factor: factor)
+            let shown =
+                (cardHeight(scale: scale, words: 700_000, photos: 260, width: padLandscape.width) + rows) * scale
+            let target = RecipeCardFit.target(available: padLandscape.height, factor: factor)
+            #expect(shown <= target + 0.5 || scale == RecipeCardFit.minScale, "\(factor): \(shown) at \(scale)")
+        }
+        let (standard, _) = settle(words: 700_000, photos: 260, fixed: rows, screen: padLandscape)
+        #expect(standard > RecipeCardFit.minScale)
+    }
+
+    // MARK: Pinch
+
+    @Test func aPinchZoomsFromBetweenTheFingers() {
+        // Fingers at (600, 400) on an unscrolled card that doubles: that point stays under them.
+        let offset = RecipeCardFit.pinchOffset(offset: .zero, anchor: CGPoint(x: 600, y: 400), ratio: 2)
+        #expect(offset == CGPoint(x: 600, y: 400))
+        // Already scrolled: the card point under the fingers was (700, 450), now (1400, 900).
+        let scrolled = RecipeCardFit.pinchOffset(
+            offset: CGPoint(x: 100, y: 50), anchor: CGPoint(x: 600, y: 400), ratio: 2)
+        #expect(scrolled.x + 600 == 1_400 && scrolled.y + 400 == 900)
+    }
+
+    @Test func aPinchOutNeverScrollsPastTheCardsEdge() {
+        let offset = RecipeCardFit.pinchOffset(
+            offset: CGPoint(x: 50, y: 20), anchor: CGPoint(x: 600, y: 400), ratio: 0.5)
+        #expect(offset == .zero)
+        #expect(
+            RecipeCardFit.pinchOffset(offset: CGPoint(x: 30, y: 40), anchor: .zero, ratio: 1) == CGPoint(x: 30, y: 40))
+    }
+
+    @Test func aStepsPhotoSitsBesideItsListOnlyInAWideBox() {
+        // An iPad on its side: three boxes across the steps' share of the screen.
+        let pad = RecipeCardFit.gridArea(screen: padLandscape, stepsHoldIngredients: true).width / 3
+        #expect(RecipeCardFit.photoBesideList(screenWidth: pad))
+        // A phone: two boxes across.
+        #expect(!RecipeCardFit.photoBesideList(screenWidth: phone.width / 2))
+        #expect(!RecipeCardFit.photoBesideList(screenWidth: 0))
+    }
 }

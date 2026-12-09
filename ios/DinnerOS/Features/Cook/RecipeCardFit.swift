@@ -60,8 +60,21 @@ nonisolated enum RecipeCardFit {
     static let maxScale: CGFloat = 1
     /// The ingredients' share of the width when they sit beside the steps.
     static let ingredientsShare: CGFloat = 0.27
+    /// The side column's share when each step holds its own ingredients: it keeps only the dish,
+    /// what no step uses, and the notes, so the steps get more of the width.
+    static let sideShareByStep: CGFloat = 0.2
     /// The ingredient column is never narrower than this, in the card's own points.
     static let ingredientsMinWidth: CGFloat = 270
+    /// A step's photo's share of its box when it sits beside the step's own ingredients.
+    static let besideListPhotoShare: CGFloat = 0.38
+    /// Whether a step's photo sits beside its ingredients, in a box `screenWidth` points wide on
+    /// the screen: an iPad's boxes, where the list keeps room for its names beside it, and not a
+    /// phone's ("Penne…" was cut short). Judged on the screen, not in the card's points, so it
+    /// doesn't flip as the card's scale is fitted and keep the fit from settling.
+    static func photoBesideList(screenWidth: CGFloat) -> Bool {
+        screenWidth >= 290
+    }
+
     /// The most columns of steps, however many steps.
     static let maxColumns = 5
     /// The narrowest a step's column may be on the screen, so a phone gets one or two.
@@ -72,12 +85,36 @@ nonisolated enum RecipeCardFit {
         width > height
     }
 
+    /// The side column's share of the width: the whole list, or less when each step's box holds
+    /// its own ingredients.
+    static func sideShare(stepsHoldIngredients: Bool) -> CGFloat {
+        stepsHoldIngredients ? sideShareByStep : ingredientsShare
+    }
+
+    /// The area on the screen the steps' columns are picked for: beside the side column on a wide
+    /// screen, under the dish's name and what's listed with it otherwise.
+    static func gridArea(screen: CGSize, stepsHoldIngredients: Bool) -> CGSize {
+        if ingredientsBeside(width: screen.width, height: screen.height) {
+            return CGSize(
+                width: screen.width * (1 - sideShare(stepsHoldIngredients: stepsHoldIngredients)),
+                height: screen.height)
+        }
+        // The one list stacks above the steps and takes much of the screen; a step's own
+        // ingredients leave only the dish's name there.
+        return CGSize(width: screen.width, height: screen.height * (stepsHoldIngredients ? 0.85 : 0.6))
+    }
+
     /// How many columns of steps suit `steps` steps in an area `width` by `height` on the screen.
     /// Each step's box should be about as tall as it is wide (a little taller with a photo),
     /// with few empty boxes in the last row, and no column narrower than `minColumnWidth`.
-    static func columns(steps: Int, width: CGFloat, height: CGFloat, photos: Bool) -> Int {
+    /// A step that lists its own ingredients is taller for its width, since its rows don't get
+    /// shorter as the box gets wider: its boxes aim a little taller, so more columns and fewer
+    /// rows of steps.
+    static func columns(
+        steps: Int, width: CGFloat, height: CGFloat, photos: Bool, ingredients: Bool = false
+    ) -> Int {
         guard steps > 1, width > 0, height > 0 else { return 1 }
-        let target: CGFloat = photos ? 0.75 : 1.1
+        let target: CGFloat = (photos ? 0.75 : 1.1) * (ingredients ? 0.8 : 1)
         var best = 1
         var bestScore = CGFloat.infinity
         let fit = max(1, Int(width / minColumnWidth))
@@ -100,6 +137,15 @@ nonisolated enum RecipeCardFit {
         var scale: CGFloat
         var contentHeight: CGFloat
         var shown: CGFloat { scale * contentHeight }
+    }
+
+    /// Where to scroll after a pinch so the point under the fingers stays there: the card was
+    /// scrolled to `offset`, the fingers met at `anchor` on the screen, and the card grew `ratio`
+    /// times. Never past the card's top or left edge.
+    static func pinchOffset(offset: CGPoint, anchor: CGPoint, ratio: CGFloat) -> CGPoint {
+        CGPoint(
+            x: max(0, (offset.x + anchor.x) * ratio - anchor.x),
+            y: max(0, (offset.y + anchor.y) * ratio - anchor.y))
     }
 
     /// Room kept under the card's last line, so it never sits on the screen's edge.
