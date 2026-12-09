@@ -312,7 +312,7 @@ struct QAOwnHousehold {
                             "pantryStaple": item.quantity == nil, "amounts": amounts,
                         ]
                     },
-                    "steps": recipe.steps.enumerated().map { ["index": $0.offset + 1, "text": $0.element] },
+                    "steps": recipe.importSteps,
                 ]
             ],
         ]
@@ -352,7 +352,7 @@ struct QAOwnHousehold {
                             "pantryStaple": item.quantity == nil, "amounts": amounts,
                         ]
                     },
-                    "steps": recipe.steps.enumerated().map { ["index": $0.offset + 1, "text": $0.element] },
+                    "steps": recipe.importSteps,
                 ]
             },
         ]
@@ -531,6 +531,17 @@ struct QARecipeFixture {
     let imageURL: String
     let ingredients: [Ingredient]
     let steps: [String]
+    /// Each step's own photo, in order; `nil` or missing for a step without one.
+    var stepImageURLs: [String?] = []
+
+    /// The steps as the import file has them, with their photos.
+    var importSteps: [[String: Any]] {
+        steps.enumerated().map { offset, text in
+            var step: [String: Any] = ["index": offset + 1, "text": text]
+            if stepImageURLs.indices.contains(offset), let url = stepImageURLs[offset] { step["imageUrl"] = url }
+            return step
+        }
+    }
 
     private static let photos = "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/image/"
 
@@ -640,4 +651,19 @@ struct QARecipeFixture {
                 + "to the pan with the sauce. Toss and season with salt and pepper. Top with the rest of "
                 + "the Parmesan and parsley.",
         ])
+
+    /// The recipe card (build 139): Chicken Penne al Limone's six steps, each with a photo of its
+    /// own but the fourth, so a step without one is laid out beside the rest.
+    static let recipeCardPenne: QARecipeFixture = {
+        var penne = lemonPenne
+        penne.stepImageURLs = [
+            photos + "63853599929fb724f40ed140-e3d4003e.jpg",
+            photos + "6267fa613f1203a0fa0c0004-bcdc9530.jpg",
+            photos + "61b0ce0f809c10443510ca79-4a350b59-b64de001.jpg",
+            nil,
+            photos + "5fa06a5f20b9661c0d5e342f-9d881539-9859fadd.jpg",
+            photos + "63853599929fb724f40ed140-e3d4003e.jpg",
+        ]
+        return penne
+    }()
 }

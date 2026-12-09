@@ -13,25 +13,45 @@ enum CookIngredientLayout: String, CaseIterable, Identifiable {
 /// once" only make sense when you can see them.
 struct CookLayoutPicker: View {
     @Binding var layout: CookIngredientLayout
+    /// Step by Step or Recipe Card, on a phone; `nil` where the bar has that choice (an iPad).
+    var stepsView: Binding<CookStepsView>? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text("Show Ingredients")
                 .font(.headline)
             HStack(spacing: DS.Space.m) {
-                option(.byStep, title: "By Step") { miniByStep }
-                option(.all, title: "All Together") { miniAll }
+                option(layout == .byStep, title: "By Step", pick: { layout = .byStep }) { miniByStep }
+                option(layout == .all, title: "All Together", pick: { layout = .all }) { miniAll }
+            }
+            if let stepsView {
+                Text("Show Steps")
+                    .font(.headline)
+                    .padding(.top, DS.Space.s)
+                HStack(spacing: DS.Space.m) {
+                    option(
+                        stepsView.wrappedValue == .steps, title: "Step by Step",
+                        pick: { stepsView.wrappedValue = .steps }
+                    ) {
+                        miniSteps
+                    }
+                    option(
+                        stepsView.wrappedValue == .card, title: "Recipe Card", pick: { stepsView.wrappedValue = .card }
+                    ) {
+                        miniCard
+                    }
+                }
             }
         }
         .padding(18)
     }
 
     private func option(
-        _ value: CookIngredientLayout, title: LocalizedStringKey, @ViewBuilder drawing: () -> some View
+        _ selected: Bool, title: LocalizedStringKey, pick: @escaping () -> Void,
+        @ViewBuilder drawing: () -> some View
     ) -> some View {
-        let selected = layout == value
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) { layout = value }
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { pick() }
         } label: {
             VStack(spacing: DS.Space.s) {
                 drawing()
@@ -49,6 +69,34 @@ struct CookLayoutPicker: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// One step at a time, with a photo.
+    private var miniSteps: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.3)).frame(width: 96, height: 40)
+            ForEach(0..<3, id: \.self) { row in
+                Capsule().fill(Color.secondary.opacity(0.45)).frame(width: [90, 70, 80][row], height: 5)
+            }
+        }
+    }
+
+    /// A grid of six steps, each a photo over a few lines.
+    private var miniCard: some View {
+        Grid(horizontalSpacing: 5, verticalSpacing: 6) {
+            ForEach(0..<2, id: \.self) { _ in
+                GridRow {
+                    ForEach(0..<3, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 3) {
+                            RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.3)).frame(height: 16)
+                            Capsule().fill(Color.secondary.opacity(0.45)).frame(height: 3)
+                            Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 18, height: 3)
+                        }
+                        .frame(width: 30)
+                    }
+                }
+            }
+        }
     }
 
     /// Two step headings, each with a couple of rows under it.
