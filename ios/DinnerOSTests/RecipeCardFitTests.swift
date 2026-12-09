@@ -360,7 +360,26 @@ struct RecipeCardFitTests {
         let shown = box.measure(scale).whole * scale
         let target = RecipeCardFit.target(available: box.cell)
         #expect(passes < 10, "\(passes) passes")
-        #expect(shown <= target + 0.5 && shown >= target - 6, "\(shown) for \(target) at \(scale)")
+        #expect(shown <= target + 0.5 && shown >= target - RecipeCardFit.gridBand, "\(shown) for \(target) at \(scale)")
+    }
+
+    @Test func theGridSettlesAtTheSameSizeFromAnyStart() {
+        let box = Box(words: 60_000, rows: 160)
+        let factor = RecipeCardTextSize.larger.factor
+        var ends: [CGFloat] = []
+        for start in [CGFloat(0.5), 0.8, 1.1] {
+            var scale = start
+            var previous: RecipeCardFit.GridMeasure?
+            for _ in 0..<16 {
+                let now = box.measure(scale)
+                if RecipeCardFit.isGridSettled(now, cell: box.cell, factor: factor) { break }
+                let next = RecipeCardFit.nextGridScale(now, previous: previous, cell: box.cell, factor: factor)
+                previous = now
+                scale = next
+            }
+            ends.append(scale)
+        }
+        #expect((ends.max() ?? 0) / (ends.min() ?? 1) < 1.01, "\(ends)")
     }
 
     @Test func aStepsTextIsNeverCut() {
@@ -398,7 +417,7 @@ struct RecipeCardFitTests {
         let (scale, _) = settle(box, factor: RecipeCardTextSize.larger.factor)
         let text = box.measure(scale).text * scale
         let target = RecipeCardFit.target(available: box.cell)
-        #expect(text <= target + 0.5 && text >= target - 6, "\(text) for \(target) at \(scale)")
+        #expect(text <= target + 0.5 && text >= target - RecipeCardFit.gridBand, "\(text) for \(target) at \(scale)")
         #expect(scale < RecipeCardFit.maxScale * RecipeCardTextSize.larger.factor)
     }
 

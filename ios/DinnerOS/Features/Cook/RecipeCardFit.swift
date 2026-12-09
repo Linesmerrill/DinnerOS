@@ -181,10 +181,14 @@ nonisolated enum RecipeCardFit {
         let textFits = textShown <= textTarget + 0.5
         let atFloor = now.scale <= floor + 0.0001
         if !textFits { return atFloor }
-        if isSettled(Measure(scale: now.scale, contentHeight: now.whole), available: cell, factor: factor) {
+        // A narrow band, so the card settles at the same size however it got there: Larger kept
+        // after the app opened again came out a few points off (build 143's QA, 13-inch iPad).
+        if isSettled(
+            Measure(scale: now.scale, contentHeight: now.whole), available: cell, factor: factor, band: gridBand)
+        {
             return true
         }
-        return textShown >= textTarget - 6 && now.scale * now.whole < target(available: cell, factor: factor)
+        return textShown >= textTarget - gridBand && now.scale * now.whole < target(available: cell, factor: factor)
     }
 
     /// The smallest a step's text may go to fit its box: lower on a phone on its side, whose
@@ -194,6 +198,9 @@ nonisolated enum RecipeCardFit {
     static func textFloor(slim: Bool) -> CGFloat {
         slim ? phoneSideMinScale : minScale
     }
+
+    /// How far under its target the grid may settle, in points on the screen.
+    static let gridBand: CGFloat = 2
 
     /// How tall every box is in the card's points: the screen's share, or taller when even the
     /// smallest readable text doesn't fit (the card scrolls then, but no step is cut).
@@ -248,9 +255,9 @@ nonisolated enum RecipeCardFit {
 
     /// Whether the card is done fitting: it shows within a few points under its target, or it's
     /// at its smallest and still too tall (it scrolls), or at its largest and still short.
-    static func isSettled(_ now: Measure, available: CGFloat, factor: CGFloat = 1) -> Bool {
+    static func isSettled(_ now: Measure, available: CGFloat, factor: CGFloat = 1, band: CGFloat = 6) -> Bool {
         let target = target(available: available, factor: factor)
-        if now.shown <= target + 0.5 && now.shown >= target - 6 { return true }
+        if now.shown <= target + 0.5 && now.shown >= target - band { return true }
         // At a bound, not past it: a card at Default's scale is past Smaller's largest or
         // Larger's smallest, and counting that as settled kept every size the same (build 140).
         if abs(now.scale - minScale * factor) < 0.0001 && now.shown > target { return true }
