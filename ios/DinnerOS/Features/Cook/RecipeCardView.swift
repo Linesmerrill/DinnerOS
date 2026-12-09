@@ -187,7 +187,12 @@ struct RecipeCardView: View {
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
             .simultaneousGesture(magnify)
             .opacity(hasFit || !plan.fills ? 1 : 0)
-            .onChange(of: measure) { refit(plan, measure: measure) }
+            // On the next turn, not in the update that measured it: a guess that changed the
+            // layout and so the measure ran `onChange` again in the same frame, which SwiftUI
+            // drops, and the fit stopped after one to three guesses wherever it was (build 143's
+            // QA: Larger came out smaller after reopening, and All Together's side column ran
+            // past the screen on a 13-inch iPad).
+            .task(id: measure) { refit(plan, measure: measure) }
             .onChange(of: screen) { restartFit(plan, measure: measure) }
             .onChange(of: textSize) { restartFit(plan, measure: measure) }
             .onChange(of: showsPhotos) { restartFit(plan, measure: measure) }
