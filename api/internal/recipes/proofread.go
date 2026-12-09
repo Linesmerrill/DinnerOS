@@ -52,6 +52,13 @@ func ProofAt(r Recipe, servings int) ProofRecord {
 			rec.Flags = append(rec.Flags, fmt.Sprintf("step %d: %s", i+1, f))
 		}
 	}
+	// A canned item counted with no unit: "1 Black Beans" is one can.
+	for i, line := range r.Ingredients {
+		if a, ok := BareCannedCount(line, servings); ok {
+			rec.Flags = append(rec.Flags, fmt.Sprintf("ingredient %d: canned item counted with no unit (%s): %s %s",
+				i+1, BareCannedSeverity, a.Quantity, line.Name))
+		}
+	}
 	// A line the app shows with no amount though the card measures it.
 	for _, ing := range in.Ingredients {
 		if ing.Amount != nil || ing.Index >= len(r.Ingredients) || toTaste(ing.Name) {

@@ -6,6 +6,10 @@
 //	MONGODB_URI=... MONGODB_DATABASE=dinneros STARTER_RECIPES_HOUSEHOLD_ID=<id> \
 //	  go run ./cmd/proofreadfix -report <report.md>
 //
+// With -canned it reports the recipe-canned-amounts migration
+// (migrations/m0007_recipe_canned_amounts.go) instead: canned items counted
+// with no unit ("1 Black Beans") given the can's ounces.
+//
 // It reads MONGODB_URI (default mongodb://localhost:27017) and MONGODB_DATABASE
 // (default dinneros) from the environment and never prints the URI.
 package main
@@ -39,6 +43,7 @@ func main() {
 
 type options struct {
 	report, starter string
+	canned          bool
 }
 
 func parse(args []string, getenv func(string) string, out io.Writer) (options, error) {
@@ -47,6 +52,7 @@ func parse(args []string, getenv func(string) string, out io.Writer) (options, e
 	flags.SetOutput(out)
 	flags.StringVar(&o.report, "report", "", "write the markdown report here")
 	flags.StringVar(&o.starter, "starter", getenv("STARTER_RECIPES_HOUSEHOLD_ID"), "starter household id")
+	flags.BoolVar(&o.canned, "canned", false, "report the recipe-canned-amounts migration instead")
 	return o, flags.Parse(args)
 }
 
@@ -74,6 +80,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 }
 
 func runOn(ctx context.Context, db *mongo.Database, database string, o options, out io.Writer, now func() time.Time) error {
+	if o.canned {
+		return runCanned(ctx, db, database, o, out, now)
+	}
 	plan, _, err := recipeproofread.Load()
 	if err != nil {
 		return err
@@ -110,5 +119,50 @@ func runOn(ctx context.Context, db *mongo.Database, database string, o options, 
 	}
 	fmt.Fprintf(out, "dry run: %d changes in %d documents (recipes: %d documents, %d changes; recipe_catalog: %d documents, %d changes); copies counted only; nothing written\n",
 		n, len(targets), docsBy["recipes"], writes["recipes"], docsBy["recipe_catalog"], writes["recipe_catalog"])
+	return nil
+}
+
+// runCanned is the dry run of the recipe-canned-amounts migration: the plan
+// it would build from the data now, and what it would change. It only reads.
+func runCanned(ctx context.Context, db *mongo.Database, database string, o options, out io.Writer, now func() time.Time) error {
+	households, err := migrations.ProofreadHouseholds(o.starter)
+	if err != nil {
+		return err
+	}
+	plan, notes, err := recipeproofread.CannedPlan(ctx, db, households)
+	if err != nil {
+		return err
+	}
+	var docs []recipeproofread.Doc
+	if len(plan.Recipes) > 0 {
+		if docs, err = recipeproofread.Gather(ctx, db, &plan, households, true); err != nil {
+			return err
+		}
+	}
+	if o.report != "" {
+		f, err := os.Create(o.report)
+		if err != nil {
+			return err
+		}
+		recipeproofread.WriteCannedReport(f, &plan, notes, docs, database, "dry run", now().UTC().Format(time.RFC3339))
+		if err := f.Close(); err != nil {
+			return err
+		}
+	}
+	c := recipeproofread.CountCanned(docs)
+	for _, kind := range []string{recipeproofread.KindStarter, recipeproofread.KindEntry, recipeproofread.KindCopy} {
+		for item, by := range c.Lines[kind] {
+			fmt.Fprintf(out, "%-16s %-26s", kind, item)
+			for _, s := range []int{2, 3, 4, 6} {
+				fmt.Fprintf(out, " %d:%-3d", s, by[s])
+			}
+			fmt.Fprintln(out)
+		}
+	}
+	fmt.Fprintf(out, "dry run: starter recipes %d (%d lines, %d step edits); Shared Recipes entries %d (%d lines, %d step edits); "+
+		"other households' copies %d (%d lines, %d step edits), counted only; %d left for a person; nothing written\n",
+		c.Docs[recipeproofread.KindStarter], c.LineTotal(recipeproofread.KindStarter), c.Steps[recipeproofread.KindStarter],
+		c.Docs[recipeproofread.KindEntry], c.LineTotal(recipeproofread.KindEntry), c.Steps[recipeproofread.KindEntry],
+		c.Docs[recipeproofread.KindCopy], c.LineTotal(recipeproofread.KindCopy), c.Steps[recipeproofread.KindCopy], len(notes))
 	return nil
 }

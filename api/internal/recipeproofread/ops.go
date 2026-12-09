@@ -2,6 +2,7 @@ package recipeproofread
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -41,13 +42,15 @@ type tStep struct {
 // besides _id), the fields it sets, or the line it pushes. Before and After
 // say it for the report.
 type change struct {
-	Op     Op
-	Filter bson.D
-	Set    bson.D
-	Push   bson.D
-	Before string
-	After  string
-	apply  func(*target)
+	Op Op
+	// Servings is the serving size an amount change is for, 0 for others.
+	Servings int
+	Filter   bson.D
+	Set      bson.D
+	Push     bson.D
+	Before   string
+	After    string
+	apply    func(*target)
 }
 
 // Outcomes of an op on a document that it doesn't change.
@@ -233,8 +236,87 @@ func opChanges(t *target, op Op, opt docOptions) ([]change, string) {
 				t.Ingredients = append(t.Ingredients, tIngredient{Name: op.Ingredient, Amounts: added})
 			},
 		}}, ""
+	case OpCountToWeight:
+		i := findIngredient(t, op.Ingredient)
+		if i < 0 {
+			return nil, outcomeChanged
+		}
+		size, _ := ingredients.ParseQuantity(op.Quantity)
+		ing := t.Ingredients[i]
+		var out []change
+		done := false
+		for j, a := range ing.Amounts {
+			if a.Unit == op.Unit {
+				done = true
+			}
+			if a.Unit != op.From {
+				continue
+			}
+			n, err := ingredients.ParseQuantity(a.Quantity)
+			if err != nil || n.IsZero() {
+				continue // no count to scale: left as it is
+			}
+			q := n.Mul(size)
+			base := fmt.Sprintf("ingredients.%d.amounts.%d.", i, j)
+			c := change{
+				Op:       op,
+				Servings: a.Servings,
+				Filter: bson.D{
+					{Key: fmt.Sprintf("ingredients.%d.name", i), Value: ing.Name},
+					{Key: base + "servings", Value: a.Servings},
+					{Key: base + "unit", Value: op.From},
+					{Key: base + "quantity", Value: a.Quantity},
+				},
+				Set: bson.D{
+					{Key: base + "unit", Value: op.Unit},
+					{Key: base + "quantity", Value: q.String()},
+				},
+				Before: fmt.Sprintf("%s at %d: %s with no unit", ing.Name, a.Servings, a.Quantity),
+				After:  fmt.Sprintf("%s %s", q.Format(), op.Unit),
+			}
+			if opt.quantityValue {
+				c.Set = append(c.Set, bson.E{Key: base + "quantityValue", Value: q.Float64()})
+			}
+			raw := strconv.FormatFloat(q.Float64(), 'f', -1, 64) + " " + rawUnitWord(op.Unit) + " " + ing.Name
+			c.Set = append(c.Set, bson.E{Key: base + "rawText", Value: raw})
+			unit := op.Unit
+			c.apply = func(t *target) {
+				t.Ingredients[i].Amounts[j].Unit = unit
+				t.Ingredients[i].Amounts[j].Quantity = q.String()
+				t.Ingredients[i].Amounts[j].RawText = raw
+			}
+			out = append(out, c)
+		}
+		if len(out) == 0 {
+			if done {
+				return nil, outcomeDone
+			}
+			return nil, outcomeChanged
+		}
+		return out, ""
 	}
 	return nil, "unknown op"
+}
+
+// setQuantity is the quantity a change writes, or "".
+func (c change) setQuantity() string {
+	for _, e := range c.Set {
+		if strings.HasSuffix(e.Key, ".quantity") {
+			if s, ok := e.Value.(string); ok {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+// rawUnitWord is a unit as the meal kit's raw text spells it: "13.4 ounce
+// Black Beans".
+func rawUnitWord(unit string) string {
+	if unit == "oz" {
+		return "ounce"
+	}
+	return unit
 }
 
 func amountsText(as []tAmount) string {
