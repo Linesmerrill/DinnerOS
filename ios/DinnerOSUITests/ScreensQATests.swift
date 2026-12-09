@@ -292,7 +292,13 @@ final class ScreensQATests: XCTestCase {
                 sleep(1)
                 let start = app.descendants(matching: .any)["qa.recipeTabStart"].firstMatch
                 print("QA-NOTE: \(kind) Nutrition start: \(start.exists ? start.label : "not reported")")
-                problems += checkBlankAboveBar(app, column: picker.frame, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
+                // The page's column: the whole picker, every tab of it. The Nutrition tab's own
+                // frame, a third of the column on an iPad, left out Add Nutrition and the steps.
+                let tabs = app.descendants(matching: .any).matching(
+                    NSPredicate(format: "identifier BEGINSWITH 'recipeTab.'")
+                ).allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }
+                let column = tabs.reduce(picker.frame) { $0.union($1) }
+                problems += checkBlankAboveBar(app, column: column, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
             } else {
                 pinPicker(picker, in: app)
             }
