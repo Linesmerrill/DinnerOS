@@ -68,6 +68,13 @@ ALLOWED_PAIRS = {
     "Shop with no store, new or not": frozenset({"shop-new-household", "shop-send-list-with-no-store"}),
     # The Copied note is light gray on a light page, under 1% of the screen (build 134 matrix).
     "Household with its Copied note": frozenset({"household", "household-version-copied"}),
+    # Since build 137 the version shot signs in as a new email household of its own (Hark's build
+    # 136 review, item 5), so on an iPad it differs from another new household's Household tab
+    # only in the name, initials and the Copied note (build 138 matrix).
+    "New households, one with its Copied note": frozenset({"household-new-household", "household-version-copied"}),
+    # Two put-away items with the same layout (32 oz packs of ground beef and ground turkey, 10 oz
+    # this week, two 10 oz freezer bags): only the name, photo and dish differ (build 138 matrix).
+    "Put away, two packs alike": frozenset({"put-away-item-2-of-5", "put-away-item-4-of-5"}),
     # On an iPad, the cooking screen at rest from Start Cooking on a scrolled recipe page and from
     # the recipe page at its top: both panes at their tops (Hark's review, build 121 round 2, item 1).
     "iPad cooking screen at its top, from either way in": frozenset({"start-cooking-steps", "cooking-imported"}),
