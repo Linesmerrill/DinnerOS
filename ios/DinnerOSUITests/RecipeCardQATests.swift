@@ -293,6 +293,11 @@ final class RecipeCardQATests: XCTestCase {
         guard UIDevice.current.userInterfaceIdiom == .phone else {
             throw XCTSkip("An iPad turns every way already; this is the phone's recipe card on its side")
         }
+        // iPhone Duo's cover screen stayed upright in the simulator with the card allowing it to
+        // turn (build 142): XCUIDevice's turn never reached the app. Not yet checked on a real Duo.
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo") {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
         let recipe = QARecipeFixture.recipeCardPenne
         let own = try ownHousehold("cardlandscape", recipe: "") { own in
             let id = try await own.importRecipe(recipe)

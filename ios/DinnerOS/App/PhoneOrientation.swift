@@ -21,7 +21,7 @@ enum PhoneOrientation {
     /// Lets a phone turn on its side while the recipe card shows, and turns it upright again as
     /// soon as it doesn't. Does nothing on an iPad.
     static func allowLandscape(_ allows: Bool) {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return }
         let new = mask(allowsLandscape: allows)
         guard new != mask else { return }
         mask = new
