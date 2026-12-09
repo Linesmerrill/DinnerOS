@@ -419,4 +419,24 @@ struct RecipeCardFitTests {
             #expect(abs(scale - RecipeCardFit.maxScale * size.factor) < 0.0001, "\(size): \(scale)")
         }
     }
+
+    @Test func aPhoneOnItsSideFitsALongStepWithSmallerText() {
+        // A box on a phone on its side: short, with a step that lists what it adds line by line.
+        let box = Box(words: 120_000, rows: 80, width: 245, cell: 160)
+        let floor = RecipeCardFit.textFloor(slim: true)
+        #expect(floor < RecipeCardFit.minScale)
+        #expect(RecipeCardFit.textFloor(slim: false) == RecipeCardFit.minScale)
+        var scale: CGFloat = 0.8
+        var previous: RecipeCardFit.GridMeasure?
+        for _ in 0..<16 {
+            let now = box.measure(scale)
+            if RecipeCardFit.isGridSettled(now, cell: box.cell, floor: floor) { break }
+            let next = RecipeCardFit.nextGridScale(now, previous: previous, cell: box.cell, floor: floor)
+            previous = now
+            scale = next
+        }
+        let text = box.measure(scale).text * scale
+        #expect(scale < RecipeCardFit.minScale && scale >= floor, "\(scale)")
+        #expect(text <= RecipeCardFit.target(available: box.cell) + 0.5, "\(text) at \(scale)")
+    }
 }

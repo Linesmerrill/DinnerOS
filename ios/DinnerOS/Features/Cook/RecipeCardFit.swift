@@ -153,7 +153,8 @@ nonisolated enum RecipeCardFit {
     /// is a ceiling it never passes, so it's never cut. Larger text can leave a step's
     /// ingredients longer than its box, and they scroll.
     static func nextGridScale(
-        _ now: GridMeasure, previous: GridMeasure? = nil, cell: CGFloat, factor: CGFloat = 1
+        _ now: GridMeasure, previous: GridMeasure? = nil, cell: CGFloat, factor: CGFloat = 1,
+        floor: CGFloat = minScale
     ) -> CGFloat {
         let whole = nextScale(
             Measure(scale: now.scale, contentHeight: now.whole),
@@ -165,23 +166,33 @@ nonisolated enum RecipeCardFit {
         let text = nextScale(
             Measure(scale: now.scale, contentHeight: now.text),
             previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.text) },
-            target: target(available: cell), lower: minScale, upper: maxScale * max(factor, 1))
+            target: target(available: cell), lower: floor, upper: maxScale * max(factor, 1))
         return min(whole, text)
     }
 
     /// Whether the grid is done fitting: the text fits (or it's at the smallest readable size,
     /// where the boxes grow and the card scrolls), and either the whole box is settled as the card
     /// was, or the text is what holds it back, just fitting.
-    static func isGridSettled(_ now: GridMeasure, cell: CGFloat, factor: CGFloat = 1) -> Bool {
+    static func isGridSettled(
+        _ now: GridMeasure, cell: CGFloat, factor: CGFloat = 1, floor: CGFloat = minScale
+    ) -> Bool {
         let textTarget = target(available: cell)
         let textShown = now.scale * now.text
         let textFits = textShown <= textTarget + 0.5
-        let atFloor = now.scale <= minScale + 0.0001
+        let atFloor = now.scale <= floor + 0.0001
         if !textFits { return atFloor }
         if isSettled(Measure(scale: now.scale, contentHeight: now.whole), available: cell, factor: factor) {
             return true
         }
         return textShown >= textTarget - 6 && now.scale * now.whole < target(available: cell, factor: factor)
+    }
+
+    /// The smallest a step's text may go to fit its box: lower on a phone on its side, whose
+    /// boxes are short, so a long step still fits whole there and the card doesn't scroll.
+    static let phoneSideMinScale: CGFloat = 0.4
+
+    static func textFloor(slim: Bool) -> CGFloat {
+        slim ? phoneSideMinScale : minScale
     }
 
     /// How tall every box is in the card's points: the screen's share, or taller when even the

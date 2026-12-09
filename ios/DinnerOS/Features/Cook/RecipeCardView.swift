@@ -107,6 +107,8 @@ struct RecipeCardView: View {
         /// the card scrolls (an upright phone).
         var fills: Bool
         var scale: CGFloat
+        /// The smallest the steps' text may go to fit (`RecipeCardFit.textFloor`).
+        var floor: CGFloat
         /// The dish and its list beside the steps (on its side) or above them (upright); neither
         /// on a phone on its side, where the slim top bar holds them.
         var beside: Bool
@@ -150,7 +152,8 @@ struct RecipeCardView: View {
         let cell = RecipeCardFit.cellSize(
             area: CGSize(width: gridWidth, height: gridHeight), columns: columns, rows: rows, spacing: spacing)
         return Plan(
-            fills: fills, scale: scale, beside: beside, above: above, columns: columns, width: width,
+            fills: fills, scale: scale, floor: RecipeCardFit.textFloor(slim: slim), beside: beside, above: above,
+            columns: columns, width: width,
             padding: padding, spacing: spacing, frontWidth: frontWidth,
             frontHeight: beside ? gridHeight : frontRoom, gridWidth: gridWidth, gridHeight: gridHeight,
             cell: cell, cellOnScreen: cell.height * scale, gridOnScreen: gridHeight * scale)
@@ -301,12 +304,15 @@ struct RecipeCardView: View {
         }
         // Only a measurement at the scale it's at: one from before the last change says nothing.
         guard measure.text > 0, abs(measure.scale - scale) < 0.0001 else { return }
-        if passes >= 16 || RecipeCardFit.isGridSettled(measure, cell: plan.cellOnScreen, factor: factor) {
+        if passes >= 16
+            || RecipeCardFit.isGridSettled(
+                measure, cell: plan.cellOnScreen, factor: factor, floor: plan.floor)
+        {
             hasFit = true
             return
         }
         let next = RecipeCardFit.nextGridScale(
-            measure, previous: lastMeasure, cell: plan.cellOnScreen, factor: factor)
+            measure, previous: lastMeasure, cell: plan.cellOnScreen, factor: factor, floor: plan.floor)
         lastMeasure = measure
         passes += 1
         if abs(next - scale) < 0.0001 {
