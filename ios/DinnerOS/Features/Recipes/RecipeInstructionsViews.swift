@@ -26,6 +26,10 @@ struct InstructionStepText: View {
                 case .prose(let segments):
                     composed(segments, timersBefore: run.timersBefore)
                         .fixedSize(horizontal: false, vertical: true)
+                        // Each line rests whole above the recipe page's bottom fade or under
+                        // it: a page that opens its steps by itself (an iPad in portrait) left
+                        // "1 cup tomatoes" half faded (build 138's QA).
+                        .dsRestText(.lines, font: .body)
                 case .list(let lead, let items):
                     StepIngredientGroup(
                         lead: composed(lead, timersBefore: run.timersBefore),
@@ -151,11 +155,13 @@ struct StepIngredientGroup: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             lead
                 .fixedSize(horizontal: false, vertical: true)
+                .dsRestText(.lines, font: .body)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 ForEach(items.indices, id: \.self) { i in
                     items[i]
                         .fixedSize(horizontal: false, vertical: true)
+                        .dsRestText(.lines, font: .body)
                 }
             }
             .padding(.leading, DS.Space.m)
