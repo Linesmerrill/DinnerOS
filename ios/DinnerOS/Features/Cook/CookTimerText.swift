@@ -48,7 +48,8 @@ enum CookTimerText {
         glyph.font = .title2.weight(.black)
         var link =
             glyph
-            + AttributedString("\u{00A0}" + InstructionTimer.chipText(timer).replacingOccurrences(of: " ", with: "\u{00A0}"))
+            + AttributedString(
+                "\u{00A0}" + InstructionTimer.chipText(timer).replacingOccurrences(of: " ", with: "\u{00A0}"))
         link.link = url(
             step: step, lowSeconds: timer.lowSeconds, highSeconds: timer.highSeconds, subject: timer.subject,
             start: timer.startSeconds)
@@ -57,7 +58,9 @@ enum CookTimerText {
     }
 
     static func url(step: Int, duration: CookDuration, subject: String? = nil, start: Int? = nil) -> URL? {
-        url(step: step, lowSeconds: duration.lowSeconds, highSeconds: duration.highSeconds, subject: subject, start: start)
+        url(
+            step: step, lowSeconds: duration.lowSeconds, highSeconds: duration.highSeconds, subject: subject,
+            start: start)
     }
 
     static func url(step: Int, lowSeconds: Int, highSeconds: Int, subject: String? = nil, start: Int? = nil) -> URL? {

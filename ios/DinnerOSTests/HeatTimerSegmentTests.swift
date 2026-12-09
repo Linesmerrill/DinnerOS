@@ -37,7 +37,8 @@ struct HeatTimerSegmentTests {
     }
 
     @Test func theChipSaysWhatItsFor() {
-        let timer = InstructionTimer(text: "5 minutes", lowSeconds: 300, highSeconds: 300, startSeconds: 300, subject: "Heat Pan")
+        let timer = InstructionTimer(
+            text: "5 minutes", lowSeconds: 300, highSeconds: 300, startSeconds: 300, subject: "Heat Pan")
         #expect(InstructionTimer.chipText(timer) == "Heat pan, 5 min")
     }
 
@@ -58,9 +59,11 @@ struct HeatTimerSegmentTests {
     }
 
     @Test func theChipOpensAHeatPanTimer() throws {
-        let timer = InstructionTimer(text: "5 minutes", lowSeconds: 300, highSeconds: 300, startSeconds: 300, subject: "Heat Pan")
+        let timer = InstructionTimer(
+            text: "5 minutes", lowSeconds: 300, highSeconds: 300, startSeconds: 300, subject: "Heat Pan")
         let url = try #require(
-            CookTimerText.url(step: 3, lowSeconds: timer.lowSeconds, highSeconds: timer.highSeconds, subject: timer.subject,
+            CookTimerText.url(
+                step: 3, lowSeconds: timer.lowSeconds, highSeconds: timer.highSeconds, subject: timer.subject,
                 start: timer.startSeconds))
         let request = try #require(CookTimerText.request(from: url))
         #expect(request.subject == "Heat Pan")

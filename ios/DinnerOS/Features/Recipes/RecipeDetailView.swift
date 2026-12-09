@@ -483,7 +483,8 @@ struct RecipeDetailView: View {
             Color.clear.frame(width: 1, height: 1)
                 .qaMarker(
                     "qa.recipeTabStart",
-                    label: tabStartNote, isShown: true)
+                    label: tabStartNote, isShown: true
+                )
                 .allowsHitTesting(false)
         }
         // The page has nothing to type in.
