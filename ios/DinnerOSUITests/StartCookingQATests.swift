@@ -417,11 +417,15 @@ final class StartCookingQATests: XCTestCase {
                 problems.append("\(screen): step 2 has words the card never wrote: \(heat.label)")
             }
             // The pan's heat is a timer to tap, named for the pan.
-            let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Heat pan, 5 min")).firstMatch
+            // The timer is a link inside the step's text; the step itself is a button too.
+            let chip = app.links.matching(NSPredicate(format: "label CONTAINS %@", "Heat pan, 5 min")).firstMatch
             if !chip.waitForExistence(timeout: 5) {
                 problems.append("\(screen): step 2 has no Heat pan timer")
             } else {
                 reveal(chip, in: app, maxSwipes: 6)
+                if !chip.identifier.contains("what=Heat%20Pan") || !chip.identifier.contains("start=300") {
+                    problems.append("\(screen): the Heat pan timer isn’t a 5 minute Heat Pan timer: \(chip.identifier)")
+                }
                 chip.tap()
                 let startTimer = app.buttons["Start Timer"].firstMatch
                 if startTimer.waitForExistence(timeout: 5) {
@@ -433,7 +437,12 @@ final class StartCookingQATests: XCTestCase {
                     problems.append("\(screen): tapping the Heat pan timer didn’t open a timer")
                 }
             }
-            if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+            // Done closes an open timer first, then cooking.
+            let help = app.buttons["How the Cooking Screen Works"].firstMatch
+            for _ in 0..<3 where help.exists {
+                if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+                _ = waitGone(help, timeout: 3)
+            }
             let back = backButton(app)
             if back.waitForExistence(timeout: 5) { back.tap() }
         } else {
