@@ -41,8 +41,9 @@ nonisolated enum RecipeCardTextSize: String, CaseIterable, Identifiable {
 
     static let storageKey = "cook.cardTextSize"
 
-    /// How much bigger or smaller than a card that just fits the screen. Larger runs past the
-    /// screen's bottom, so the card scrolls; smaller leaves room under it.
+    /// How much bigger or smaller than a card that just fits the screen. Larger lets a step's
+    /// ingredients run past its box, so they scroll; smaller leaves room under them. A step's
+    /// own text always fits its box.
     var factor: CGFloat {
         switch self {
         case .smaller: 0.85
@@ -54,7 +55,8 @@ nonisolated enum RecipeCardTextSize: String, CaseIterable, Identifiable {
 
 /// The math that sizes the recipe card to the screen.
 nonisolated enum RecipeCardFit {
-    /// Under this the text is too small to read from the counter, so the card scrolls instead.
+    /// Under this the text is too small to read from the counter, so the boxes grow and the card
+    /// scrolls instead.
     /// The text size picked moves it too (`factor`): a card too tall for the screen sits at this
     /// floor, so a floor the size didn't move left Smaller and Larger the same as Default on a
     /// phone and on a long recipe (Merrill, build 140).
@@ -68,43 +70,11 @@ nonisolated enum RecipeCardFit {
     static let sideShareByStep: CGFloat = 0.2
     /// The ingredient column is never narrower than this, in the card's own points.
     static let ingredientsMinWidth: CGFloat = 270
-    /// A step's photo's share of its box when it sits beside the step's own ingredients.
-    static let besideListPhotoShare: CGFloat = 0.38
-    /// Whether a step's photo sits beside its ingredients, in a box `screenWidth` points wide on
-    /// the screen: an iPad's boxes, where the list keeps room for its names beside it, and not a
-    /// phone's ("Penne…" was cut short). Judged on the screen, not in the card's points, so it
-    /// doesn't flip as the card's scale is fitted and keep the fit from settling.
-    static func photoBesideList(screenWidth: CGFloat) -> Bool {
-        screenWidth >= 290
-    }
-
-    /// The most columns of steps, however many steps.
-    static let maxColumns = 5
-    /// The narrowest a step's column may be on the screen, so a phone gets one or two.
-    static let minColumnWidth: CGFloat = 170
 
     /// Whether the card has a slim top bar for the dish and what's listed with it, so the steps
     /// get the whole screen: a phone on its side, where the height is short (build 142).
     static func slimTopBar(isPhone: Bool, width: CGFloat, height: CGFloat) -> Bool {
         isPhone && width > height
-    }
-
-    /// The narrowest a step's column may be on a phone on its side, at the default text size.
-    static let phoneLandscapeMinColumnWidth: CGFloat = 190
-
-    /// How many columns of steps a phone on its side shows, `width` points wide on the screen:
-    /// 3 or 4 (fewer only for a recipe with fewer steps). Four where they fit at the text size
-    /// picked (`factor`) and leave fewer rows, since the height is what's short; the rows being
-    /// equal, the one with fewer empty boxes in the last row.
-    static func phoneLandscapeColumns(steps: Int, width: CGFloat, factor: CGFloat = 1) -> Int {
-        guard steps > 1 else { return 1 }
-        guard steps > 3 else { return steps }
-        let fit = Int(width / (phoneLandscapeMinColumnWidth * max(factor, 0.1)))
-        guard fit >= 4 else { return 3 }
-        func rows(_ columns: Int) -> Int { (steps + columns - 1) / columns }
-        func empty(_ columns: Int) -> Int { rows(columns) * columns - steps }
-        if rows(4) != rows(3) { return rows(4) < rows(3) ? 4 : 3 }
-        return empty(4) < empty(3) ? 4 : 3
     }
 
     /// Whether the ingredients sit beside the steps (a wide screen) or above them.
@@ -118,44 +88,102 @@ nonisolated enum RecipeCardFit {
         stepsHoldIngredients ? sideShareByStep : ingredientsShare
     }
 
-    /// The area on the screen the steps' columns are picked for: beside the side column on a wide
-    /// screen, under the dish's name and what's listed with it otherwise.
-    static func gridArea(screen: CGSize, stepsHoldIngredients: Bool) -> CGSize {
-        if ingredientsBeside(width: screen.width, height: screen.height) {
-            return CGSize(
-                width: screen.width * (1 - sideShare(stepsHoldIngredients: stepsHoldIngredients)),
-                height: screen.height)
-        }
-        // The one list stacks above the steps and takes much of the screen; a step's own
-        // ingredients leave only the dish's name there.
-        return CGSize(width: screen.width, height: screen.height * (stepsHoldIngredients ? 0.85 : 0.6))
+    // MARK: The grid (build 143)
+
+    /// A step's photo's share of its box's width, beside its text.
+    static let photoShare: CGFloat = 0.3
+    /// The least room a step's ingredients keep under its text, in the card's points: about one
+    /// row, so there's always one to tick and the rest scroll.
+    static let listReserve: CGFloat = 40
+
+    /// Whether the steps are a fixed grid that fills the screen, like a sheet of paper: anything
+    /// on its side, and an upright screen wide enough for two columns. An upright phone gets one
+    /// column of steps at their own heights that scrolls.
+    static func gridFillsScreen(width: CGFloat, height: CGFloat) -> Bool {
+        width > height || width >= 600
     }
 
-    /// How many columns of steps suit `steps` steps in an area `width` by `height` on the screen.
-    /// Each step's box should be about as tall as it is wide (a little taller with a photo),
-    /// with few empty boxes in the last row, and no column narrower than `minColumnWidth`.
-    /// A step that lists its own ingredients is taller for its width, since its rows don't get
-    /// shorter as the box gets wider: its boxes aim a little taller, so more columns and fewer
-    /// rows of steps.
-    static func columns(
-        steps: Int, width: CGFloat, height: CGFloat, photos: Bool, ingredients: Bool = false
-    ) -> Int {
-        guard steps > 1, width > 0, height > 0 else { return 1 }
-        let target: CGFloat = (photos ? 0.75 : 1.1) * (ingredients ? 0.8 : 1)
-        var best = 1
-        var bestScore = CGFloat.infinity
-        let fit = max(1, Int(width / minColumnWidth))
-        for columns in 1...min(steps, maxColumns, fit) {
-            let rows = (steps + columns - 1) / columns
-            let aspect = (width / CGFloat(columns)) / (height / CGFloat(rows))
-            let empty = CGFloat(rows * columns - steps)
-            let score = abs(log(aspect / target)) + 0.8 * empty / CGFloat(columns)
-            if score < bestScore - 0.0001 {
-                best = columns
-                bestScore = score
-            }
+    /// How many columns of steps: 3 on its side (iPad or phone), 2 on an upright iPad, 1 on an
+    /// upright phone. Never more than there are steps, and never none.
+    static func gridColumns(steps: Int, width: CGFloat, height: CGFloat) -> Int {
+        let most = width > height ? 3 : (width >= 600 ? 2 : 1)
+        return max(1, min(most, steps))
+    }
+
+    /// Rows of steps, read across: enough for every step.
+    static func gridRows(steps: Int, columns: Int) -> Int {
+        let columns = max(1, columns)
+        return max(1, (steps + columns - 1) / columns)
+    }
+
+    /// Every step's box is this size: the area split evenly into `columns` by `rows`, with
+    /// `spacing` between boxes.
+    static func cellSize(area: CGSize, columns: Int, rows: Int, spacing: CGFloat) -> CGSize {
+        let columns = max(1, columns), rows = max(1, rows)
+        return CGSize(
+            width: max(1, (area.width - spacing * CGFloat(columns - 1)) / CGFloat(columns)),
+            height: max(1, (area.height - spacing * CGFloat(rows - 1)) / CGFloat(rows)))
+    }
+
+    /// Whether a step's text already gives every amount its ingredients list, so the list can
+    /// show their names only. An ingredient with no amount has nothing to repeat.
+    static func textGivesEveryAmount(_ text: String, amounts: [String?]) -> Bool {
+        let flat = { (s: String) in
+            s.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
+                .lowercased()
         }
-        return best
+        let said = flat(text)
+        return amounts.allSatisfy { amount in
+            guard let amount, !amount.trimmingCharacters(in: .whitespaces).isEmpty else { return true }
+            return said.contains(flat(amount))
+        }
+    }
+
+    /// One measurement of the grid at `scale`: the tallest step's own part (its number, text and
+    /// photo, with room for a row of its ingredients), and the tallest step whole with all its
+    /// ingredients, both in the card's points.
+    struct GridMeasure: Equatable {
+        var scale: CGFloat
+        var text: CGFloat
+        var whole: CGFloat
+    }
+
+    /// The next guess at the grid's scale, for boxes `cell` points tall on the screen. The whole
+    /// box aims to fit as the card did (`nextScale`), with the text size picked; the step's text
+    /// is a ceiling it never passes, so it's never cut. Larger text can leave a step's
+    /// ingredients longer than its box, and they scroll.
+    static func nextGridScale(
+        _ now: GridMeasure, previous: GridMeasure? = nil, cell: CGFloat, factor: CGFloat = 1
+    ) -> CGFloat {
+        let whole = nextScale(
+            Measure(scale: now.scale, contentHeight: now.whole),
+            previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.whole) }, available: cell,
+            factor: factor)
+        let text = nextScale(
+            Measure(scale: now.scale, contentHeight: now.text),
+            previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.text) }, available: cell)
+        return min(whole, text)
+    }
+
+    /// Whether the grid is done fitting: the text fits (or it's at the smallest readable size,
+    /// where the boxes grow and the card scrolls), and either the whole box is settled as the card
+    /// was, or the text is what holds it back, just fitting.
+    static func isGridSettled(_ now: GridMeasure, cell: CGFloat, factor: CGFloat = 1) -> Bool {
+        let textTarget = target(available: cell)
+        let textShown = now.scale * now.text
+        let textFits = textShown <= textTarget + 0.5
+        let atFloor = now.scale <= minScale + 0.0001
+        if !textFits { return atFloor }
+        if isSettled(Measure(scale: now.scale, contentHeight: now.whole), available: cell, factor: factor) {
+            return true
+        }
+        return textShown >= textTarget - 6 && now.scale * now.whole < target(available: cell, factor: factor)
+    }
+
+    /// How tall every box is in the card's points: the screen's share, or taller when even the
+    /// smallest readable text doesn't fit (the card scrolls then, but no step is cut).
+    static func cellHeight(fitted: CGFloat, tallestText: CGFloat) -> CGFloat {
+        max(fitted, tallestText)
     }
 
     /// One measurement of the card: laid out `1 / scale` times the screen's width, it was

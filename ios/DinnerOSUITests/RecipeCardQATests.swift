@@ -16,6 +16,8 @@ final class RecipeCardQATests: XCTestCase {
     /// The note saved before the test, shown on the card (build 140).
     private static let note = "Zest the whole lemon next time"
 
+    private static let gridID = "cook.recipeCard.grid"
+    private static func stepTextID(_ index: Int) -> String { "cook.recipeCard.step.\(index).text" }
     private static let topBarID = "cook.recipeCard.topBar"
     private static let detailsID = "cook.recipeCard.details"
 
@@ -444,6 +446,70 @@ final class RecipeCardQATests: XCTestCase {
         app.terminate()
     }
 
+    /// The card is a fixed grid, like a sheet of paper (issue 2, build 143): on an iPad on its
+    /// side and a phone turned on its side, three columns of steps read across, every box the same
+    /// width and height, the whole grid on the screen with nothing to scroll, and every step's
+    /// text whole inside its box, at every text size. A step marked as the one you're on is shot.
+    @MainActor
+    func testTheCardIsAnEvenGrid() throws {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        guard isLandscapePad || isPhone else {
+            throw XCTSkip("The even grid is checked on its side: an iPad on its side, or a phone turned")
+        }
+        // As in testTheCardTurnsOnAPhonesSide: the Duo's cover screen doesn't turn in the simulator.
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo") {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("cardgrid", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app), openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        if isPhone {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+        }
+        sleep(2)
+        problems += checkEvenGrid(recipe, in: app, size: "Default")
+
+        // A step marked as the one you're on: its box is highlighted, the grid stays even.
+        let second = app.descendants(matching: .any)[Self.stepTextID(2)].firstMatch
+        if second.exists && second.isHittable {
+            second.tap()
+            sleep(1)
+            problems += checkEvenGrid(recipe, in: app, size: "Step 2 marked")
+            snap(app, isPhone ? "Cooking › Recipe Card › iPhone on its side, step 2 marked" : "Cooking › Recipe Card › step 2 marked")
+            second.tap()
+            sleep(1)
+        } else {
+            problems.append("Step 2’s text can’t be tapped to mark it")
+        }
+
+        // Every text size keeps the grid even, on the screen, and every step's text whole.
+        for size in ["Smaller", "Larger"] {
+            if pickTextSize(size, in: app) {
+                sleep(2)
+                problems += checkEvenGrid(recipe, in: app, size: size)
+            } else {
+                problems.append("The card’s settings have no \(size) text size")
+            }
+        }
+        _ = pickTextSize("Default", in: app)
+        if isPhone {
+            XCUIDevice.shared.orientation = .portrait
+            sleep(2)
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
     // MARK: Checks
 
     /// Every step is on the screen at once, whole, with its own words: none scrolled off,
@@ -482,6 +548,80 @@ final class RecipeCardQATests: XCTestCase {
             {
                 problems.append(
                     "Step \(index) doesn’t read “Step \(index)” and “\(words)…”: \(labels.joined(separator: " | ").prefix(160))")
+            }
+        }
+        return problems
+    }
+
+    /// The steps are an even grid: every box the same width and height (within a point), three
+    /// across (or one per step for fewer), read across, the whole grid on the screen, nothing that
+    /// scrolls when it's swiped, and every step's text whole inside its box.
+    @MainActor
+    private func checkEvenGrid(_ recipe: QARecipeFixture, in app: XCUIApplication, size: String) -> [String] {
+        var problems: [String] = []
+        let screen = app.windows.firstMatch.frame
+        var boxes: [CGRect] = []
+        for index in 1...recipe.steps.count {
+            let step = app.descendants(matching: .any)[Self.stepID(index)].firstMatch
+            guard step.waitForExistence(timeout: 5), !step.frame.isEmpty else {
+                problems.append("\(size): the card has no Step \(index)")
+                continue
+            }
+            let box = step.frame
+            boxes.append(box)
+            print("QA-NOTE: \(size): Step \(index)’s box at \(box)")
+            if !screen.insetBy(dx: -1, dy: -1).contains(box) {
+                problems.append("\(size): Step \(index)’s box isn’t whole on the screen: \(box) in \(screen)")
+            }
+            let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
+            guard text.exists, !text.frame.isEmpty else {
+                problems.append("\(size): Step \(index) has no text in its box")
+                continue
+            }
+            print("QA-NOTE: \(size): Step \(index)’s text at \(text.frame)")
+            if !box.insetBy(dx: -1, dy: -1).contains(text.frame) {
+                problems.append("\(size): Step \(index)’s text runs out of its box: \(text.frame) in \(box)")
+            }
+        }
+        guard boxes.count == recipe.steps.count else { return problems }
+        let widths = boxes.map(\.width), heights = boxes.map(\.height)
+        if (widths.max() ?? 0) - (widths.min() ?? 0) > 1 {
+            problems.append("\(size): the boxes aren’t all one width: \(widths)")
+        }
+        if (heights.max() ?? 0) - (heights.min() ?? 0) > 1 {
+            problems.append("\(size): the boxes aren’t all one height: \(heights)")
+        }
+        let columns = Set(boxes.map { Int($0.minX.rounded()) }).count
+        if columns != min(3, recipe.steps.count) {
+            problems.append("\(size): \(columns) columns of steps, not 3")
+        }
+        // Read across: 1, 2, 3 in the first row, 4 under 1.
+        if recipe.steps.count >= 4 {
+            if abs(boxes[1].minY - boxes[0].minY) > 1 || boxes[1].minX <= boxes[0].minX {
+                problems.append("\(size): Step 2 isn’t beside Step 1: \(boxes[1]) and \(boxes[0])")
+            }
+            if boxes[3].minY <= boxes[0].maxY - 1 || abs(boxes[3].minX - boxes[0].minX) > 1 {
+                problems.append("\(size): Step 4 isn’t under Step 1: \(boxes[3]) and \(boxes[0])")
+            }
+        }
+        let grid = app.descendants(matching: .any)[Self.gridID].firstMatch
+        if grid.exists {
+            print("QA-NOTE: \(size): the grid at \(grid.frame) on \(screen)")
+            if grid.frame.maxY > screen.maxY + 1 {
+                problems.append("\(size): the grid runs past the screen’s bottom: \(grid.frame) on \(screen)")
+            }
+        } else {
+            problems.append("\(size): the card has no grid")
+        }
+        // Nothing to scroll: a swipe up on Step 1's text leaves the grid where it was.
+        let text = app.descendants(matching: .any)[Self.stepTextID(1)].firstMatch
+        if text.exists && text.isHittable {
+            let before = boxes[0]
+            text.swipeUp()
+            sleep(1)
+            let after = app.descendants(matching: .any)[Self.stepID(1)].firstMatch.frame
+            if abs(after.minY - before.minY) > 1 {
+                problems.append("\(size): the card scrolled: Step 1 moved from \(before) to \(after)")
             }
         }
         return problems

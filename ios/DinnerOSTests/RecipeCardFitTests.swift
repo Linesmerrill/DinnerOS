@@ -47,63 +47,6 @@ struct RecipeCardFitTests {
         #expect(CookStepsView.launchOverride(environment: ["QA_COOK_VIEW": "card"]) == "card")
     }
 
-    // MARK: Columns
-
-    /// The steps' share of an iPad on its side, beside the ingredients.
-    private var padGrid: CGSize {
-        CGSize(width: padLandscape.width * (1 - RecipeCardFit.ingredientsShare), height: padLandscape.height)
-    }
-
-    @Test func sixStepsWithPhotosAreThreeAcrossAndTwoDown() {
-        #expect(RecipeCardFit.columns(steps: 6, width: padGrid.width, height: padGrid.height, photos: true) == 3)
-    }
-
-    @Test func fourStepsAreTwoByTwo() {
-        #expect(RecipeCardFit.columns(steps: 4, width: padGrid.width, height: padGrid.height, photos: true) == 2)
-    }
-
-    @Test func eightStepsAreFourAcross() {
-        #expect(RecipeCardFit.columns(steps: 8, width: padGrid.width, height: padGrid.height, photos: true) == 4)
-    }
-
-    @Test func manyStepsNeverPassFiveColumns() {
-        for steps in 9...20 {
-            let columns = RecipeCardFit.columns(
-                steps: steps, width: padGrid.width, height: padGrid.height, photos: true)
-            #expect(columns >= 3 && columns <= RecipeCardFit.maxColumns, "\(steps) steps: \(columns) columns")
-        }
-    }
-
-    @Test func oneOrNoStepIsOneColumn() {
-        #expect(RecipeCardFit.columns(steps: 1, width: padGrid.width, height: padGrid.height, photos: true) == 1)
-        #expect(RecipeCardFit.columns(steps: 0, width: padGrid.width, height: padGrid.height, photos: true) == 1)
-    }
-
-    @Test func aNarrowScreenHasFewerColumns() {
-        let wide = RecipeCardFit.columns(steps: 6, width: padGrid.width, height: padGrid.height, photos: true)
-        let narrow = RecipeCardFit.columns(steps: 6, width: phone.width, height: phone.height * 0.6, photos: true)
-        #expect(narrow < wide)
-        #expect(narrow <= 2)
-    }
-
-    @Test func stepsWithoutPhotosAreWider() {
-        // Without photos a step is mostly words, which read better wide: fewer columns, never more.
-        for steps in 2...10 {
-            let photos = RecipeCardFit.columns(steps: steps, width: padGrid.width, height: padGrid.height, photos: true)
-            let words = RecipeCardFit.columns(steps: steps, width: padGrid.width, height: padGrid.height, photos: false)
-            #expect(words <= photos, "\(steps) steps")
-        }
-    }
-
-    @Test func theLastRowIsNeverMostlyEmpty() {
-        for steps in 2...12 {
-            let columns = RecipeCardFit.columns(
-                steps: steps, width: padGrid.width, height: padGrid.height, photos: true)
-            let empty = (columns - steps % columns) % columns
-            #expect(empty < columns - 1 || columns <= 2, "\(steps) steps in \(columns) columns")
-        }
-    }
-
     @Test func theIngredientsSitBesideTheStepsOnAWideScreenOnly() {
         #expect(RecipeCardFit.ingredientsBeside(width: padLandscape.width, height: padLandscape.height))
         #expect(!RecipeCardFit.ingredientsBeside(width: padPortrait.width, height: padPortrait.height))
@@ -197,49 +140,9 @@ struct RecipeCardFitTests {
 
     // MARK: Ingredients by step (build 140)
 
-    /// The steps' share of an iPad on its side when each step lists its own ingredients.
-    private var padGridByStep: CGSize {
-        RecipeCardFit.gridArea(screen: padLandscape, stepsHoldIngredients: true)
-    }
-
     @Test func stepsThatHoldTheirIngredientsGetMoreOfTheWidth() {
         #expect(RecipeCardFit.sideShare(stepsHoldIngredients: true) < RecipeCardFit.ingredientsShare)
         #expect(RecipeCardFit.sideShare(stepsHoldIngredients: false) == RecipeCardFit.ingredientsShare)
-        #expect(padGridByStep.width > padGrid.width)
-        #expect(padGridByStep.height == padLandscape.height)
-        // Upright, the one list above the steps takes more of the height than the dish's name.
-        let upright = RecipeCardFit.gridArea(screen: padPortrait, stepsHoldIngredients: true)
-        let uprightList = RecipeCardFit.gridArea(screen: padPortrait, stepsHoldIngredients: false)
-        #expect(upright.width == padPortrait.width && uprightList.width == padPortrait.width)
-        #expect(upright.height > uprightList.height)
-    }
-
-    @Test func sixStepsWithTheirIngredientsAreStillThreeAcross() {
-        let columns = RecipeCardFit.columns(
-            steps: 6, width: padGridByStep.width, height: padGridByStep.height, photos: true, ingredients: true)
-        #expect(columns == 3)
-    }
-
-    @Test func stepsWithTheirIngredientsNeverHaveFewerColumns() {
-        // A step's rows don't shrink as its box widens, so its boxes aim taller: as many columns
-        // or more, never fewer, and never past the most.
-        for steps in 2...12 {
-            for photos in [true, false] {
-                let plain = RecipeCardFit.columns(
-                    steps: steps, width: padGridByStep.width, height: padGridByStep.height, photos: photos)
-                let held = RecipeCardFit.columns(
-                    steps: steps, width: padGridByStep.width, height: padGridByStep.height, photos: photos,
-                    ingredients: true)
-                #expect(held >= plain && held <= RecipeCardFit.maxColumns, "\(steps) steps: \(held) vs \(plain)")
-            }
-        }
-    }
-
-    @Test func aPhoneStillGetsNoMoreThanTwoColumnsWithIngredients() {
-        let area = RecipeCardFit.gridArea(screen: phone, stepsHoldIngredients: true)
-        let columns = RecipeCardFit.columns(
-            steps: 6, width: area.width, height: area.height, photos: true, ingredients: true)
-        #expect(columns <= 2)
     }
 
     /// Chicken Penne al Limone listed by step: its six steps' words and photos, plus each step's
@@ -313,66 +216,7 @@ struct RecipeCardFitTests {
         #expect(standard > RecipeCardFit.minScale)
     }
 
-    @Test func aStepsPhotoSitsBesideItsListOnlyInAWideBox() {
-        // An iPad on its side: three boxes across the steps' share of the screen.
-        let pad = RecipeCardFit.gridArea(screen: padLandscape, stepsHoldIngredients: true).width / 3
-        #expect(RecipeCardFit.photoBesideList(screenWidth: pad))
-        // A phone: two boxes across.
-        #expect(!RecipeCardFit.photoBesideList(screenWidth: phone.width / 2))
-        #expect(!RecipeCardFit.photoBesideList(screenWidth: 0))
-    }
-
     // MARK: A phone on its side (build 142)
-
-    // The steps' area on a phone on its side, inside the safe area and under the slim top bar:
-    // an iPhone 17 Pro Max (Dynamic Island on one side, the same inset kept on the other), a 17
-    // Pro, a 16e, and an iPhone SE.
-    private let phoneLandscapeWidths: [CGFloat] = [832, 750, 750, 667]
-
-    @Test func aPhoneOnItsSideShowsThreeOrFourColumns() {
-        for width in phoneLandscapeWidths {
-            for size in RecipeCardTextSize.allCases {
-                for steps in 4...8 {
-                    let columns = RecipeCardFit.phoneLandscapeColumns(steps: steps, width: width, factor: size.factor)
-                    #expect((3...4).contains(columns), "\(steps) steps, \(size), \(width) wide: \(columns)")
-                }
-            }
-        }
-    }
-
-    @Test func aPhoneOnItsSideMatchesTheColumnsToTheSteps() {
-        let width: CGFloat = 832
-        // Four where that saves a row; three where the rows are the same and three leaves fewer
-        // empty boxes.
-        let expected = [4: 4, 5: 3, 6: 3, 7: 4, 8: 4]
-        for (steps, columns) in expected {
-            #expect(RecipeCardFit.phoneLandscapeColumns(steps: steps, width: width) == columns, "\(steps) steps")
-        }
-    }
-
-    @Test func largerTextOnASidewaysPhoneKeepsThreeColumns() {
-        for steps in 4...8 {
-            #expect(RecipeCardFit.phoneLandscapeColumns(steps: steps, width: 832, factor: 1.2) == 3)
-            // An iPhone SE has room for three at Default and Larger.
-            for size in [RecipeCardTextSize.standard, .larger] {
-                #expect(RecipeCardFit.phoneLandscapeColumns(steps: steps, width: 667, factor: size.factor) == 3)
-            }
-        }
-        // Smaller text on a Pro Max: four where four saves a row.
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 8, width: 832, factor: 0.85) == 4)
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 6, width: 832, factor: 0.85) == 3)
-        // Smaller text on an SE fits four too.
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 8, width: 667, factor: 0.85) == 4)
-    }
-
-    @Test func aShortRecipeOnASidewaysPhoneGetsAColumnPerStep() {
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 1, width: 832) == 1)
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 2, width: 832) == 2)
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 3, width: 667, factor: 1.2) == 3)
-        // A recipe with no steps, or a zero width, never makes no columns.
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 0, width: 832) == 1)
-        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 6, width: 0) == 3)
-    }
 
     @Test func onlyAPhoneOnItsSideGetsTheSlimTopBar() {
         #expect(RecipeCardFit.slimTopBar(isPhone: true, width: 832, height: 330))
@@ -400,5 +244,179 @@ struct RecipeCardFitTests {
 
     @MainActor @Test func anIPadTurnsEveryWay() {
         #expect(PhoneOrientation.supported(isPad: true) == .all)
+    }
+
+    // MARK: The fixed grid (build 143)
+
+    // A phone on its side, under the slim top bar: an iPhone 17 Pro Max, and an iPhone SE.
+    private let phoneLandscape = CGSize(width: 832, height: 330)
+    private let seLandscape = CGSize(width: 667, height: 340)
+    // A 13-inch iPad on its side.
+    private let bigPadLandscape = CGSize(width: 1376, height: 960)
+
+    @Test func anythingOnItsSideHasThreeColumns() {
+        for screen in [padLandscape, bigPadLandscape, phoneLandscape, seLandscape] {
+            for steps in 3...12 {
+                #expect(
+                    RecipeCardFit.gridColumns(steps: steps, width: screen.width, height: screen.height) == 3,
+                    "\(screen), \(steps) steps")
+            }
+        }
+    }
+
+    @Test func anUprightIPadHasTwoColumnsAndAnUprightPhoneOne() {
+        for steps in 2...12 {
+            #expect(RecipeCardFit.gridColumns(steps: steps, width: padPortrait.width, height: padPortrait.height) == 2)
+            #expect(RecipeCardFit.gridColumns(steps: steps, width: phone.width, height: phone.height) == 1)
+        }
+    }
+
+    @Test func aShortRecipeHasAColumnPerStepAndNeverNone() {
+        #expect(RecipeCardFit.gridColumns(steps: 2, width: padLandscape.width, height: padLandscape.height) == 2)
+        #expect(RecipeCardFit.gridColumns(steps: 1, width: padLandscape.width, height: padLandscape.height) == 1)
+        #expect(RecipeCardFit.gridColumns(steps: 0, width: padLandscape.width, height: padLandscape.height) == 1)
+        #expect(RecipeCardFit.gridColumns(steps: 6, width: 0, height: 0) == 1)
+    }
+
+    @Test func theRowsHoldEveryStep() {
+        #expect(RecipeCardFit.gridRows(steps: 6, columns: 3) == 2)
+        #expect(RecipeCardFit.gridRows(steps: 7, columns: 3) == 3)
+        #expect(RecipeCardFit.gridRows(steps: 9, columns: 3) == 3)
+        #expect(RecipeCardFit.gridRows(steps: 5, columns: 2) == 3)
+        #expect(RecipeCardFit.gridRows(steps: 4, columns: 1) == 4)
+        #expect(RecipeCardFit.gridRows(steps: 0, columns: 3) == 1)
+        #expect(RecipeCardFit.gridRows(steps: 3, columns: 0) == 3)
+    }
+
+    @Test func onlyAnUprightPhoneScrolls() {
+        #expect(RecipeCardFit.gridFillsScreen(width: padLandscape.width, height: padLandscape.height))
+        #expect(RecipeCardFit.gridFillsScreen(width: padPortrait.width, height: padPortrait.height))
+        #expect(RecipeCardFit.gridFillsScreen(width: phoneLandscape.width, height: phoneLandscape.height))
+        #expect(!RecipeCardFit.gridFillsScreen(width: phone.width, height: phone.height))
+    }
+
+    @Test func everyBoxIsTheSameSizeAndTheGridFillsItsArea() {
+        let area = CGSize(width: 900, height: 700)
+        for (columns, rows) in [(3, 2), (3, 3), (2, 4), (1, 6)] {
+            let cell = RecipeCardFit.cellSize(area: area, columns: columns, rows: rows, spacing: 12)
+            let width = cell.width * CGFloat(columns) + 12 * CGFloat(columns - 1)
+            let height = cell.height * CGFloat(rows) + 12 * CGFloat(rows - 1)
+            #expect(abs(width - area.width) < 0.001, "\(columns)×\(rows): \(width)")
+            #expect(abs(height - area.height) < 0.001, "\(columns)×\(rows): \(height)")
+        }
+        let six = RecipeCardFit.cellSize(area: area, columns: 3, rows: 2, spacing: 12)
+        #expect(abs(six.width - 292) < 0.001 && abs(six.height - 344) < 0.001)
+        // Never no size.
+        let none = RecipeCardFit.cellSize(area: .zero, columns: 3, rows: 2, spacing: 12)
+        #expect(none.width >= 1 && none.height >= 1)
+    }
+
+    @Test func aStepThatSaysEveryAmountListsNamesOnly() {
+        let text = "Add 1 ½ cups penne and 2 Tbsp olive oil to the pot."
+        #expect(RecipeCardFit.textGivesEveryAmount(text, amounts: ["1 ½ cups", "2 Tbsp"]))
+        // An amount written with a no-break space, and one with no amount at all.
+        #expect(RecipeCardFit.textGivesEveryAmount(text, amounts: ["1\u{00A0}½ cups", nil, ""]))
+        #expect(RecipeCardFit.textGivesEveryAmount(text, amounts: []))
+        // One amount the text doesn't give keeps the amounts in the list.
+        #expect(!RecipeCardFit.textGivesEveryAmount(text, amounts: ["1 ½ cups", "1 tsp"]))
+        #expect(!RecipeCardFit.textGivesEveryAmount("Add the penne.", amounts: ["8 oz"]))
+    }
+
+    /// A box on the screen `width` by `cell` points: its step's text rewraps as the box's width in
+    /// the card's points changes with the scale (`words` is its area), under a number `header`
+    /// points tall, with `rows` points of ingredients that keep their height at any width.
+    private struct Box {
+        var words: CGFloat
+        var header: CGFloat = 28
+        var rows: CGFloat
+        var width: CGFloat = 300
+        var cell: CGFloat = 340
+
+        func text(_ scale: CGFloat) -> CGFloat { 24 + max(header, words * scale / width) }
+
+        func measure(_ scale: CGFloat) -> RecipeCardFit.GridMeasure {
+            let own = text(scale)
+            return .init(
+                scale: scale, text: own + 8 + min(rows, RecipeCardFit.listReserve), whole: own + 8 + rows)
+        }
+    }
+
+    private func settle(_ box: Box, factor: CGFloat = 1) -> (scale: CGFloat, passes: Int) {
+        var scale: CGFloat = 0.8
+        var previous: RecipeCardFit.GridMeasure?
+        for pass in 0..<16 {
+            let now = box.measure(scale)
+            if RecipeCardFit.isGridSettled(now, cell: box.cell, factor: factor) { return (scale, pass) }
+            let next = RecipeCardFit.nextGridScale(now, previous: previous, cell: box.cell, factor: factor)
+            previous = now
+            scale = next
+        }
+        return (scale, 16)
+    }
+
+    @Test func theTallestBoxSettlesWhereItJustFits() {
+        let box = Box(words: 60_000, rows: 160)
+        let (scale, passes) = settle(box)
+        let shown = box.measure(scale).whole * scale
+        let target = RecipeCardFit.target(available: box.cell)
+        #expect(passes < 10, "\(passes) passes")
+        #expect(shown <= target + 0.5 && shown >= target - 6, "\(shown) for \(target) at \(scale)")
+    }
+
+    @Test func aStepsTextIsNeverCut() {
+        for words in [CGFloat(20_000), 60_000, 120_000, 200_000] {
+            for rows in [CGFloat(0), 60, 200, 600] {
+                for size in RecipeCardTextSize.allCases {
+                    for cell in [CGFloat(140), 340, 460] {
+                        let box = Box(words: words, rows: rows, cell: cell)
+                        let (scale, _) = settle(box, factor: size.factor)
+                        let text = box.measure(scale).text * scale
+                        let fits = text <= RecipeCardFit.target(available: cell) + 0.5
+                        let atFloor = scale <= RecipeCardFit.minScale + 0.0001
+                        #expect(fits || atFloor, "\(words), \(rows) rows, \(size), \(cell): \(text) at \(scale)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func theTextSizeChangesTheGrid() {
+        // Ingredients long enough that Larger runs them past the box, where they scroll.
+        let box = Box(words: 60_000, rows: 160)
+        let sizes = RecipeCardTextSize.allCases.map { settle(box, factor: $0.factor).scale }
+        #expect(sizes[0] < sizes[1] && sizes[1] < sizes[2], "\(sizes)")
+        #expect(sizes[2] / sizes[0] > 1.15, "\(sizes)")
+        let larger = box.measure(sizes[2])
+        #expect(larger.whole * sizes[2] > box.cell, "Larger's ingredients run past the box")
+        #expect(larger.text * sizes[2] <= RecipeCardFit.target(available: box.cell) + 0.5)
+    }
+
+    @Test func aLongStepsTextSetsTheSize() {
+        // Larger would have this box bigger, but its text then wouldn't fit: it stops where the
+        // text just fits.
+        let box = Box(words: 150_000, rows: 30)
+        let (scale, _) = settle(box, factor: RecipeCardTextSize.larger.factor)
+        let text = box.measure(scale).text * scale
+        let target = RecipeCardFit.target(available: box.cell)
+        #expect(text <= target + 0.5 && text >= target - 6, "\(text) for \(target) at \(scale)")
+        #expect(scale < RecipeCardFit.maxScale * RecipeCardTextSize.larger.factor)
+    }
+
+    @Test func aStepTooLongForTheSmallestTextMakesEveryBoxTaller() {
+        let box = Box(words: 2_000_000, rows: 100, cell: 150)
+        let (scale, _) = settle(box)
+        #expect(abs(scale - RecipeCardFit.minScale) < 0.0001, "\(scale)")
+        let fitted = box.cell / scale
+        let tallest = box.measure(scale).text
+        #expect(RecipeCardFit.cellHeight(fitted: fitted, tallestText: tallest) == tallest)
+        #expect(RecipeCardFit.cellHeight(fitted: 500, tallestText: 300) == 500)
+    }
+
+    @Test func aShortStepIsNeverBlownUpPastItsSize() {
+        let box = Box(words: 5_000, rows: 0)
+        for size in RecipeCardTextSize.allCases {
+            let (scale, _) = settle(box, factor: size.factor)
+            #expect(abs(scale - RecipeCardFit.maxScale * size.factor) < 0.0001, "\(size): \(scale)")
+        }
     }
 }
