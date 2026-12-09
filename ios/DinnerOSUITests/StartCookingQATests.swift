@@ -452,9 +452,10 @@ final class StartCookingQATests: XCTestCase {
             problems.append("\(screen) didn’t open")
         }
 
-        // Signed out first, so the next test signs in to the shared test household, not this one.
-        signOut(app)
+        // Said before signing out, so a sign-out that goes wrong can't hide what this test found.
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        // Signed out, so the next test signs in to the shared test household, not this one.
+        signOut(app)
         app.terminate()
     }
 
