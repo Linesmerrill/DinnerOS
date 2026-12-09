@@ -552,6 +552,25 @@ struct QARecipeFixture {
             "Warm 6 tortillas. Fill with beef, then top with cilantro, crispy fried onions, and a squeeze of lime.",
         ])
 
+    /// Merrill's dinner on Dec 8 (build 137, iPad in landscape), cut down: step 1 cooks all the
+    /// rice with no amount in its words, a later step puts ⅓ cup of the cooked rice on each
+    /// tortilla, and the pork bowls later in the week use jasmine rice too. Step 2 heats the pan
+    /// with no time of its own. The steps are written for the test, in the meal kit's style.
+    static let poblanoBurritos = QARecipeFixture(
+        name: "Black Bean & Poblano Burritos", imageURL: photos + "61b0ce0f809c10443510ca79-4a350b59-b64de001.jpg",
+        ingredients: [
+            .init(name: "Jasmine Rice", quantity: 0.5, unit: "cup"),
+            .init(name: "Long Green Pepper", quantity: 1, unit: "unit"),
+            .init(name: "Black Beans", quantity: 1, unit: "unit"),
+            .init(name: "Flour Tortillas", quantity: 2, unit: "unit"),
+        ],
+        steps: [
+            "In a small pot, combine rice, ¾ cup water, and a big pinch of salt. Bring to a boil, then cover and cook until rice is tender, 15-18 minutes.",
+            "Heat a drizzle of oil in a large pan over medium-high heat. Add sliced poblano; cook until softened, 5-7 minutes. Stir in beans.",
+            "To the bottom third of each tortilla, add ⅓ cup rice in a line. Top with the filling and roll up.",
+            "Serve the burritos with remaining rice.",
+        ])
+
     /// The week's second dinner: the same cilantro, lime and crispy fried onions.
     static let sesamePorkBowls = QARecipeFixture(
         name: "Sesame-Soy Pork Bowls", imageURL: photos + "5fa06a5f20b9661c0d5e342f-9d881539-9859fadd.jpg",
