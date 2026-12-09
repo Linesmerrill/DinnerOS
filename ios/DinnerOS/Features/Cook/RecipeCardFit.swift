@@ -139,15 +139,6 @@ nonisolated enum RecipeCardFit {
         var shown: CGFloat { scale * contentHeight }
     }
 
-    /// Where to scroll after a pinch so the point under the fingers stays there: the card was
-    /// scrolled to `offset`, the fingers met at `anchor` on the screen, and the card grew `ratio`
-    /// times. Never past the card's top or left edge.
-    static func pinchOffset(offset: CGPoint, anchor: CGPoint, ratio: CGFloat) -> CGPoint {
-        CGPoint(
-            x: max(0, (offset.x + anchor.x) * ratio - anchor.x),
-            y: max(0, (offset.y + anchor.y) * ratio - anchor.y))
-    }
-
     /// Room kept under the card's last line, so it never sits on the screen's edge.
     static let bottomMargin: CGFloat = 12
 

@@ -277,26 +277,6 @@ struct RecipeCardFitTests {
         #expect(standard > RecipeCardFit.minScale)
     }
 
-    // MARK: Pinch
-
-    @Test func aPinchZoomsFromBetweenTheFingers() {
-        // Fingers at (600, 400) on an unscrolled card that doubles: that point stays under them.
-        let offset = RecipeCardFit.pinchOffset(offset: .zero, anchor: CGPoint(x: 600, y: 400), ratio: 2)
-        #expect(offset == CGPoint(x: 600, y: 400))
-        // Already scrolled: the card point under the fingers was (700, 450), now (1400, 900).
-        let scrolled = RecipeCardFit.pinchOffset(
-            offset: CGPoint(x: 100, y: 50), anchor: CGPoint(x: 600, y: 400), ratio: 2)
-        #expect(scrolled.x + 600 == 1_400 && scrolled.y + 400 == 900)
-    }
-
-    @Test func aPinchOutNeverScrollsPastTheCardsEdge() {
-        let offset = RecipeCardFit.pinchOffset(
-            offset: CGPoint(x: 50, y: 20), anchor: CGPoint(x: 600, y: 400), ratio: 0.5)
-        #expect(offset == .zero)
-        #expect(
-            RecipeCardFit.pinchOffset(offset: CGPoint(x: 30, y: 40), anchor: .zero, ratio: 1) == CGPoint(x: 30, y: 40))
-    }
-
     @Test func aStepsPhotoSitsBesideItsListOnlyInAWideBox() {
         // An iPad on its side: three boxes across the steps' share of the screen.
         let pad = RecipeCardFit.gridArea(screen: padLandscape, stepsHoldIngredients: true).width / 3

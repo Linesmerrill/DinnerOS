@@ -44,11 +44,6 @@ struct RecipeCardView: View {
     /// Hidden until its first fit, so it doesn't open at the wrong size and jump.
     @State private var hasFit = false
     @GestureState private var pinch: CGFloat = 1
-    /// Where the pinch's fingers first met the screen, to zoom from there.
-    @State private var pinchAnchor = CGPoint.zero
-    /// How far the card is scrolled, and the way to move it so a pinch keeps its point in place.
-    @State private var scrollOffset = CGPoint.zero
-    @State private var position = ScrollPosition(point: .zero)
 
     var body: some View {
         GeometryReader { geometry in
@@ -60,7 +55,7 @@ struct RecipeCardView: View {
                 steps: max(1, stepCount), width: area.width, height: area.height,
                 photos: showsPhotos && hasStepPhotos, ingredients: stepsHoldIngredients)
             let photoBeside = RecipeCardFit.photoBesideList(screenWidth: area.width / CGFloat(columns))
-            let shown = scale * zoom
+            let shown = scale * zoom * pinch
             let canvas = screen.width / scale
             ScrollView([.horizontal, .vertical]) {
                 card(width: canvas, beside: beside, columns: columns, photoBeside: photoBeside)
@@ -77,25 +72,12 @@ struct RecipeCardView: View {
                     }
                     .scaleEffect(shown, anchor: .topLeading)
                     .frame(
-                        width: screen.width * zoom, height: max(measured * shown, 1), alignment: .topLeading)
+                        width: screen.width * zoom * pinch, height: max(measured * shown, 1), alignment: .topLeading)
             }
             .scrollIndicators(zoom > 1 || measured * scale > screen.height + 1 ? .automatic : .hidden)
             .defaultScrollAnchor(.topLeading)
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
-            .scrollPosition($position)
-            .onScrollGeometryChange(for: CGPoint.self) {
-                $0.contentOffset
-            } action: { _, offset in
-                scrollOffset = offset
-            }
-            // While pinching, the screen grows or shrinks around the fingers; when they lift, the
-            // card is laid out at its new zoom and scrolled so the same point stays under them.
-            .scaleEffect(
-                pinch,
-                anchor: UnitPoint(
-                    x: pinchAnchor.x / max(1, screen.width), y: pinchAnchor.y / max(1, geometry.size.height))
-            )
-            .simultaneousGesture(magnify(screen: screen))
+            .simultaneousGesture(magnify)
             .opacity(hasFit ? 1 : 0)
             .onChange(of: screen) { _, new in restartFit(available: new.height) }
             .onChange(of: textSize) { restartFit(available: screen.height) }
@@ -146,21 +128,13 @@ struct RecipeCardView: View {
         refit(available: available)
     }
 
-    private func magnify(screen: CGSize) -> some Gesture {
+    private var magnify: some Gesture {
         MagnifyGesture()
             .updating($pinch) { value, state, _ in
                 state = min(max(value.magnification, 1 / zoom), 3 / zoom)
             }
-            .onChanged { value in
-                if pinchAnchor != value.startLocation { pinchAnchor = value.startLocation }
-            }
             .onEnded { value in
-                let new = min(max(zoom * value.magnification, 1), 3)
-                let offset = RecipeCardFit.pinchOffset(
-                    offset: scrollOffset, anchor: value.startLocation, ratio: new / zoom)
-                zoom = new
-                // Once the card has its new size, so the scroll isn't cut short by the old one.
-                Task { @MainActor in position.scrollTo(point: offset) }
+                zoom = min(max(zoom * value.magnification, 1), 3)
             }
     }
 
