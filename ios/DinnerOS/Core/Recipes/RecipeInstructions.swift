@@ -254,6 +254,10 @@ nonisolated extension InstructionStep {
     var spokenText: String {
         guard !segments.isEmpty else { return text }
         return segments.reduce(into: "") { spoken, segment in
+            if segment.isTimer, let timer = segment.timer {
+                spoken += " " + InstructionTimer.chipText(timer)
+                return
+            }
             switch (segment.isIngredient, segment.leftOut, segment.spicy) {
             case (true, true, _): spoken += String(localized: "\(segment.text) (skipped)")
             case (true, false, true): spoken += "spicy \(segment.text)"
@@ -271,6 +275,9 @@ nonisolated struct InstructionSegment: Decodable, Equatable, Sendable {
     enum Kind: String, Decodable, Sendable {
         case text
         case ingredient
+        /// A time the card didn't write, like the 5 minutes a pan heats: no words, only a timer
+        /// to tap (`timer`).
+        case timer
     }
 
     let kind: Kind
@@ -292,11 +299,15 @@ nonisolated struct InstructionSegment: Decodable, Equatable, Sendable {
     /// `amount` is this step's share of the ingredient ("1 tbsp" of the recipe's 3), as the card
     /// wrote it, rather than the whole amount.
     var part = false
+    /// On a `.timer` segment, the timer it stands for.
+    var timer: InstructionTimer? = nil
 
     var isIngredient: Bool { kind == .ingredient }
+    /// A timer with no words of its own; it never splits or joins text.
+    var isTimer: Bool { kind == .timer && timer != nil }
 
     private enum CodingKeys: String, CodingKey {
-        case kind, text, name, amount, spicy, substituted, leftOut, part
+        case kind, text, name, amount, spicy, substituted, leftOut, part, timer
         case ingredientID = "ingredientId"
         case specialtyID = "specialtyId"
         case specialtyName
@@ -334,6 +345,7 @@ nonisolated struct InstructionSegment: Decodable, Equatable, Sendable {
             specialtyName: container.decodeLenient(String.self, forKey: .specialtyName),
             leftOut: container.decodeLenientBool(forKey: .leftOut) ?? false)
         part = container.decodeLenientBool(forKey: .part) ?? false
+        timer = container.decodeLenient(InstructionTimer.self, forKey: .timer)
     }
 }
 

@@ -149,4 +149,27 @@ struct DSRestTextTests {
         let cut = DSRestText.fade(barTop: 680, usual: 24, blocks: [other, low])
         #expect(cut.solid <= 24)
     }
+
+    /// Shop's first run on an SE (build 137's QA): under the Walmart row, the Store Number header
+    /// and its field, read whole, left the fade solid over 24 points above the tab bar, a blank
+    /// band. Read by their text, the fade rests between the header and the field.
+    @Test func shopsFirstRunReadByItsTextLeavesNoBlankBand() {
+        let barTop: CGFloat = 584
+        let rows = [
+            DSRestText.Block(top: 455, bottom: 505, pitch: nil, kind: .whole),  // Walmart
+            DSRestText.Block(top: 515, bottom: 553, pitch: nil, kind: .whole),  // Store Number header
+            DSRestText.Block(top: 556, bottom: 600, pitch: nil, kind: .whole),  // its field
+        ]
+        let whole = DSRestText.fade(barTop: barTop, usual: DS.Size.tabBarScrimFade, blocks: rows)
+        #expect(whole.solid > 24)
+        let texts = [
+            DSRestText.Block(top: 466, bottom: 488, pitch: 22, kind: .head),
+            lines(1, from: 530),
+            lines(1, from: 571),
+        ]
+        let merged = DSRestText.merging(rows: rows, texts: texts)
+        #expect(merged.count == 3)
+        let read = DSRestText.fade(barTop: barTop, usual: DS.Size.tabBarScrimFade, blocks: merged)
+        #expect(read.solid <= 24)
+    }
 }

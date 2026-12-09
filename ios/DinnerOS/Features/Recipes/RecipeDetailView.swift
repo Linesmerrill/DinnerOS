@@ -31,6 +31,9 @@ struct RecipeDetailView: View {
     @State private var selections: [String: String] = [:]
     @State private var pairings = RecipePairings.empty
     @State private var stepsExpanded = false
+    /// The member opened or closed Cooking Steps on this page: it no longer opens by itself
+    /// (`openStepsWithRoom`).
+    @State private var stepsTouched = false
     /// The steps as the server renders them for `servings`, with the household's specialty
     /// choices applied. `nil` until they load, or when the server doesn't render them.
     @State private var instructions: RecipeInstructions?
@@ -267,7 +270,13 @@ struct RecipeDetailView: View {
                         if let recipe, !recipe.steps.isEmpty {
                             CookingStepsSection(
                                 steps: recipe.steps, instructions: instructions,
-                                chooseSpecialty: { _ in showsSpecialtySetup = true }, isExpanded: $stepsExpanded
+                                chooseSpecialty: { _ in showsSpecialtySetup = true },
+                                isExpanded: Binding(
+                                    get: { stepsExpanded },
+                                    set: {
+                                        stepsTouched = true
+                                        stepsExpanded = $0
+                                    })
                             )
                             .recipeColumn()
                         }
@@ -474,11 +483,7 @@ struct RecipeDetailView: View {
             Color.clear.frame(width: 1, height: 1)
                 .qaMarker(
                     "qa.recipeTabStart",
-                    label:
-                        "rest \(Int(restScrolled)) top \(Int(pinTop)) zone \(snapZone.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "none") "
-                        + "filler \(Int(sectionsMinHeight)) sections \(Int(sectionsHeight)) visible \(Int(visibleHeight)) "
-                        + "pending \(shortTabPending) atTop \(shortTabAtTop) heading \(shortTabHeadingTop)",
-                    isShown: true
+                    label: tabStartNote, isShown: true
                 )
                 .allowsHitTesting(false)
         }
@@ -509,7 +514,10 @@ struct RecipeDetailView: View {
                 withAnimation(.snappy) { restScrolled = offset + scroll.top }
             }
             if pinTop != scroll.top { pinTop = scroll.top }
-            if visibleHeight != scroll.visibleHeight { visibleHeight = scroll.visibleHeight }
+            if visibleHeight != scroll.visibleHeight {
+                visibleHeight = scroll.visibleHeight
+                openStepsWithRoom()
+            }
             if bottomInset != scroll.bottom { bottomInset = scroll.bottom }
             // A gap between showing and hiding the bar, so a page resting near the line
             // can't flip it on and off: the bar changes the layout, which moves the line.
@@ -598,7 +606,10 @@ struct RecipeDetailView: View {
         // page's top instead: pinned, the room the page adds under it to let
         // the picker pin showed as a blank band above Start Cooking (Hark's build 136 review,
         // item 8: 220 pt on the Duo). Read once the new tab has laid out.
-        .onChange(of: sectionsHeight) { startShortTab() }
+        .onChange(of: sectionsHeight) {
+            startShortTab()
+            openStepsWithRoom()
+        }
         .recipeDeletion($deleting, isPlanned: { _ in !plannedEntries.isEmpty }) { dismiss() }
         .fullScreenCover(isPresented: $showsCooking) {
             CookingView(start: cookMeal, meals: weekMeals)
@@ -766,6 +777,27 @@ struct RecipeDetailView: View {
             shapes: rest.rows.map(IngredientPeek.Shape.init),
             restSpan: rest.barTop - rest.restLine,
             topSpan: ingredientHeaderBottom.map { rest.barTop - ($0 - floorScrolled) })
+    }
+
+    /// Where a short tab started, for the UI tests' log (`qa.recipeTabStart`).
+    private var tabStartNote: String {
+        let zone = snapZone.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "none"
+        return "rest \(Int(restScrolled)) top \(Int(pinTop)) zone \(zone) "
+            + "filler \(Int(sectionsMinHeight)) sections \(Int(sectionsHeight)) visible \(Int(visibleHeight)) "
+            + "pending \(shortTabPending) atTop \(shortTabAtTop) heading \(shortTabHeadingTop) steps \(stepsExpanded)"
+    }
+
+    /// A page that fits on the screen with room to spare under it (a short tab on a tall iPad)
+    /// opens its Cooking Steps there, until the member opens or closes them: closed, the room
+    /// showed as a blank band of 118 to 325 points above Start Cooking (build 137's QA, iPad
+    /// portrait, Nutrition).
+    private func openStepsWithRoom() {
+        guard !stepsExpanded, !stepsTouched, let recipe, !recipe.steps.isEmpty,
+            RecipeDetailHeader.opensSteps(
+                sectionsTop: pickerContentTop, sectionsHeight: sectionsHeight,
+                bottomPadding: Self.bottomPadding + endExtra, visibleHeight: visibleHeight)
+        else { return }
+        stepsExpanded = true
     }
 
     /// A newly picked tab too short to pin the picker starts at the page's top
@@ -1688,6 +1720,21 @@ enum RecipeDetailHeader {
     /// rests past the zone's start. Pinned, the filler showed as a blank band above the bottom
     /// bar (Hark's build 136 review, item 8). Not the zone's start: there an SE's bar comes and
     /// goes, the zone moves with it, and the page settled back on the pin.
+    /// Whether a page whose picker and sections start `sectionsTop` down its content, are
+    /// `sectionsHeight` tall and keep `bottomPadding` under them fits in `visibleHeight` with more
+    /// than `spareToOpenSteps` left blank under it: then its Cooking Steps open to fill it.
+    nonisolated static func opensSteps(
+        sectionsTop: CGFloat, sectionsHeight: CGFloat, bottomPadding: CGFloat, visibleHeight: CGFloat
+    ) -> Bool {
+        guard visibleHeight > 0, sectionsHeight > 0 else { return false }
+        let spare = visibleHeight - (sectionsTop + sectionsHeight + bottomPadding)
+        return spare > spareToOpenSteps
+    }
+
+    /// The room under a page that fits on the screen past which its Cooking Steps open
+    /// (`opensSteps`): with the bottom padding under it, about a row and a half of blank.
+    nonisolated static let spareToOpenSteps: CGFloat = 60
+
     nonisolated static func shortTabStartsAtTop(offset: CGFloat, zone: ClosedRange<CGFloat>?, filler: CGFloat) -> Bool {
         guard let zone, filler > 0.5 else { return false }
         return offset > zone.lowerBound + 0.5

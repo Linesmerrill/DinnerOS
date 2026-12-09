@@ -26,6 +26,10 @@ struct InstructionStepText: View {
                 case .prose(let segments):
                     composed(segments, timersBefore: run.timersBefore)
                         .fixedSize(horizontal: false, vertical: true)
+                        // Each line rests whole above the recipe page's bottom fade or under
+                        // it: a page that opens its steps by itself (an iPad in portrait) left
+                        // "1 cup tomatoes" half faded (build 138's QA).
+                        .dsRestText(.lines, font: .body)
                 case .list(let lead, let items):
                     StepIngredientGroup(
                         lead: composed(lead, timersBefore: run.timersBefore),
@@ -89,7 +93,13 @@ struct InstructionStepText: View {
         var timerIndex = timersBefore
         let names = step.segments.filter(\.isIngredient).map { $0.name ?? $0.text }
         for segment in segments {
-            if segment.isIngredient {
+            if segment.isTimer {
+                // A time the card didn't write (a pan heating): a timer to tap on the cooking
+                // screen, never words in the step.
+                if showsTimers, let timer = segment.timer {
+                    text = text + CookTimerText.chip(timer, step: step.index)
+                }
+            } else if segment.isIngredient {
                 text = text + Self.text(for: segment)
             } else if showsTimers {
                 // A time is named for what the sentence is cooking: "…breaking up meat, until
@@ -151,11 +161,13 @@ struct StepIngredientGroup: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             lead
                 .fixedSize(horizontal: false, vertical: true)
+                .dsRestText(.lines, font: .body)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 ForEach(items.indices, id: \.self) { i in
                     items[i]
                         .fixedSize(horizontal: false, vertical: true)
+                        .dsRestText(.lines, font: .body)
                 }
             }
             .padding(.leading, DS.Space.m)
