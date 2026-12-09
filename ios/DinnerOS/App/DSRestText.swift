@@ -173,6 +173,7 @@ extension EnvironmentValues {
 private struct DSRestTextModifier: ViewModifier {
     let kind: DSRestText.Kind
     let font: Font?
+    let marked: Bool
     @Environment(\.dsRestTextFrames) private var frames
     @State private var id = UUID()
     @State private var pitch: CGFloat?
@@ -226,15 +227,22 @@ private struct DSRestTextModifier: ViewModifier {
             }
             .onDisappear { frames?.set(id, nil) }
             .qaMarker(
-                DSRestText.markerID, label: DSRestText.label(kind: kind, pitch: pitch), isShown: true, behind: true)
+                DSRestText.markerID, label: DSRestText.label(kind: kind, pitch: pitch), isShown: marked, behind: true)
     }
 }
 
 extension View {
     /// Reports this text (`kind`, set in `font`) to the page's bottom fade (`DSRestText`), so at
     /// rest the fade never lies part way over one of its lines.
-    func dsRestText(_ kind: DSRestText.Kind = .lines, font: Font? = nil) -> some View {
-        modifier(DSRestTextModifier(kind: kind, font: font))
+    ///
+    /// `inCombinedElement`: the text sits inside a row read as one element
+    /// (`accessibilityElement(children: .combine)`). It reports to the fade but shows no marker to
+    /// the UI tests, whose label would join the row's own: Shop's "Salsa, ..." row read "head 22.0,
+    /// Salsa, ...", and the test that finds it by its name lost it (build 137).
+    func dsRestText(_ kind: DSRestText.Kind = .lines, font: Font? = nil, inCombinedElement: Bool = false)
+        -> some View
+    {
+        modifier(DSRestTextModifier(kind: kind, font: font, marked: !inCombinedElement))
     }
 }
 

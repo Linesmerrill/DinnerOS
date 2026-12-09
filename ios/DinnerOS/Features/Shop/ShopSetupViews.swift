@@ -52,9 +52,11 @@ struct ShopSetupView: View {
                 VStack(spacing: DS.Space.m) {
                     Text("Send This Week’s List to \(storeName)")
                         .font(DS.Typography.title)
+                        .dsRestText(.lines, font: DS.Typography.title, inCombinedElement: true)
                     Text(introText)
                         .font(DS.Typography.subheadline)
                         .foregroundStyle(DS.Colors.secondaryText)
+                        .dsRestText(.lines, font: DS.Typography.subheadline, inCombinedElement: true)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -81,6 +83,7 @@ struct ShopSetupView: View {
                 Section {
                     Text("Ask a household admin or member to set up shopping.")
                         .foregroundStyle(DS.Colors.secondaryText)
+                        .dsRestText(.lines, font: .body)
                 }
             }
             Section {
@@ -89,7 +92,9 @@ struct ShopSetupView: View {
                 Text(
                     shopping.kroger == nil && shopping.instacart == nil
                         ? "Walmart is the only store we can send a list to today. Tell us where else you shop."
-                        : "Tell us where else you shop.")
+                        : "Tell us where else you shop."
+                )
+                .dsRestText(.lines, font: .footnote)
             }
         }
         .dsReadableForm()
@@ -178,6 +183,7 @@ struct ShopStoreFields: View {
                                     .foregroundStyle(DS.Colors.secondaryText)
                             }
                         }
+                        .dsRestText(.head, font: .body, inCombinedElement: true)
                         Spacer()
                         if selected {
                             Image(systemName: "checkmark")
@@ -200,11 +206,14 @@ struct ShopStoreFields: View {
             }
         } header: {
             Text("Store")
+                .dsRestText(.lines, font: .headline)
         } footer: {
             if !choice.isKroger, !choice.isInstacart, shopping.walmart?.affiliateTracked == true {
                 Text(
                     ShoppingText.affiliateDisclosure(
-                        shopping.walmart?.affiliateDisclosure, appName: configuration.displayName))
+                        shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                )
+                .dsRestText(.lines, font: .footnote)
             }
         }
         if choice.isKroger {
@@ -805,6 +814,7 @@ struct WalmartStoreNumberSection: View {
         Section {
             // "Optional" is in the footer, so it isn't said twice (build 121).
             TextField("Store Number", text: $storeNumber, prompt: Text("For example, 1234"))
+                .dsRestText(.lines, font: .body)
                 .keyboardType(.numberPad)
                 .keyboardDoneButton()
                 .disabled(!isEditable)
@@ -813,15 +823,19 @@ struct WalmartStoreNumberSection: View {
             }
         } header: {
             Text("Store Number")
+                .dsRestText(.lines, font: .headline)
         } footer: {
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 Text(
                     "Optional. Your cart uses this store for pickup and delivery. Leave it empty to let Walmart choose."
                 )
+                .dsRestText(.lines, font: .footnote)
                 if showsCommission {
                     Text(
                         ShoppingText.affiliateDisclosure(
-                            shopping.walmart?.affiliateDisclosure, appName: configuration.displayName))
+                            shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                    )
+                    .dsRestText(.lines, font: .footnote)
                 }
             }
         }
@@ -831,10 +845,12 @@ struct WalmartStoreNumberSection: View {
                 StoreFinderZIPRow(finder: finder, isEditable: isEditable, find: find, locate: locate)
             } header: {
                 Text("Find Your Store Number")
+                    .dsRestText(.lines, font: .headline)
             } footer: {
                 Text(
                     "Opens Walmart’s store finder. The number is on the store’s page, in its web address (walmart.com/store/1234), and near the top of your receipt (ST# 1234)."
                 )
+                .dsRestText(.lines, font: .footnote)
             }
             .onAppear {
                 guard !didStart else { return }

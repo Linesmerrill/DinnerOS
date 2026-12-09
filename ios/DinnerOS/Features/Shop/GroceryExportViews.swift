@@ -298,6 +298,7 @@ struct SendListSection: View {
         } footer: {
             if let footer {
                 Text(footer)
+                    .dsRestText(.lines, font: .footnote)
             }
         }
     }

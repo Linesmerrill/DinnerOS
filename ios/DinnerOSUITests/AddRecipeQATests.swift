@@ -215,8 +215,15 @@ final class AddRecipeQATests: XCTestCase {
         calories.tap()
         calories.typeText("180")
         app.buttons["Done"].firstMatch.tap()
-        app.buttons["More Nutrition"].tap()
+        // Shown before it's tapped, as a person would: with the keyboard gone the form goes back
+        // to where it was before Calories was typed in, and on the Duo's cover screen that left
+        // More Nutrition under the Save bar, where the tap landed on the bar (build 137).
+        XCTAssertTrue(waitGone(app.keyboards.firstMatch), "Done didn’t put the keyboard away in Calories")
+        let moreNutrition = app.buttons["More Nutrition"]
+        reveal(moreNutrition, in: app)
+        moreNutrition.tap()
         let sugar = app.textFields["Sugar"]
+        XCTAssertTrue(sugar.waitForExistence(timeout: 5), "More Nutrition didn’t show Sugar")
         reveal(sugar, in: app)
         sugar.tap()
         sugar.typeText("14")

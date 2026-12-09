@@ -169,8 +169,11 @@ struct ShopView: View {
                     rowMenu: $rowMenu, choose: { choice = $0 }, openStoreSetup: { isEditingStore = true },
                     openWeekCost: { weekCostSheet = $0 }, openPrep: { isShowingPrep = true })
             } else {
+                // Read by its text, not its whole rows and headers: a whole Store Number header
+                // under the fade turned 30 to 65 points above the bar solid, a blank band (build
+                // 137's QA, the first run on an SE and an iPad on its side).
                 ShopSetupView()
-                    .dsRestingTabBarEdge(DS.Colors.groupedBackground)
+                    .dsRestingTabBarEdge(DS.Colors.groupedBackground, readsRowText: true)
             }
         }
     }
@@ -987,7 +990,7 @@ struct NeedsProductRow: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .dsRestText(.head, font: .body)
+        .dsRestText(.head, font: .body, inCombinedElement: true)
     }
 
     /// The name and amount beside the buttons on a phone, each wanting the width that keeps it
@@ -1005,7 +1008,7 @@ struct NeedsProductRow: View {
                 }
             }
         }
-        .dsRestText(.head, font: .body)
+        .dsRestText(.head, font: .body, inCombinedElement: true)
     }
 
     /// What else it's called and which meals it's for.
@@ -1087,7 +1090,7 @@ private struct NeedsDecisionRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .dsRestText(.head, font: .headline)
+            .dsRestText(.head, font: .headline, inCombinedElement: true)
             .accessibilityElement(children: .combine)
             if canChoose {
                 let layout =
@@ -1342,7 +1345,7 @@ private struct ReadyLineRow: View {
                     .foregroundStyle(.tint)
             }
         }
-        .dsRestText(.head, font: .headline)
+        .dsRestText(.head, font: .headline, inCombinedElement: true)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1367,7 +1370,7 @@ private struct SharedLineRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            .dsRestText(.head, font: .body)
+            .dsRestText(.head, font: .body, inCombinedElement: true)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if isWorking {
@@ -1416,7 +1419,7 @@ private struct LeftOutShopRow: View {
                 .foregroundStyle(.secondary)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            .dsRestText(.head, font: .body)
+            .dsRestText(.head, font: .body, inCombinedElement: true)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(row.name), skipped. \(text)")
             Spacer(minLength: 0)
@@ -1477,7 +1480,7 @@ private struct ShopComponentHeader: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                .dsRestText(.head, font: .subheadline.weight(.semibold))
+                .dsRestText(.head, font: .subheadline.weight(.semibold), inCombinedElement: true)
             } icon: {
                 Image(systemName: "square.stack.3d.up")
                     .font(.subheadline.weight(.semibold))

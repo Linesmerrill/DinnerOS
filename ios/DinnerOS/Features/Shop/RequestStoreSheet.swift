@@ -449,6 +449,7 @@ struct RequestStoreRow: View {
         if shopping.isCatalogAvailable, shopping.canRequestStore {
             Button(action: open) {
                 Label("Don’t See Your Store?", systemImage: "questionmark.circle")
+                    .dsRestText(.head, font: .body, inCombinedElement: true)
             }
             .accessibilityHint("Asks us to add a store")
         }
