@@ -226,7 +226,8 @@ final class RecipeCardQATests: XCTestCase {
                 return nil
             }
             print("QA-NOTE: \(name): Step 1’s text \(text.frame), first ingredient “\(row.label)” \(row.frame)")
-            snap(app, "Cooking › Recipe Card › \(name) text")
+            // Default is the card as it opens, shot already (“Cooking › Recipe Card…”).
+            if name != "Default" { snap(app, "Cooking › Recipe Card › \(name) text") }
             return (text.frame.height, row.frame.height)
         }
         let smaller = sizes("Smaller")
