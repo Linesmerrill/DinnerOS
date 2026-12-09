@@ -179,8 +179,10 @@ struct CookingView: View {
         }
         ToolbarItem(placement: .topBarLeading) { helpButton }
         // On iPhone Duo's cover screen the top bar hides as the page scrolls, taking
-        // Done with it, so Done sits beside the dish's name there instead (build 122).
-        if !hasSideColumn {
+        // Done with it, so Done sits beside the dish's name there instead (build 122). The
+        // recipe card has no such spot, so it keeps Done in the bar (build 142: the Duo's card
+        // had no way out).
+        if !hasSideColumn || stepsView == .card {
             ToolbarItem(placement: .confirmationAction) { doneButton }
         }
     }

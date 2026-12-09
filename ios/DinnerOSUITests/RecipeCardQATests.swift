@@ -277,6 +277,7 @@ final class RecipeCardQATests: XCTestCase {
                 problems.append("The recipe card didn’t open again")
             }
         }
+        problems += checkDoneLeavesTheCard(in: app)
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         closeCooking(app)
         signOut(app)
@@ -533,6 +534,23 @@ final class RecipeCardQATests: XCTestCase {
         // Not started: a timer left running rings over later checks.
         dismissPopover(app)
         _ = waitGone(startTimer, timeout: 5)
+        return []
+    }
+
+    /// Done shows on the card and can be tapped, on every device, and it leaves the cooking
+    /// screen. iPhone Duo's cover screen once hid it, as Step by Step has its own Done beside the
+    /// dish's name there and the card has none (build 141's matrix).
+    @MainActor
+    private func checkDoneLeavesTheCard(in app: XCUIApplication) -> [String] {
+        let card = app.descendants(matching: .any)[Self.cardID].firstMatch
+        guard card.exists else { return ["The recipe card isn’t showing to check its Done"] }
+        let done = app.buttons["Done"].firstMatch
+        guard done.waitForExistence(timeout: 5) else { return ["The recipe card has no Done"] }
+        guard done.isHittable else { return ["The recipe card’s Done can’t be tapped: \(done.frame)"] }
+        done.tap()
+        if !waitGone(app.buttons["How the Cooking Screen Works"].firstMatch, timeout: 5) {
+            return ["Done on the recipe card didn’t leave the cooking screen"]
+        }
         return []
     }
 
