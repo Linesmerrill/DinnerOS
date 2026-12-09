@@ -425,7 +425,6 @@ struct RecipeCardView: View {
         let tallest = stepCells.map { textNeed($0, listed: listed) }.max() ?? 0
         let height: CGFloat? =
             plan.fills ? RecipeCardFit.cellHeight(fitted: plan.cell.height, tallestText: tallest) : nil
-        let laidOutAt = plan.scale
         return VStack(alignment: .leading, spacing: plan.spacing) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: plan.spacing) {
@@ -437,11 +436,12 @@ struct RecipeCardView: View {
         }
         .frame(width: plan.gridWidth, alignment: .topLeading)
         // Its width changes with every new scale, so every pass is read, even one where no step's
-        // height changed.
+        // height changed. The scale is read as the action runs: a value kept from when the view was
+        // first made stayed the first scale, and the fit stopped after one guess.
         .onGeometryChange(for: CGSize.self) {
             $0.size
         } action: { _ in
-            measuredAt = laidOutAt
+            measuredAt = scale
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(RecipeCardIDs.grid)
@@ -515,6 +515,8 @@ struct RecipeCardView: View {
                     isCurrent ? DS.Colors.accent : DS.Colors.cardStroke.opacity(0.4), lineWidth: isCurrent ? 2 : 1)
         }
         .opacity(current == nil || isCurrent ? 1 : 0.6)
+        // Split, the box holds its parts; otherwise it's one element already (`CookStepTap`).
+        .accessibilityElement(children: split ? .contain : .combine)
         .accessibilityIdentifier(RecipeCardIDs.step(cell.index))
     }
 
