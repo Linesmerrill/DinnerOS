@@ -269,6 +269,24 @@ struct RecipeCardFitTests {
         }
     }
 
+    /// A card settled at one size moves when another is picked: a short card at its largest goes
+    /// down for Smaller, and a long card at its smallest goes up for Larger (build 140 on a phone:
+    /// both counted as settled and stayed put).
+    @Test func aSettledCardMovesWhenTheSizeChanges() {
+        let short = RecipeCardFit.Measure(scale: RecipeCardFit.maxScale, contentHeight: 300)
+        #expect(RecipeCardFit.isSettled(short, available: 780))
+        #expect(!RecipeCardFit.isSettled(short, available: 780, factor: RecipeCardTextSize.smaller.factor))
+        #expect(
+            RecipeCardFit.nextScale(short, available: 780, factor: RecipeCardTextSize.smaller.factor)
+                < RecipeCardFit.maxScale)
+        let long = RecipeCardFit.Measure(scale: RecipeCardFit.minScale, contentHeight: 9_000)
+        #expect(RecipeCardFit.isSettled(long, available: 780))
+        #expect(!RecipeCardFit.isSettled(long, available: 780, factor: RecipeCardTextSize.larger.factor))
+        #expect(
+            RecipeCardFit.nextScale(long, available: 780, factor: RecipeCardTextSize.larger.factor)
+                > RecipeCardFit.minScale)
+    }
+
     @Test func aLongGroupedRecipeStopsAtAReadableSizeAndScrolls() {
         // Twenty steps' worth of rows: too tall at the smallest readable size, so it scrolls.
         let rows: CGFloat = 2_400

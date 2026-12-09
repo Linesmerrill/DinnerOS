@@ -176,8 +176,10 @@ nonisolated enum RecipeCardFit {
     static func isSettled(_ now: Measure, available: CGFloat, factor: CGFloat = 1) -> Bool {
         let target = target(available: available, factor: factor)
         if now.shown <= target + 0.5 && now.shown >= target - 6 { return true }
-        if now.scale <= minScale * factor + 0.0001 && now.shown > target { return true }
-        if now.scale >= maxScale * factor - 0.0001 && now.shown < target { return true }
+        // At a bound, not past it: a card at Default's scale is past Smaller's largest or
+        // Larger's smallest, and counting that as settled kept every size the same (build 140).
+        if abs(now.scale - minScale * factor) < 0.0001 && now.shown > target { return true }
+        if abs(now.scale - maxScale * factor) < 0.0001 && now.shown < target { return true }
         return false
     }
 }
