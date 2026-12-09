@@ -323,6 +323,12 @@ struct QAOwnHousehold {
         return try XCTUnwrap(id, "\(recipe.name) wasn’t imported")
     }
 
+    /// Saves the person's own note on a recipe (My Notes), as typing it on the cooking screen does.
+    func saveNote(recipeID: String, text: String) async throws {
+        _ = try await Self.call(
+            "PUT", "households/\(householdID)/recipes/\(recipeID)/note", token: token, body: ["text": text])
+    }
+
     /// Several meal-kit recipes with their whole ingredient lists and steps, in one import, as
     /// `importRecipe` brings one. Returns name → id.
     func importRecipes(_ recipes: [QARecipeFixture]) async throws -> [String: String] {
