@@ -445,8 +445,16 @@ struct RequestStoreRow: View {
 
     @Environment(ShoppingStore.self) private var shopping
 
+    /// Whether the row shows. A list leaves out the row's section when it doesn't: an empty
+    /// section kept a blank row at the end of Shop's first run, which the tab bar's fade could
+    /// only hide behind a 30 pt blank band (build 137's QA, an iPad on its side).
+    @MainActor
+    static func isShown(_ shopping: ShoppingStore) -> Bool {
+        shopping.isCatalogAvailable && shopping.canRequestStore
+    }
+
     var body: some View {
-        if shopping.isCatalogAvailable, shopping.canRequestStore {
+        if Self.isShown(shopping) {
             Button(action: open) {
                 Label("Don’t See Your Store?", systemImage: "questionmark.circle")
                     .dsRestText(.head, font: .body, inCombinedElement: true)

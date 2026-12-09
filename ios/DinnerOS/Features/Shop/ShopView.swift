@@ -310,8 +310,10 @@ private struct ShopWeekList: View {
                     sections(proposal)
                 }
             }
-            Section {
-                RequestStoreRow { isRequestingStore = true }
+            if RequestStoreRow.isShown(shopping) {
+                Section {
+                    RequestStoreRow { isRequestingStore = true }
+                }
             }
         }
         // Clear of the Open in Walmart bar's short fade, so the last row comes out of it whole.

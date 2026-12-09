@@ -74,7 +74,13 @@ struct ShopSetupView: View {
             // review item 8, build 122), and a form scrolled to its end still opened that way.
             if shopping.canEdit {
                 Section {
+                    // Read by the button itself, a little lower in its row: on an iPad on its
+                    // side the row's top sat 32 points over the tab bar's edge, and the fade
+                    // hid the whole button behind a 30 pt blank band (build 137's QA). Its
+                    // capsule still reads whole or not at all.
                     useStoreButton
+                        .dsRestText(.whole)
+                        .padding(.top, DS.Space.m)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
@@ -86,15 +92,17 @@ struct ShopSetupView: View {
                         .dsRestText(.lines, font: .body)
                 }
             }
-            Section {
-                RequestStoreRow { isRequestingStore = true }
-            } footer: {
-                Text(
-                    shopping.kroger == nil && shopping.instacart == nil
-                        ? "Walmart is the only store we can send a list to today. Tell us where else you shop."
-                        : "Tell us where else you shop."
-                )
-                .dsRestText(.lines, font: .footnote)
+            if RequestStoreRow.isShown(shopping) {
+                Section {
+                    RequestStoreRow { isRequestingStore = true }
+                } footer: {
+                    Text(
+                        shopping.kroger == nil && shopping.instacart == nil
+                            ? "Walmart is the only store we can send a list to today. Tell us where else you shop."
+                            : "Tell us where else you shop."
+                    )
+                    .dsRestText(.lines, font: .footnote)
+                }
             }
         }
         .dsReadableForm()
