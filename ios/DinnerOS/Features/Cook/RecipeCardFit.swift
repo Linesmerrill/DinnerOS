@@ -159,9 +159,13 @@ nonisolated enum RecipeCardFit {
             Measure(scale: now.scale, contentHeight: now.whole),
             previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.whole) }, available: cell,
             factor: factor)
+        guard now.scale > 0, now.text > 0, cell > 0 else { return whole }
+        // Where the text just fits its box, at any text size: Larger may take a short step's
+        // text past the default's largest.
         let text = nextScale(
             Measure(scale: now.scale, contentHeight: now.text),
-            previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.text) }, available: cell)
+            previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.text) },
+            target: target(available: cell), lower: minScale, upper: maxScale * max(factor, 1))
         return min(whole, text)
     }
 
@@ -213,14 +217,22 @@ nonisolated enum RecipeCardFit {
         _ now: Measure, previous: Measure? = nil, available: CGFloat, factor: CGFloat = 1
     ) -> CGFloat {
         guard now.scale > 0, now.contentHeight > 0, available > 0 else { return now.scale }
-        let target = target(available: available, factor: factor)
+        return nextScale(
+            now, previous: previous, target: target(available: available, factor: factor),
+            lower: minScale * factor, upper: maxScale * factor)
+    }
+
+    /// The guess itself: toward `target` on the screen, between `lower` and `upper`.
+    private static func nextScale(
+        _ now: Measure, previous: Measure?, target: CGFloat, lower: CGFloat, upper: CGFloat
+    ) -> CGFloat {
         var next = (now.scale * target / now.contentHeight).squareRoot()
         if let previous, abs(previous.scale - now.scale) > 0.0005, abs(previous.shown - now.shown) > 0.01 {
             let slope = (now.shown - previous.shown) / (now.scale - previous.scale)
             if slope > 0 { next = now.scale + (target - now.shown) / slope }
         }
         next = min(max(next, now.scale * 0.6), now.scale * 1.4)
-        return min(max(next, minScale * factor), maxScale * factor)
+        return min(max(next, lower), upper)
     }
 
     /// Whether the card is done fitting: it shows within a few points under its target, or it's
