@@ -1218,7 +1218,9 @@ struct CookStepTap: ViewModifier {
                     withAnimation(.easeOut(duration: 0.2)) { session.tapStep(index, recipe: dish.recipe.id) }
                 }
             )
-            .accessibilityElement(children: .combine)
+            // A part of a split step keeps its own pieces, so a time in its text stays a link of
+            // its own to tap: combined inside the split box, the card's times had none.
+            .accessibilityElement(children: opensTimers ? .combine : .contain)
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityHint(Text(isCurrent ? "Tap to clear" : "Marks this as the step you’re on"))
     }

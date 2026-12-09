@@ -265,19 +265,20 @@ final class RecipeCardQATests: XCTestCase {
     /// A time in a step's text opens its timer setup, which is closed again without starting it.
     @MainActor
     private func checkATimerOpens(in app: XCUIApplication, shot: String?) -> [String] {
-        // Some of a step's times report no frame (SwiftUI's links in scaled text), so the first
-        // one that has one.
+        // Some of a step's times report no frame, or one off to the side where the text wraps
+        // (SwiftUI's links in scaled text), so each one that has a frame is tried in turn.
         let links = app.links.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinneros-timer"))
         _ = links.firstMatch.waitForExistence(timeout: 5)
-        guard let timer = links.allElementsBoundByIndex.first(where: { !$0.frame.isEmpty && $0.isHittable }) else {
-            return ["The recipe card has no time to tap"]
-        }
-        print("QA-NOTE: tapping the time “\(timer.label)” at \(timer.frame)")
-        timer.tap()
+        let candidates = links.allElementsBoundByIndex.filter { !$0.frame.isEmpty && $0.isHittable }
+        guard !candidates.isEmpty else { return ["The recipe card has no time to tap"] }
         let startTimer = app.buttons["Start Timer"].firstMatch
-        guard startTimer.waitForExistence(timeout: 5) else {
-            return ["Tapping a time on the recipe card didn’t open its timer"]
+        var opened = false
+        for timer in candidates.prefix(5) where !opened {
+            print("QA-NOTE: tapping the time “\(timer.label)” at \(timer.frame)")
+            timer.tap()
+            opened = startTimer.waitForExistence(timeout: 3)
         }
+        guard opened else { return ["Tapping a time on the recipe card didn’t open its timer"] }
         if let shot { snap(app, shot) }
         // Not started: a timer left running rings over later checks.
         dismissPopover(app)
