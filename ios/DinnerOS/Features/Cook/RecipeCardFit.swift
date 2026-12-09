@@ -83,6 +83,30 @@ nonisolated enum RecipeCardFit {
     /// The narrowest a step's column may be on the screen, so a phone gets one or two.
     static let minColumnWidth: CGFloat = 170
 
+    /// Whether the card has a slim top bar for the dish and what's listed with it, so the steps
+    /// get the whole screen: a phone on its side, where the height is short (build 142).
+    static func slimTopBar(isPhone: Bool, width: CGFloat, height: CGFloat) -> Bool {
+        isPhone && width > height
+    }
+
+    /// The narrowest a step's column may be on a phone on its side, at the default text size.
+    static let phoneLandscapeMinColumnWidth: CGFloat = 190
+
+    /// How many columns of steps a phone on its side shows, `width` points wide on the screen:
+    /// 3 or 4 (fewer only for a recipe with fewer steps). Four where they fit at the text size
+    /// picked (`factor`) and leave fewer rows, since the height is what's short; the rows being
+    /// equal, the one with fewer empty boxes in the last row.
+    static func phoneLandscapeColumns(steps: Int, width: CGFloat, factor: CGFloat = 1) -> Int {
+        guard steps > 1 else { return 1 }
+        guard steps > 3 else { return steps }
+        let fit = Int(width / (phoneLandscapeMinColumnWidth * max(factor, 0.1)))
+        guard fit >= 4 else { return 3 }
+        func rows(_ columns: Int) -> Int { (steps + columns - 1) / columns }
+        func empty(_ columns: Int) -> Int { rows(columns) * columns - steps }
+        if rows(4) != rows(3) { return rows(4) < rows(3) ? 4 : 3 }
+        return empty(4) < empty(3) ? 4 : 3
+    }
+
     /// Whether the ingredients sit beside the steps (a wide screen) or above them.
     static func ingredientsBeside(width: CGFloat, height: CGFloat) -> Bool {
         width > height

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 
 @testable import DinnerOS
 
@@ -319,5 +320,85 @@ struct RecipeCardFitTests {
         // A phone: two boxes across.
         #expect(!RecipeCardFit.photoBesideList(screenWidth: phone.width / 2))
         #expect(!RecipeCardFit.photoBesideList(screenWidth: 0))
+    }
+
+    // MARK: A phone on its side (build 142)
+
+    // The steps' area on a phone on its side, inside the safe area and under the slim top bar:
+    // an iPhone 17 Pro Max (Dynamic Island on one side, the same inset kept on the other), a 17
+    // Pro, a 16e, and an iPhone SE.
+    private let phoneLandscapeWidths: [CGFloat] = [832, 750, 750, 667]
+
+    @Test func aPhoneOnItsSideShowsThreeOrFourColumns() {
+        for width in phoneLandscapeWidths {
+            for size in RecipeCardTextSize.allCases {
+                for steps in 4...8 {
+                    let columns = RecipeCardFit.phoneLandscapeColumns(steps: steps, width: width, factor: size.factor)
+                    #expect((3...4).contains(columns), "\(steps) steps, \(size), \(width) wide: \(columns)")
+                }
+            }
+        }
+    }
+
+    @Test func aPhoneOnItsSideMatchesTheColumnsToTheSteps() {
+        let width: CGFloat = 832
+        // Four where that saves a row; three where the rows are the same and three leaves fewer
+        // empty boxes.
+        let expected = [4: 4, 5: 3, 6: 3, 7: 4, 8: 4]
+        for (steps, columns) in expected {
+            #expect(RecipeCardFit.phoneLandscapeColumns(steps: steps, width: width) == columns, "\(steps) steps")
+        }
+    }
+
+    @Test func largerTextOnASidewaysPhoneKeepsThreeColumns() {
+        for steps in 4...8 {
+            #expect(RecipeCardFit.phoneLandscapeColumns(steps: steps, width: 832, factor: 1.2) == 3)
+            // An iPhone SE has room for three at Default and Larger.
+            for size in [RecipeCardTextSize.standard, .larger] {
+                #expect(RecipeCardFit.phoneLandscapeColumns(steps: steps, width: 667, factor: size.factor) == 3)
+            }
+        }
+        // Smaller text on a Pro Max: four where four saves a row.
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 8, width: 832, factor: 0.85) == 4)
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 6, width: 832, factor: 0.85) == 3)
+        // Smaller text on an SE fits four too.
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 8, width: 667, factor: 0.85) == 4)
+    }
+
+    @Test func aShortRecipeOnASidewaysPhoneGetsAColumnPerStep() {
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 1, width: 832) == 1)
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 2, width: 832) == 2)
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 3, width: 667, factor: 1.2) == 3)
+        // A recipe with no steps, or a zero width, never makes no columns.
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 0, width: 832) == 1)
+        #expect(RecipeCardFit.phoneLandscapeColumns(steps: 6, width: 0) == 3)
+    }
+
+    @Test func onlyAPhoneOnItsSideGetsTheSlimTopBar() {
+        #expect(RecipeCardFit.slimTopBar(isPhone: true, width: 832, height: 330))
+        #expect(!RecipeCardFit.slimTopBar(isPhone: true, width: phone.width, height: phone.height))
+        #expect(!RecipeCardFit.slimTopBar(isPhone: false, width: padLandscape.width, height: padLandscape.height))
+        #expect(!RecipeCardFit.slimTopBar(isPhone: false, width: padPortrait.width, height: padPortrait.height))
+    }
+
+    @Test func onlyTheCardLetsAPhoneTurn() {
+        #expect(PhoneOrientation.mask(allowsLandscape: false) == .portrait)
+        #expect(PhoneOrientation.mask(allowsLandscape: true).contains(.landscapeLeft))
+        #expect(PhoneOrientation.mask(allowsLandscape: true).contains(.landscapeRight))
+        #expect(!PhoneOrientation.mask(allowsLandscape: true).contains(.portraitUpsideDown))
+    }
+
+    @Test func theCardTurnsAPhoneThatsAlreadyOnItsSide() {
+        #expect(PhoneOrientation.turn(allows: true, device: .landscapeLeft) == .landscapeRight)
+        #expect(PhoneOrientation.turn(allows: true, device: .landscapeRight) == .landscapeLeft)
+        #expect(PhoneOrientation.turn(allows: true, device: .portrait) == nil)
+        #expect(PhoneOrientation.turn(allows: true, device: .faceUp) == nil)
+        // Leaving the card stands it upright, however it's held.
+        #expect(PhoneOrientation.turn(allows: false, device: .landscapeLeft) == .portrait)
+        #expect(PhoneOrientation.turn(allows: false, device: .portrait) == .portrait)
+    }
+
+    @MainActor @Test func anIPadTurnsEveryWay() {
+        #expect(PhoneOrientation.supported(isPad: true) == .all)
     }
 }

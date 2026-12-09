@@ -16,9 +16,21 @@ final class RecipeCardQATests: XCTestCase {
     /// The note saved before the test, shown on the card (build 140).
     private static let note = "Zest the whole lemon next time"
 
+    private static let topBarID = "cook.recipeCard.topBar"
+    private static let detailsID = "cook.recipeCard.details"
+
     override func setUp() {
         continueAfterFailure = true
         executionTimeAllowance = 600
+    }
+
+    /// A phone turned on its side by a test is stood upright again, so no later test starts on
+    /// its side, whatever this one did.
+    override func tearDown() {
+        MainActor.assumeIsolated {
+            if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .portrait }
+        }
+        super.tearDown()
     }
 
     private var isLandscapePad: Bool {
@@ -265,8 +277,169 @@ final class RecipeCardQATests: XCTestCase {
                 problems.append("The recipe card didn’t open again")
             }
         }
+        problems += checkDoneLeavesTheCard(in: app)
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
+    /// A phone on its side (Merrill, build 142): only the recipe card turns. It shows three or
+    /// more columns of steps inside the safe area, under a slim top bar that opens to show the
+    /// rest. A tick survives the turn, and leaving the card (Step by Step, or Done) stands the app
+    /// upright again with the phone still on its side.
+    @MainActor
+    func testTheCardTurnsOnAPhonesSide() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("An iPad turns every way already; this is the phone's recipe card on its side")
+        }
+        // iPhone Duo's cover screen stayed upright in the simulator with the card allowing it to
+        // turn (build 142): XCUIDevice's turn never reached the app. Not yet checked on a real Duo.
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo") {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("cardlandscape", recipe: "") { own in
+            let id = try await own.importRecipe(recipe)
+            try await own.saveNote(recipeID: id, text: Self.note)
+        }
+        var problems: [String] = []
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app) else {
+            XCTFail("\(recipe.name)’s cooking screen didn’t open")
+            return
+        }
+        let window = app.windows.firstMatch
+        func isUpright() -> Bool { window.frame.height > window.frame.width }
+
+        // Step by Step stays upright with the phone on its side.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        if !isUpright() { problems.append("Step by Step turned on its side: \(window.frame)") }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(1)
+
+        guard openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        if isUpright() { problems.append("The recipe card didn’t turn with the phone: \(window.frame)") }
+
+        // Three or more columns of steps, every one inside the safe area: under the top bar, and
+        // clear of the sides. A phone with a Dynamic Island (or a notch) keeps an inset of at
+        // least 44 points on both sides, whichever way it's turned; an SE keeps none.
+        let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch
+        if bar.waitForExistence(timeout: 5) {
+            let inset: CGFloat = window.frame.width >= 800 ? 44 : 0
+            let safe = CGRect(
+                x: window.frame.minX + inset, y: bar.frame.maxY, width: window.frame.width - 2 * inset,
+                height: window.frame.maxY - bar.frame.maxY)
+            print("QA-NOTE: on its side, the window is \(window.frame), the top bar \(bar.frame)")
+            if bar.frame.minX < safe.minX - 1 || bar.frame.maxX > safe.maxX + 1 {
+                problems.append("The top bar isn’t inside the safe area: \(bar.frame) in \(window.frame)")
+            }
+            var columns = Set<Int>()
+            for index in 1...recipe.steps.count {
+                let step = app.descendants(matching: .any)[Self.stepID(index)].firstMatch
+                guard step.exists, !step.frame.isEmpty else {
+                    problems.append("On its side, the card has no Step \(index)")
+                    continue
+                }
+                let frame = step.frame
+                print("QA-NOTE: on its side, Step \(index) at \(frame)")
+                columns.insert(Int(frame.minX.rounded()))
+                if frame.minX < safe.minX - 1 || frame.maxX > safe.maxX + 1 || frame.minY < safe.minY - 1 {
+                    problems.append("On its side, Step \(index) is outside the safe area: \(frame), bar \(safe)")
+                }
+            }
+            if columns.count < 3 {
+                problems.append("On its side, the card shows \(columns.count) columns of steps, not 3 or more")
+            }
+        } else {
+            problems.append("On its side, the card has no top bar")
+        }
+        snap(app, "Cooking › Recipe Card › iPhone on its side")
+
+        // The bar opens to show what to have ready and My Notes, and closes again.
+        if bar.exists && bar.isHittable {
+            bar.tap()
+            let details = app.descendants(matching: .any)[Self.detailsID].firstMatch
+            if details.waitForExistence(timeout: 3) {
+                sleep(1)
+                let notes = app.descendants(matching: .any)[Self.notesID].firstMatch
+                if !notes.waitForExistence(timeout: 5) {
+                    problems.append("The open top bar doesn’t show My Notes")
+                }
+                if !details.staticTexts["Have Ready"].firstMatch.exists {
+                    problems.append("The open top bar doesn’t show Have Ready")
+                }
+                snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open")
+                bar.tap()
+                if !waitGone(details, timeout: 3) { problems.append("A second tap didn’t close the top bar") }
+            } else {
+                problems.append("Tapping the top bar didn’t open it")
+            }
+        }
+
+        // A tick survives the turn back.
+        let list = app.descendants(matching: .any)[Self.stepIngredientsID(1)].firstMatch
+        let row = list.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+        if row.waitForExistence(timeout: 3) && row.isHittable {
+            let name = row.label
+            row.tap()
+            sleep(1)
+            if !row.isSelected { problems.append("Ticking “\(name)” on its side didn’t tick it") }
+            XCUIDevice.shared.orientation = .portrait
+            sleep(3)
+            if !isUpright() { problems.append("The card didn’t stand up again with the phone: \(window.frame)") }
+            let after = app.descendants(matching: .any)[Self.stepIngredientsID(1)].firstMatch
+                .descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+            if !(after.exists && after.isSelected) {
+                problems.append("“\(name)” wasn’t still ticked after the phone stood up again")
+            }
+            if after.exists && after.isHittable { after.tap() }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+        } else {
+            problems.append("On its side, Step 1 has no ingredient to tick")
+        }
+
+        // Step by Step stands the app upright, with the phone still on its side.
+        app.buttons["Ingredient Layout"].firstMatch.tap()
+        let stepByStep = app.buttons["Step by Step"].firstMatch
+        if stepByStep.waitForExistence(timeout: 5) {
+            stepByStep.tap()
+            let card = app.descendants(matching: .any)[Self.cardID].firstMatch
+            if !waitGone(card, timeout: 5) { problems.append("Step by Step didn’t leave the recipe card") }
+            sleep(2)
+            if !isUpright() {
+                problems.append("Step by Step stayed on its side: \(window.frame), the phone \(XCUIDevice.shared.orientation.rawValue)")
+            }
+        } else {
+            problems.append("The layout menu has no Step by Step on its side")
+        }
+
+        // Back to the card, which turns again; then Done stands the app upright.
+        if openCard(in: app) {
+            sleep(3)
+            if isUpright() { problems.append("Back on the card, it didn’t turn with the phone: \(window.frame)") }
+        } else {
+            problems.append("The recipe card didn’t open again")
+        }
+        let help = app.buttons["How the Cooking Screen Works"].firstMatch
+        app.buttons["Done"].firstMatch.tap()
+        if !waitGone(help, timeout: 5) { problems.append("Done didn’t close the cooking screen") }
+        sleep(2)
+        if !isUpright() {
+            problems.append("After Done, the app stayed on its side: \(window.frame)")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(1)
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        let back = backButton(app)
+        if back.waitForExistence(timeout: 5) { back.tap() }
         signOut(app)
         app.terminate()
     }
@@ -366,6 +539,23 @@ final class RecipeCardQATests: XCTestCase {
         // Not started: a timer left running rings over later checks.
         dismissPopover(app)
         _ = waitGone(startTimer, timeout: 5)
+        return []
+    }
+
+    /// Done shows on the card and can be tapped, on every device, and it leaves the cooking
+    /// screen. iPhone Duo's cover screen once hid it, as Step by Step has its own Done beside the
+    /// dish's name there and the card has none (build 141's matrix).
+    @MainActor
+    private func checkDoneLeavesTheCard(in app: XCUIApplication) -> [String] {
+        let card = app.descendants(matching: .any)[Self.cardID].firstMatch
+        guard card.exists else { return ["The recipe card isn’t showing to check its Done"] }
+        let done = app.buttons["Done"].firstMatch
+        guard done.waitForExistence(timeout: 5) else { return ["The recipe card has no Done"] }
+        guard done.isHittable else { return ["The recipe card’s Done can’t be tapped: \(done.frame)"] }
+        done.tap()
+        if !waitGone(app.buttons["How the Cooking Screen Works"].firstMatch, timeout: 5) {
+            return ["Done on the recipe card didn’t leave the cooking screen"]
+        }
         return []
     }
 

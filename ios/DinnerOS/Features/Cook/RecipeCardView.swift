@@ -7,6 +7,9 @@ enum RecipeCardIDs {
     /// A step's own ingredients, inside its box, when the ingredients are listed by step.
     static func stepIngredients(_ index: Int) -> String { "cook.recipeCard.step.\(index).ingredients" }
     static let notes = "cook.recipeCard.notes"
+    /// On a phone on its side: the top bar, and what it opens to show.
+    static let topBar = "cook.recipeCard.topBar"
+    static let details = "cook.recipeCard.details"
 }
 
 /// Every step on one screen, like the back of a meal-kit recipe card, with the ingredients beside
@@ -29,6 +32,10 @@ struct RecipeCardView: View {
     let bottomRoom: CGFloat
     @Binding var zoom: CGFloat
     @Binding var timerRequest: CookTimerRequest?
+    /// The screen's bar buttons, shown in the slim top bar on a phone on its side, where the
+    /// screen's own bar is hidden.
+    var barLeading: AnyView? = nil
+    var barTrailing: AnyView? = nil
     var timerLabel: (Int) -> String = { String(localized: "Step \($0)") }
     var startTimer: (CookTimerRequest, Int) -> Void = { _, _ in }
 
@@ -44,21 +51,52 @@ struct RecipeCardView: View {
     /// Hidden until its first fit, so it doesn't open at the wrong size and jump.
     @State private var hasFit = false
     @GestureState private var pinch: CGFloat = 1
+    /// On a phone on its side: whether the top bar is open to show the dish's details.
+    @State private var showsDetails = false
+    @State private var detailsHeight: CGFloat = 0
 
     var body: some View {
+        GeometryReader { outer in
+            let slim = RecipeCardFit.slimTopBar(
+                isPhone: UIDevice.current.userInterfaceIdiom == .phone, width: outer.size.width,
+                height: outer.size.height)
+            VStack(spacing: 0) {
+                if slim {
+                    RecipeCardTopBar(dish: dish, isOpen: $showsDetails, leading: barLeading, trailing: barTrailing)
+                        .zIndex(1)
+                }
+                fittedCard(slim: slim)
+                    .overlay(alignment: .top) {
+                        if slim && showsDetails { details }
+                    }
+            }
+            // Closed again once the phone is upright, so it isn't open the next time it turns.
+            .onChange(of: slim) { _, now in if !now { showsDetails = false } }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(RecipeCardIDs.card)
+    }
+
+    /// The card sized to fit what's left of the screen. On a phone on its side (`slim`), the top
+    /// bar holds the dish and what's listed with it, so the steps get the whole width.
+    private func fittedCard(slim: Bool) -> some View {
         GeometryReader { geometry in
             let screen = CGSize(
                 width: geometry.size.width, height: max(1, geometry.size.height - bottomRoom))
             let beside = RecipeCardFit.ingredientsBeside(width: screen.width, height: screen.height)
-            let area = RecipeCardFit.gridArea(screen: screen, stepsHoldIngredients: stepsHoldIngredients)
-            let columns = RecipeCardFit.columns(
-                steps: max(1, stepCount), width: area.width, height: area.height,
-                photos: showsPhotos && hasStepPhotos, ingredients: stepsHoldIngredients)
+            let area =
+                slim ? screen : RecipeCardFit.gridArea(screen: screen, stepsHoldIngredients: stepsHoldIngredients)
+            let columns =
+                slim
+                ? RecipeCardFit.phoneLandscapeColumns(steps: max(1, stepCount), width: area.width, factor: factor)
+                : RecipeCardFit.columns(
+                    steps: max(1, stepCount), width: area.width, height: area.height,
+                    photos: showsPhotos && hasStepPhotos, ingredients: stepsHoldIngredients)
             let photoBeside = RecipeCardFit.photoBesideList(screenWidth: area.width / CGFloat(columns))
             let shown = scale * zoom * pinch
             let canvas = screen.width / scale
             ScrollView([.horizontal, .vertical]) {
-                card(width: canvas, beside: beside, columns: columns, photoBeside: photoBeside)
+                card(width: canvas, beside: beside, slim: slim, columns: columns, photoBeside: photoBeside)
                     .frame(width: canvas, alignment: .topLeading)
                     .fixedSize(horizontal: false, vertical: true)
                     // The whole size, not just the height: its width changes with every new scale,
@@ -85,8 +123,64 @@ struct RecipeCardView: View {
             .onChange(of: dynamicTypeSize) { restartFit(available: screen.height) }
             .onChange(of: layout) { restartFit(available: screen.height) }
         }
+    }
+
+    /// What the card's side column shows, opened from the top bar on a phone on its side: Save
+    /// Some for Later and Have Ready (or the whole list) on the left, Cook To and My Notes on the
+    /// right. It lies over the steps and scrolls when it's taller than the screen.
+    private var details: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                HStack(alignment: .top, spacing: DS.Space.xl) {
+                    VStack(alignment: .leading, spacing: DS.Space.l) {
+                        if stepsHoldIngredients {
+                            if !dish.saveForLater.isEmpty {
+                                CookSaveForLaterCard(notes: dish.saveForLater)
+                            }
+                            haveReady
+                        } else {
+                            CookIngredientList(dish: dish, session: session, layout: .all)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: DS.Space.l) {
+                        if let instructions = dish.instructions {
+                            SafeTemperaturesFooter(instructions: instructions)
+                        }
+                        RecipeCardNotes(recipeID: dish.recipe.id)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .padding(DS.Space.l)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    detailsHeight = $0
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(max(detailsHeight, 1), geometry.size.height))
+            .background(DS.Colors.surface)
+            .overlay(alignment: .bottom) { Divider() }
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(RecipeCardIDs.card)
+        .accessibilityIdentifier(RecipeCardIDs.details)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    /// What to gather before the first step, by step.
+    @ViewBuilder
+    private var haveReady: some View {
+        if groups.contains(where: { $0.index == 0 }) {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                Text(CookStepGroupTitle.text(0))
+                    .font(DS.Typography.sectionTitle)
+                    .foregroundStyle(DS.Colors.accent)
+                    .accessibilityAddTraits(.isHeader)
+                CookIngredientList(dish: dish, session: session, layout: .byStep, cardStep: 0)
+            }
+        }
     }
 
     // MARK: Fitting
@@ -159,11 +253,15 @@ struct RecipeCardView: View {
     }
 
     @ViewBuilder
-    private func card(width: CGFloat, beside: Bool, columns: Int, photoBeside: Bool) -> some View {
+    private func card(width: CGFloat, beside: Bool, slim: Bool, columns: Int, photoBeside: Bool) -> some View {
         let padding = DS.Space.xl
         let inner = width - 2 * padding
         let share = RecipeCardFit.sideShare(stepsHoldIngredients: stepsHoldIngredients)
-        if beside {
+        if slim {
+            // The rest is in the top bar.
+            grid(width: inner, columns: columns, photoBeside: photoBeside)
+                .padding(padding)
+        } else if beside {
             let ingredientsWidth = max(RecipeCardFit.ingredientsMinWidth, inner * share)
             HStack(alignment: .top, spacing: DS.Space.xl) {
                 front(notes: true)
@@ -191,15 +289,7 @@ struct RecipeCardView: View {
                 if !dish.saveForLater.isEmpty {
                     CookSaveForLaterCard(notes: dish.saveForLater)
                 }
-                if groups.contains(where: { $0.index == 0 }) {
-                    VStack(alignment: .leading, spacing: DS.Space.xs) {
-                        Text(CookStepGroupTitle.text(0))
-                            .font(DS.Typography.sectionTitle)
-                            .foregroundStyle(DS.Colors.accent)
-                            .accessibilityAddTraits(.isHeader)
-                        CookIngredientList(dish: dish, session: session, layout: .byStep, cardStep: 0)
-                    }
-                }
+                haveReady
             } else {
                 // One list, like the front of the card. Each step's text names its amounts in bold.
                 CookIngredientList(dish: dish, session: session, layout: .all)
@@ -425,5 +515,82 @@ struct RecipeCardNotes: View {
                 }
             }
         }
+    }
+}
+
+/// The recipe card's top bar on a phone on its side: the dish's name, serves and time on one
+/// slim line, so the steps get the screen's height. A tap opens it to show Save Some for Later,
+/// Have Ready, Cook To and My Notes over the steps, and another closes it.
+struct RecipeCardTopBar: View {
+    let dish: CookDish
+    @Binding var isOpen: Bool
+    /// The screen's bar buttons, on either side of the dish.
+    var leading: AnyView? = nil
+    var trailing: AnyView? = nil
+
+    var body: some View {
+        HStack(spacing: DS.Space.l) {
+            if let leading {
+                leading
+                    .font(.title3)
+                    .fixedSize()
+            }
+            toggle
+            if let trailing {
+                trailing
+                    .font(.headline)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, DS.Space.l)
+        .padding(.vertical, DS.Space.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            DS.Colors.surface
+                .overlay(alignment: .bottom) { Divider() }
+                .ignoresSafeArea(edges: [.horizontal, .top])
+        }
+    }
+
+    private var toggle: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { isOpen.toggle() }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+                Text(dish.recipe.name)
+                    .font(DS.Typography.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if !facts.isEmpty {
+                    Text(facts)
+                        .font(DS.Typography.subheadline)
+                        .foregroundStyle(DS.Colors.secondaryText)
+                        .lineLimit(1)
+                        .layoutPriority(-1)
+                }
+                Spacer(minLength: DS.Space.s)
+                Label(isOpen ? "Less" : "More", systemImage: isOpen ? "chevron.up" : "chevron.down")
+                    .labelStyle(.titleAndIcon)
+                    .font(DS.Typography.subheadline.weight(.semibold))
+                    .foregroundStyle(DS.Colors.accent)
+                    .fixedSize()
+            }
+            .padding(.vertical, DS.Space.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text([dish.recipe.name, facts].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityHint(isOpen ? "Hides the dish’s details" : "Shows what to have ready, and your notes")
+        .accessibilityAddTraits(isOpen ? [.isSelected] : [])
+        .accessibilityIdentifier(RecipeCardIDs.topBar)
+    }
+
+    /// "Serves 4 · 35 min".
+    private var facts: String {
+        var parts: [String] = []
+        if let servings = dish.servings { parts.append(MenuFormat.servings(servings)) }
+        if let minutes = dish.recipe.displayMinutes { parts.append(RecipeFormat.minutes(minutes)) }
+        return parts.joined(separator: " · ")
     }
 }
