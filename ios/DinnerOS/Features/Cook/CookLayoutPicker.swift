@@ -13,6 +13,7 @@ enum CookIngredientLayout: String, CaseIterable, Identifiable {
 /// once" only make sense when you can see them.
 struct CookLayoutPicker: View {
     @Binding var layout: CookIngredientLayout
+    @Environment(\.dismiss) private var dismiss
     /// Step by Step or Recipe Card, on a phone; `nil` where the bar has that choice (an iPad).
     var stepsView: Binding<CookStepsView>? = nil
 
@@ -31,12 +32,12 @@ struct CookLayoutPicker: View {
                 HStack(spacing: DS.Space.m) {
                     option(
                         stepsView.wrappedValue == .steps, title: "Step by Step",
-                        pick: { stepsView.wrappedValue = .steps }
+                        pick: { pickSteps(.steps, in: stepsView) }
                     ) {
                         miniSteps
                     }
                     option(
-                        stepsView.wrappedValue == .card, title: "Recipe Card", pick: { stepsView.wrappedValue = .card }
+                        stepsView.wrappedValue == .card, title: "Recipe Card", pick: { pickSteps(.card, in: stepsView) }
                     ) {
                         miniCard
                     }
@@ -44,6 +45,12 @@ struct CookLayoutPicker: View {
             }
         }
         .padding(18)
+    }
+
+    /// The whole screen changes with this pick, so the menu closes to show it.
+    private func pickSteps(_ view: CookStepsView, in binding: Binding<CookStepsView>) {
+        binding.wrappedValue = view
+        dismiss()
     }
 
     private func option(

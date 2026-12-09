@@ -208,7 +208,7 @@ run_test() {
     # screens keep theirs for screenshot QA, and every failure keeps its own.
     # Screenshot tests keep their results; other passing tests don't, to save disk.
     case "$verdict $test" in
-    "ok AppSweepQATests/"* | "ok ScreensQATests/"* | "ok StartCookingQATests"* | "ok BiometricSignInQATests/testSignInScreenWithFaceID" | \
+    "ok AppSweepQATests/"* | "ok ScreensQATests/"* | "ok StartCookingQATests"* | "ok RecipeCardQATests"* | "ok BiometricSignInQATests/testSignInScreenWithFaceID" | \
         "ok BiometricSignInQATests/testComingBackFromTheBackgroundNeverAsksForFaceID" | "ok ShopComponentQATests"* | "ok ShopPrepQATests"* | "ok ShopBottomBarQATests"* | "ok MenuCardsQATests"* | "ok MealCardSuggestionQATests"* | "ok ShopSameAsQATests"* | "ok ChangeProductQATests"* | \
         "ok ExpiredPantryQATests"* | "ok PrepPutAwayQATests"* | \
         "ok VersionAndBetaQATests"* | "ok GoogleImagesPickerQATests/testPickAPhotoFromTheWeb" | "ok NoStoreListQATests"* | \

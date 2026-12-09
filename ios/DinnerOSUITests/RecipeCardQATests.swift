@@ -153,8 +153,8 @@ final class RecipeCardQATests: XCTestCase {
             app.buttons["Ingredient Layout"].firstMatch.tap()
             let pick = app.buttons["Recipe Card"].firstMatch
             if pick.waitForExistence(timeout: 5) {
+                // Picking it closes the menu.
                 pick.tap()
-                dismissPopover(app)
                 if card.waitForExistence(timeout: 5) {
                     sleep(2)
                     let first = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
@@ -169,7 +169,7 @@ final class RecipeCardQATests: XCTestCase {
                 app.buttons["Ingredient Layout"].firstMatch.tap()
                 let back = app.buttons["Step by Step"].firstMatch
                 if back.waitForExistence(timeout: 5) { back.tap() }
-                dismissPopover(app)
+                if !waitGone(card, timeout: 5) { problems.append("Step by Step didn’t come back on a phone") }
             } else {
                 problems.append("A phone’s layout menu has no Recipe Card")
             }
