@@ -254,6 +254,21 @@ struct RecipeCardFitTests {
         #expect(shown >= padLandscape.height - RecipeCardFit.bottomMargin - 6, "\(shown)")
     }
 
+    /// A card too tall for the screen at its smallest readable size (any recipe on a phone, a
+    /// long one on an iPad) still gets smaller and larger text: the floor moves with the size
+    /// picked (Merrill on a phone, build 140: Smaller and Larger changed nothing).
+    @Test func textSizeStillChangesACardThatScrolls() {
+        for screen in [phone, padLandscape] {
+            let sizes = [RecipeCardTextSize.smaller, .standard, .larger].map {
+                settle(words: 20_000_000, photos: 400, fixed: 3_000, screen: screen, factor: $0.factor).scale
+            }
+            #expect(sizes[0] < sizes[1] && sizes[1] < sizes[2], "\(screen): \(sizes)")
+            #expect(abs(sizes[1] - RecipeCardFit.minScale) < 0.0001, "\(sizes)")
+            #expect(abs(sizes[0] - RecipeCardFit.minScale * RecipeCardTextSize.smaller.factor) < 0.0001, "\(sizes)")
+            #expect(abs(sizes[2] - RecipeCardFit.minScale * RecipeCardTextSize.larger.factor) < 0.0001, "\(sizes)")
+        }
+    }
+
     @Test func aLongGroupedRecipeStopsAtAReadableSizeAndScrolls() {
         // Twenty steps' worth of rows: too tall at the smallest readable size, so it scrolls.
         let rows: CGFloat = 2_400
@@ -271,7 +286,9 @@ struct RecipeCardFitTests {
             let shown =
                 (cardHeight(scale: scale, words: 700_000, photos: 260, width: padLandscape.width) + rows) * scale
             let target = RecipeCardFit.target(available: padLandscape.height, factor: factor)
-            #expect(shown <= target + 0.5 || scale == RecipeCardFit.minScale, "\(factor): \(shown) at \(scale)")
+            #expect(
+                shown <= target + 0.5 || abs(scale - RecipeCardFit.minScale * factor) < 0.0001,
+                "\(factor): \(shown) at \(scale)")
         }
         let (standard, _) = settle(words: 700_000, photos: 260, fixed: rows, screen: padLandscape)
         #expect(standard > RecipeCardFit.minScale)

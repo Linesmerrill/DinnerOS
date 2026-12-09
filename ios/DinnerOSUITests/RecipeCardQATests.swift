@@ -193,6 +193,83 @@ final class RecipeCardQATests: XCTestCase {
         app.terminate()
     }
 
+    /// The card's text size (Merrill on a phone, build 140: Smaller and Larger changed nothing).
+    /// Smaller and Larger change the size of a step's text and of an ingredient row, the card fits
+    /// the screen again after each, and the pick is kept after the app is opened again. Run on a
+    /// phone, where the card always scrolls, and on an iPad on its side, where it fits.
+    @MainActor
+    func testTheTextSizeChangesTheCardsText() throws {
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("cardtextsize", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        var app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app), openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        let words = recipe.steps[0].split(separator: " ").prefix(4).joined(separator: " ")
+        func sizes(_ name: String) -> (step: CGFloat, row: CGFloat)? {
+            guard pickTextSize(name, in: app) else {
+                problems.append("The card’s settings have no \(name) text size")
+                return nil
+            }
+            sleep(2)
+            let card = app.descendants(matching: .any)[Self.cardID].firstMatch
+            let step = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
+            let text = step.descendants(matching: .staticText)
+                .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            let row = card.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+            guard text.exists, row.exists else {
+                problems.append("\(name): the card has no Step 1 text or ingredient row")
+                return nil
+            }
+            print("QA-NOTE: \(name): Step 1’s text \(text.frame), first ingredient “\(row.label)” \(row.frame)")
+            snap(app, "Cooking › Recipe Card › \(name) text")
+            return (text.frame.height, row.frame.height)
+        }
+        let smaller = sizes("Smaller")
+        let standard = sizes("Default")
+        let larger = sizes("Larger")
+        if let smaller, let standard, let larger {
+            // A row's height goes with its text's size; a step's text grows more, as it rewraps.
+            if !(smaller.row < standard.row - 1 && standard.row < larger.row - 1) {
+                problems.append("An ingredient row’s size doesn’t follow the text size: \(smaller.row), \(standard.row), \(larger.row)")
+            }
+            if larger.row < smaller.row * 1.15 {
+                problems.append("Larger ingredient rows are barely bigger than Smaller: \(smaller.row) to \(larger.row)")
+            }
+            if !(smaller.step < standard.step - 1 && standard.step < larger.step - 1) {
+                problems.append("Step 1’s text size doesn’t follow the text size: \(smaller.step), \(standard.step), \(larger.step)")
+            }
+        }
+        // The card fits the screen again: on an iPad on its side, at Default, every step whole.
+        if isLandscapePad, pickTextSize("Default", in: app) {
+            sleep(2)
+            problems += checkEveryStepShows(recipe, in: app).map { "Back to Default: \($0)" }
+        }
+        // Kept after the app is opened again: Larger, opened again, is Larger's size.
+        if let larger, pickTextSize("Larger", in: app) {
+            app.terminate()
+            app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "keep"])
+            if startCooking(recipe.name, in: app), openCard(in: app) {
+                sleep(2)
+                let row = app.descendants(matching: .any)[Self.cardID].firstMatch
+                    .descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+                if !row.exists || abs(row.frame.height - larger.row) > 2 {
+                    problems.append("Larger wasn’t kept after the app was opened again: \(row.frame.height) for \(larger.row)")
+                }
+            } else {
+                problems.append("The recipe card didn’t open again")
+            }
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
     // MARK: Checks
 
     /// Every step is on the screen at once, whole, with its own words: none scrolled off,
@@ -314,6 +391,40 @@ final class RecipeCardQATests: XCTestCase {
         app.buttons["Ingredient Layout"].firstMatch.tap()
         let pick = app.buttons[title].firstMatch
         guard pick.waitForExistence(timeout: 5) else { return false }
+        pick.tap()
+        sleep(1)
+        if pick.exists { dismissPopover(app) }
+        return true
+    }
+
+    /// Shows the recipe card: from the bar where it's offered, from the layout menu on a phone.
+    @MainActor
+    private func openCard(in app: XCUIApplication) -> Bool {
+        let card = app.descendants(matching: .any)[Self.cardID].firstMatch
+        if card.waitForExistence(timeout: 3) { return true }
+        let inBar = app.segmentedControls.buttons["Recipe Card"].firstMatch
+        if inBar.exists {
+            inBar.tap()
+        } else {
+            app.buttons["Ingredient Layout"].firstMatch.tap()
+            let pick = app.buttons["Recipe Card"].firstMatch
+            guard pick.waitForExistence(timeout: 5) else { return false }
+            pick.tap()
+        }
+        return card.waitForExistence(timeout: 5)
+    }
+
+    /// Picks a text size in the card's settings menu.
+    @MainActor
+    private func pickTextSize(_ name: String, in app: XCUIApplication) -> Bool {
+        let settings = app.buttons["Card Settings"].firstMatch
+        guard settings.waitForExistence(timeout: 5) else { return false }
+        settings.tap()
+        let pick = app.buttons[name].firstMatch
+        guard pick.waitForExistence(timeout: 3) else {
+            dismissPopover(app)
+            return false
+        }
         pick.tap()
         sleep(1)
         if pick.exists { dismissPopover(app) }

@@ -55,6 +55,9 @@ nonisolated enum RecipeCardTextSize: String, CaseIterable, Identifiable {
 /// The math that sizes the recipe card to the screen.
 nonisolated enum RecipeCardFit {
     /// Under this the text is too small to read from the counter, so the card scrolls instead.
+    /// The text size picked moves it too (`factor`): a card too tall for the screen sits at this
+    /// floor, so a floor the size didn't move left Smaller and Larger the same as Default on a
+    /// phone and on a long recipe (Merrill, build 140).
     static let minScale: CGFloat = 0.55
     /// A short recipe isn't blown up past its normal text size.
     static let maxScale: CGFloat = 1
@@ -153,7 +156,7 @@ nonisolated enum RecipeCardFit {
     /// The next guess at the card's scale, from this measurement and the one before. With two,
     /// a straight line through them (how tall it showed against its scale) says where it just
     /// fits; with one, the square root of the gap, since text keeps about the same area as it
-    /// rewraps. Each step moves at most 40%, and never past `minScale` or `maxScale`.
+    /// rewraps. Each step moves at most 40%, and never past `minScale` or `maxScale`, each times `factor`.
     static func nextScale(
         _ now: Measure, previous: Measure? = nil, available: CGFloat, factor: CGFloat = 1
     ) -> CGFloat {
@@ -165,7 +168,7 @@ nonisolated enum RecipeCardFit {
             if slope > 0 { next = now.scale + (target - now.shown) / slope }
         }
         next = min(max(next, now.scale * 0.6), now.scale * 1.4)
-        return min(max(next, minScale), maxScale * factor)
+        return min(max(next, minScale * factor), maxScale * factor)
     }
 
     /// Whether the card is done fitting: it shows within a few points under its target, or it's
@@ -173,7 +176,7 @@ nonisolated enum RecipeCardFit {
     static func isSettled(_ now: Measure, available: CGFloat, factor: CGFloat = 1) -> Bool {
         let target = target(available: available, factor: factor)
         if now.shown <= target + 0.5 && now.shown >= target - 6 { return true }
-        if now.scale <= minScale + 0.0001 && now.shown > target { return true }
+        if now.scale <= minScale * factor + 0.0001 && now.shown > target { return true }
         if now.scale >= maxScale * factor - 0.0001 && now.shown < target { return true }
         return false
     }
