@@ -30,6 +30,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return configuration
     }
 
+    /// Upright on a phone except on the recipe card (`PhoneOrientation`); every way on an iPad.
+    func application(
+        _ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        PhoneOrientation.supported(isPad: UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let push = dependencies.push
         Task { await push.didRegister(deviceToken: deviceToken) }

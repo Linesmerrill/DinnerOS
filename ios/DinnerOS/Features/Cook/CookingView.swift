@@ -74,31 +74,12 @@ struct CookingView: View {
         NavigationStack {
             content
                 .navigationBarTitleDisplayMode(.inline)
+                // A phone on its side: the card's slim top bar holds these buttons, and the bar is
+                // hidden, so the steps get its height too.
+                .toolbar(slimCardBar ? .hidden : .automatic, for: .navigationBar)
                 .toolbar {
-                    // No title in the bar: a dish's name didn't fit beside the buttons and was cut
-                    // short ("Street Cart-St..."). It heads the page instead, on up to two lines.
-                    ToolbarItem(placement: .topBarLeading) { switcherButton }
-                    ToolbarItem(placement: .topBarLeading) { layoutButton }
-                    // The way between the two views. Only an iPad shows it in the bar; a phone
-                    // has it in the layout menu, since the card is made for a big screen.
-                    if isPad {
-                        ToolbarItem(placement: .principal) { stepsViewPicker }
-                    }
-                    if stepsView == .card {
-                        ToolbarItem(placement: .primaryAction) { cardSettings }
-                    }
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            showsWelcome = true
-                        } label: {
-                            Image(systemName: "questionmark.circle")
-                        }
-                        .accessibilityLabel("How the Cooking Screen Works")
-                    }
-                    // On iPhone Duo's cover screen the top bar hides as the page scrolls, taking
-                    // Done with it, so Done sits beside the dish's name there instead (build 122).
-                    if !hasSideColumn {
-                        ToolbarItem(placement: .confirmationAction) { doneButton }
+                    if !slimCardBar {
+                        barItems
                     }
                 }
                 .environment(
@@ -116,7 +97,7 @@ struct CookingView: View {
                 ) {
                     Button("Stop Timers and Leave", role: .destructive) {
                         timers.removeAll()
-                        dismiss()
+                        leave()
                     }
                     Button("Keep Cooking", role: .cancel) {}
                 }
@@ -148,6 +129,11 @@ struct CookingView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             sync?.stop()
+            PhoneOrientation.allowLandscape(false)
+        }
+        // A phone turns on its side only on the recipe card; Step by Step turns it upright again.
+        .onChange(of: stepsView == .card, initial: true) { _, card in
+            PhoneOrientation.allowLandscape(card)
         }
     }
 
@@ -176,6 +162,46 @@ struct CookingView: View {
         }
     }
 
+    /// The bar's buttons.
+    @ToolbarContentBuilder
+    private var barItems: some ToolbarContent {
+        // No title in the bar: a dish's name didn't fit beside the buttons and was cut
+        // short ("Street Cart-St..."). It heads the page instead, on up to two lines.
+        ToolbarItem(placement: .topBarLeading) { switcherButton }
+        ToolbarItem(placement: .topBarLeading) { layoutButton }
+        // The way between the two views. Only an iPad shows it in the bar; a phone
+        // has it in the layout menu, since the card is made for a big screen.
+        if isPad {
+            ToolbarItem(placement: .principal) { stepsViewPicker }
+        }
+        if stepsView == .card {
+            ToolbarItem(placement: .primaryAction) { cardSettings }
+        }
+        ToolbarItem(placement: .topBarLeading) { helpButton }
+        // On iPhone Duo's cover screen the top bar hides as the page scrolls, taking
+        // Done with it, so Done sits beside the dish's name there instead (build 122).
+        if !hasSideColumn {
+            ToolbarItem(placement: .confirmationAction) { doneButton }
+        }
+    }
+
+    /// Whether the recipe card shows on a phone on its side, where its slim top bar takes the
+    /// place of the screen's bar (build 142).
+    private var slimCardBar: Bool {
+        stepsView == .card && dish != nil
+            && RecipeCardFit.slimTopBar(isPhone: !isPad, width: screenSize.width, height: screenSize.height)
+    }
+
+    /// The help button, in the bar or in the card's slim top bar.
+    private var helpButton: some View {
+        Button {
+            showsWelcome = true
+        } label: {
+            Image(systemName: "questionmark.circle")
+        }
+        .accessibilityLabel("How the Cooking Screen Works")
+    }
+
     /// iPhone Duo's cover screen: the bar's buttons sit in a column beside the page
     /// (`StartCookingPlacement`).
     private var hasSideColumn: Bool {
@@ -185,8 +211,15 @@ struct CookingView: View {
 
     private var doneButton: some View {
         Button("Done") {
-            if timers.runningCount > 0 { confirmsLeaving = true } else { dismiss() }
+            if timers.runningCount > 0 { confirmsLeaving = true } else { leave() }
         }
+    }
+
+    /// Closes the cooking screen, upright first on a phone, so the screen under it never shows on
+    /// its side.
+    private func leave() {
+        PhoneOrientation.allowLandscape(false)
+        dismiss()
     }
 
     // MARK: Layouts
@@ -384,6 +417,17 @@ struct CookingView: View {
             dish: dish, session: session, layout: layout, textSize: cardTextSize,
             showsPhotos: cardShowsPhotos, bottomRoom: CGFloat(timers.timers.count) * 72,
             zoom: $cardZoom, timerRequest: $timerRequest,
+            barLeading: AnyView(
+                HStack(spacing: DS.Space.s) {
+                    switcherButton
+                    layoutButton
+                    helpButton
+                }),
+            barTrailing: AnyView(
+                HStack(spacing: DS.Space.m) {
+                    cardSettings
+                    doneButton
+                }),
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
                 timers.start(label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
