@@ -521,9 +521,7 @@ struct RecipeCardView: View {
                     isCurrent ? DS.Colors.accent : DS.Colors.cardStroke.opacity(0.4), lineWidth: isCurrent ? 2 : 1)
         }
         .opacity(current == nil || isCurrent ? 1 : 0.6)
-        // Split, the box holds its parts; otherwise it's one element already (`CookStepTap`).
-        .accessibilityElement(children: split ? .contain : .combine)
-        .accessibilityIdentifier(RecipeCardIDs.step(cell.index))
+        .modifier(StepBoxElement(split: split, id: RecipeCardIDs.step(cell.index)))
     }
 
     /// The step's number, its text, and its photo beside the text, at their own height.
@@ -628,6 +626,24 @@ struct RecipeCardView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A step's box as one element for VoiceOver and the tests. Split around its ingredients, it
+/// holds its parts; otherwise `CookStepTap` already made it one, and wrapping it again lost the
+/// times in its text.
+private struct StepBoxElement: ViewModifier {
+    let split: Bool
+    let id: String
+
+    func body(content: Content) -> some View {
+        if split {
+            content
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(id)
+        } else {
+            content.accessibilityIdentifier(id)
+        }
     }
 }
 
