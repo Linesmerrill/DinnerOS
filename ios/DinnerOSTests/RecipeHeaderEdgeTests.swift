@@ -492,4 +492,29 @@ struct RecipeHeaderEdgeTests {
         }
         #expect(DSRowEdgeFade.forwardShift(rows: rows, barEdge: nil) == nil)
     }
+
+    // MARK: A page with room to spare opens its steps (build 137's QA)
+
+    /// iPad portrait, Nutrition with no values: the page ended at 745 pt with the bar at 1103,
+    /// a 325 pt blank band. Its Cooking Steps open to fill it; a page that scrolls keeps them shut.
+    @Test func aPageWithRoomToSpareOpensItsSteps() {
+        let padding: CGFloat = 48
+        #expect(
+            RecipeDetailHeader.opensSteps(
+                sectionsTop: 518, sectionsHeight: 226, bottomPadding: padding, visibleHeight: 1103))
+        // The imported recipe's 118 pt band.
+        #expect(
+            RecipeDetailHeader.opensSteps(
+                sectionsTop: 518, sectionsHeight: 440, bottomPadding: padding, visibleHeight: 1103))
+        // An iPhone's page that runs past the bar, and one that ends just above it.
+        #expect(
+            !RecipeDetailHeader.opensSteps(
+                sectionsTop: 420, sectionsHeight: 600, bottomPadding: padding, visibleHeight: 760))
+        #expect(
+            !RecipeDetailHeader.opensSteps(
+                sectionsTop: 420, sectionsHeight: 260, bottomPadding: padding, visibleHeight: 760))
+        // Not laid out yet.
+        #expect(
+            !RecipeDetailHeader.opensSteps(sectionsTop: 0, sectionsHeight: 0, bottomPadding: padding, visibleHeight: 0))
+    }
 }

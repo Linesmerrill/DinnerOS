@@ -292,7 +292,13 @@ final class ScreensQATests: XCTestCase {
                 sleep(1)
                 let start = app.descendants(matching: .any)["qa.recipeTabStart"].firstMatch
                 print("QA-NOTE: \(kind) Nutrition start: \(start.exists ? start.label : "not reported")")
-                problems += checkBlankAboveBar(app, column: picker.frame, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
+                // The page's column: the whole picker, every tab of it. The Nutrition tab's own
+                // frame, a third of the column on an iPad, left out Add Nutrition and the steps.
+                let tabs = app.descendants(matching: .any).matching(
+                    NSPredicate(format: "identifier BEGINSWITH 'recipeTab.'")
+                ).allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }
+                let column = tabs.reduce(picker.frame) { $0.union($1) }
+                problems += checkBlankAboveBar(app, column: column, screen: "Recipe page › \(kind) › \(tab) (\(mode))")
             } else {
                 pinPicker(picker, in: app)
             }
@@ -1018,20 +1024,36 @@ final class ScreensQATests: XCTestCase {
     /// review, item 8).
     @MainActor
     private func checkBlankAboveBar(_ app: XCUIApplication, column: CGRect, screen: String) -> [String] {
-        let (barTop, barBottom) = barEdges(app)
-        let texts = app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex
-        let bottoms = texts.compactMap { element -> CGFloat? in
-            let frame = element.frame
-            guard !frame.isEmpty, frame.midX >= column.minX, frame.midX <= column.maxX,
-                frame.minY > barTop, frame.maxY <= barBottom + 1
-            else { return nil }
-            return frame.maxY
+        // Measured on the page as it settles: a page with room to spare opens its Cooking Steps
+        // once the tab has laid out (build 138), so a band seen at once is measured again.
+        var result: (blank: CGFloat, lowest: CGFloat)?
+        for attempt in 0..<4 {
+            if attempt > 0 { sleep(1) }
+            let (barTop, barBottom) = barEdges(app)
+            guard let root = try? app.snapshot() else { return [] }
+            var texts: [any XCUIElementSnapshot] = []
+            var stack: [any XCUIElementSnapshot] = [root]
+            while let element = stack.popLast() {
+                stack.append(contentsOf: element.children)
+                if element.elementType == .staticText || element.elementType == .button { texts.append(element) }
+            }
+            let inColumn = texts.filter { element in
+                let frame = element.frame
+                return !frame.isEmpty && frame.midX >= column.minX && frame.midX <= column.maxX
+                    && frame.minY > barTop && frame.maxY <= barBottom + 1
+            }
+            guard let lowest = inColumn.map(\.frame.maxY).max() else { return [] }
+            result = (barBottom - lowest, lowest)
+            print("QA-INFO: \(screen): \(Int(barBottom - lowest)) pt from the lowest text to the bottom bar's fade")
+            if barBottom - lowest <= 100 { return [] }
+            let low = inColumn.sorted { $0.frame.maxY > $1.frame.maxY }.prefix(4)
+                .map { "\($0.elementType.rawValue) “\($0.label)” \(Int($0.frame.minY))–\(Int($0.frame.maxY))" }
+            print("QA-INFO: \(screen): lowest texts \(low.joined(separator: ", ")) (bar \(Int(barTop))–\(Int(barBottom)))")
         }
-        guard let lowest = bottoms.max() else { return [] }
-        let blank = barBottom - lowest
-        print("QA-INFO: \(screen): \(Int(blank)) pt from the lowest text to the bottom bar's fade")
-        guard blank > 100 else { return [] }
-        return ["\(screen): a \(Int(blank)) pt blank band above the bottom bar (the lowest text ends at \(Int(lowest)) pt)"]
+        guard let result else { return [] }
+        return [
+            "\(screen): a \(Int(result.blank)) pt blank band above the bottom bar (the lowest text ends at \(Int(result.lowest)) pt)"
+        ]
     }
 
     /// The Duo's known starter-page band, as an expected failure that doesn't end the test:
