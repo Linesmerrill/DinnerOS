@@ -418,13 +418,16 @@ final class StartCookingQATests: XCTestCase {
             }
             // The pan's heat is a timer to tap, named for the pan.
             // The timer is a link inside the step's text; the step itself is a button too.
-            let chip = app.links.matching(NSPredicate(format: "label CONTAINS %@", "Heat pan, 5 min")).firstMatch
+            let chip = app.links.matching(NSPredicate(format: "identifier CONTAINS %@", "what=Heat%20Pan")).firstMatch
             if !chip.waitForExistence(timeout: 5) {
                 problems.append("\(screen): step 2 has no Heat pan timer")
             } else {
                 reveal(chip, in: app, maxSwipes: 6)
-                if !chip.identifier.contains("what=Heat%20Pan") || !chip.identifier.contains("start=300") {
-                    problems.append("\(screen): the Heat pan timer isn’t a 5 minute Heat Pan timer: \(chip.identifier)")
+                // The chip's words use no-break spaces, so they're read with plain ones.
+                let words = chip.label.replacingOccurrences(of: "\u{00A0}", with: " ")
+                if !words.contains("Heat pan, 5 min") || !chip.identifier.contains("start=300") {
+                    problems.append(
+                        "\(screen): the Heat pan timer isn’t a 5 minute Heat Pan timer: \(words) \(chip.identifier)")
                 }
                 chip.tap()
                 let startTimer = app.buttons["Start Timer"].firstMatch
