@@ -54,6 +54,7 @@ const (
 	OpSetUnit       = "setUnit"
 	OpEditStep      = "editStep"
 	OpAddIngredient = "addIngredient"
+	OpCountToWeight = "countToWeight"
 )
 
 // Op is one fix. Each names the state it changes from, and changes a recipe
@@ -66,6 +67,9 @@ const (
 //   - editStep: the step numbered Step whose text is exactly From gets To.
 //   - addIngredient: a recipe with no line named Ingredient gets one, with
 //     Amounts, linked to the catalog ingredient of that name.
+//   - countToWeight: each of the ingredient's amounts in unit From with a
+//     quantity gets unit Unit and that quantity times Quantity (one can is
+//     Quantity oz), and its raw text says the new amount.
 type Op struct {
 	Op      string `json:"op"`
 	Items   []int  `json:"items"`
@@ -115,6 +119,9 @@ func loadPlan(raw []byte) (Plan, string, error) {
 	}
 	return p, hex.EncodeToString(sum[:]), nil
 }
+
+// Validate checks a plan built in code, as Load checks the shipped one.
+func (p Plan) Validate() error { return p.validate() }
 
 func (p Plan) validate() error {
 	if p.Name == "" || len(p.Recipes) == 0 {
@@ -177,6 +184,10 @@ func (op Op) validate() error {
 			if a.Servings <= 0 || !validQuantity(a.Quantity) || (a.Unit != "" && !validUnit(a.Unit)) {
 				return fmt.Errorf("addIngredient: bad amount %+v", a)
 			}
+		}
+	case OpCountToWeight:
+		if op.Ingredient == "" || !validUnit(op.From) || !validUnit(op.Unit) || op.From == op.Unit || !validQuantity(op.Quantity) {
+			return fmt.Errorf("countToWeight needs an ingredient, two known units and a size: %+v", op)
 		}
 	default:
 		return fmt.Errorf("unknown op %q", op.Op)

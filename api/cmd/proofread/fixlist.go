@@ -48,6 +48,7 @@ type fixItem struct {
 	Problem    string     `json:"problem"`
 	Fix        string     `json:"fix"`
 	Kind       string     `json:"kind"` // renderer or data
+	Severity   string     `json:"severity,omitempty"`
 	Migration  *migration `json:"migration,omitempty"`
 }
 
@@ -208,6 +209,10 @@ func (c *checker) recipeItems(r recipes.Recipe) []fixItem {
 				Problem: fmt.Sprintf("the source gives \"%s\": a unit with no amount", noAmount[0].RawText),
 				Fix:     fix, Kind: "data", Migration: mig})
 			continue
+		}
+		// A canned item counted with no unit: "1 Black Beans" is one can.
+		if it, ok := bareCannedItem(ing, sizes, shown(i, sizes[0])); ok {
+			add(it)
 		}
 		// A count with no unit that reads badly.
 		for _, n := range sizes {
@@ -459,6 +464,36 @@ func (c *checker) recipeItems(r recipes.Recipe) []fixItem {
 	return out
 }
 
+// bareCannedItem is the finding for a canned item counted with no unit at
+// any of sizes ("1 Black Beans" for one can), at medium severity. Its fix
+// is the can's ounces the other starters use, or a person when none does.
+func bareCannedItem(ing recipes.RecipeIngredient, sizes []int, line string) (fixItem, bool) {
+	var sv []int
+	var first recipes.Amount
+	for _, n := range sizes {
+		if a, ok := recipes.BareCannedCount(ing, n); ok {
+			if len(sv) == 0 {
+				first = a
+			}
+			sv = append(sv, n)
+		}
+	}
+	if len(sv) == 0 {
+		return fixItem{}, false
+	}
+	it := fixItem{Where: "ingredients", Servings: sv, Line: line, Pattern: "canned item counted with no unit",
+		Problem: fmt.Sprintf("the card says %s %s with no unit: it means cans", first.Quantity, ing.Name),
+		Kind:    "data", Severity: recipes.BareCannedSeverity}
+	if size, ok := recipes.CanOunces(ing.Name); ok {
+		it.Fix = fmt.Sprintf("give it in ounces: one can is %s oz in the other starters (recipe-canned-amounts migration)", size.Format())
+		it.Migration = &migration{Op: "countToWeight", Ingredient: ing.Name, From: "count", To: size.String() + " oz per count"}
+	} else {
+		it.Fix = "needs a person: no starter gives " + ing.Name + " in ounces"
+		it.Migration = &migration{Op: "countToWeight", Ingredient: ing.Name, From: "count", NeedsReview: true}
+	}
+	return it, true
+}
+
 // listHas: the list names this ingredient, or a word for it the step could use.
 func (c *checker) listHas(names []string, name string) bool {
 	for _, n := range names {
@@ -666,7 +701,11 @@ func fixList(ctx context.Context, coll *mongo.Collection, dir string, households
 		if r := []rune(line); len(r) > 260 {
 			line = string(r[:260]) + "…"
 		}
-		fmt.Fprintf(mw, "%d. **%s** (%s), %s%s: \"%s\". %s. Fix: %s.\n", it.N, it.Title, who, it.Where, sv, line, it.Problem, it.Fix)
+		sev := ""
+		if it.Severity != "" {
+			sev = " [" + it.Severity + "]"
+		}
+		fmt.Fprintf(mw, "%d.%s **%s** (%s), %s%s: \"%s\". %s. Fix: %s.\n", it.N, sev, it.Title, who, it.Where, sv, line, it.Problem, it.Fix)
 	}
 	mw.Flush()
 	mf.Close()

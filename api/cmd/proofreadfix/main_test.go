@@ -50,3 +50,40 @@ func TestIntegrationReportWritesNothing(t *testing.T) {
 		t.Errorf("report:\n%.500s", rep)
 	}
 }
+
+// The canned dry run only reads too, and counts a starter's bare can.
+func TestIntegrationCannedReportWritesNothing(t *testing.T) {
+	db := mongotest.Client(t).Database()
+	starter := bson.NewObjectID()
+	if _, err := db.Collection("recipes").InsertOne(t.Context(), bson.D{
+		{Key: "_id", Value: bson.NewObjectID()}, {Key: "householdId", Value: starter}, {Key: "catalogKey", Value: "hellofresh:beans"},
+		{Key: "name", Value: "Black Bean Tacos"},
+		{Key: "ingredients", Value: bson.A{bson.D{{Key: "name", Value: "Black Beans"}, {Key: "amounts", Value: bson.A{
+			bson.D{{Key: "servings", Value: 2}, {Key: "quantity", Value: "1"}, {Key: "unit", Value: "count"}},
+			bson.D{{Key: "servings", Value: 4}, {Key: "quantity", Value: "2"}, {Key: "unit", Value: "count"}}}}}}},
+		{Key: "steps", Value: bson.A{bson.D{{Key: "index", Value: 1}, {Key: "text", Value: "Drain 1 can black beans."}}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := db.Collection("recipes").FindOne(t.Context(), bson.D{}).Raw()
+	report := filepath.Join(t.TempDir(), "c.md")
+	var out bytes.Buffer
+	if err := runOn(t.Context(), db, "dinneros_test", options{report: report, starter: starter.Hex(), canned: true}, &out, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "dry run: starter recipes 1 (2 lines, 1 step edits)") {
+		t.Errorf("out = %s", out.String())
+	}
+	after, _ := db.Collection("recipes").FindOne(t.Context(), bson.D{}).Raw()
+	if !bytes.Equal(before, after) {
+		t.Error("the dry run wrote")
+	}
+	names, _ := db.ListCollectionNames(t.Context(), bson.D{})
+	if len(names) != 1 {
+		t.Errorf("collections = %v", names)
+	}
+	rep, _ := os.ReadFile(report)
+	if !strings.Contains(string(rep), "Drain 13.4 oz black beans.") {
+		t.Errorf("report:\n%s", rep)
+	}
+}
