@@ -457,9 +457,6 @@ struct CookingView: View {
             }
         )
         .background(DS.Colors.cardPaper)
-        // For the UI tests: the saved Appearance, to tell a pick that wasn't saved from one that
-        // was saved and not shown.
-        .qaMarker("cook.appearance.saved", label: "Saved: \(appearance)", isShown: true, behind: true)
         .overlay(alignment: .bottomTrailing) {
             CookTimerDock(timers: timers, stacked: true)
         }

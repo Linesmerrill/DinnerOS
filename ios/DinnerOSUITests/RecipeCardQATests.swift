@@ -684,8 +684,7 @@ final class RecipeCardQATests: XCTestCase {
                 continue
             }
             sleep(2)
-            let saved = app.descendants(matching: .any)["cook.appearance.saved"].firstMatch
-            print("QA-NOTE: after \(choice), \(saved.exists ? saved.label : "no saved marker"), card \(paper.label)")
+            print("QA-NOTE: after \(choice), card \(paper.label)")
             let label = "Appearance: \(choice)"
             if paper.label != label { problems.append("After \(choice), the card says “\(paper.label)”") }
             // The paper itself: the screen's average brightness.
