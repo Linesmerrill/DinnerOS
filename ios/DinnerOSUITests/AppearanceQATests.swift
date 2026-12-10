@@ -67,8 +67,9 @@ final class AppearanceQATests: XCTestCase {
     @MainActor
     private func pickerValue(in app: XCUIApplication) -> String {
         let row = picker(in: app)
-        if let value = row.value as? String, !value.isEmpty { return value }
-        return row.label
+        let shown = (row.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? row.label
+        // The row reads "Appearance, Light": the choice is what follows the title.
+        return shown.components(separatedBy: ", ").last ?? shown
     }
 
     /// What the screen shows, from the marker beside the Appearance row.
