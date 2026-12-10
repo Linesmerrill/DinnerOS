@@ -879,6 +879,12 @@ final class RecipeCardQATests: XCTestCase {
         let grid = app.descendants(matching: .any)[Self.gridID].firstMatch
         if grid.exists {
             print("QA-NOTE: \(size): the grid at \(grid.frame) on \(screen)")
+            // Where scrolling is allowed, say whether it happened, so the report can list exactly
+            // which devices and sizes scroll (Hark, build 146).
+            if mayScroll {
+                let fits = grid.frame.maxY <= screen.maxY + 1
+                print("QA-NOTE: \(size): \(fits ? "fits the screen" : "scrolls, the grid is \(Int(grid.frame.maxY - screen.maxY)) points taller than the screen")")
+            }
             if !mayScroll, grid.frame.maxY > screen.maxY + 1 {
                 problems.append("\(size): the grid runs past the screen’s bottom: \(grid.frame) on \(screen)")
             }
