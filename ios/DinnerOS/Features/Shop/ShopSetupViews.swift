@@ -537,12 +537,14 @@ struct InstacartStoreSection: View {
         Section {
             DSIconRow(systemImage: "storefront") { Text("You pick the store on Instacart each time you shop.") }
         } footer: {
-            VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                Text("Instacart finds a product for each item on your list. You can change any of them there.")
-                if shopping.instacart?.affiliateTracked == true {
-                    Text(
-                        ShoppingText.affiliateDisclosure(
-                            shopping.instacart?.affiliateDisclosure, appName: configuration.displayName))
+            DSSectionFooter {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                    Text("Instacart finds a product for each item on your list. You can change any of them there.")
+                    if shopping.instacart?.affiliateTracked == true {
+                        Text(
+                            ShoppingText.affiliateDisclosure(
+                                shopping.instacart?.affiliateDisclosure, appName: configuration.displayName))
+                    }
                 }
             }
         }
@@ -857,17 +859,19 @@ struct WalmartStoreNumberSection: View {
                     .dsRestText(.lines, font: .headline)
             }
         } footer: {
-            VStack(alignment: .leading, spacing: DS.Space.s) {
-                Text(
-                    "Optional. Your cart uses this store for pickup and delivery. Leave it empty to let Walmart choose."
-                )
-                .dsRestText(.lines, font: .footnote)
-                if showsCommission {
+            DSSectionFooter {
+                VStack(alignment: .leading, spacing: DS.Space.s) {
                     Text(
-                        ShoppingText.affiliateDisclosure(
-                            shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                        "Optional. Your cart uses this store for pickup and delivery. Leave it empty to let Walmart choose."
                     )
                     .dsRestText(.lines, font: .footnote)
+                    if showsCommission {
+                        Text(
+                            ShoppingText.affiliateDisclosure(
+                                shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                        )
+                        .dsRestText(.lines, font: .footnote)
+                    }
                 }
             }
         }

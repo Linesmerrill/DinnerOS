@@ -361,6 +361,7 @@ private struct DayHeader: View {
     var body: some View {
         HStack(spacing: DS.Space.xs) {
             Text(title)
+                .foregroundStyle(DS.Colors.sectionHeaderText)
             if isToday {
                 Text("Today")
                     .foregroundStyle(.tint)

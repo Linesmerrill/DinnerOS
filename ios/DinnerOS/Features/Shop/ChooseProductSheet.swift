@@ -234,9 +234,11 @@ struct ChooseProductSheet: View {
                 Text(choice.amountText.map { "\(choice.ingredientName), \($0)" } ?? choice.ingredientName)
             }
         } footer: {
-            VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                Text("Opens the Walmart app or Safari.")
-                Text("\(configuration.displayName) checks your saved products on Walmart before you shop.")
+            DSSectionFooter {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                    Text("Opens the Walmart app or Safari.")
+                    Text("\(configuration.displayName) checks your saved products on Walmart before you shop.")
+                }
             }
         }
     }

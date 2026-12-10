@@ -227,11 +227,13 @@ private struct OrderImportReview: View {
             }
             Section {
             } footer: {
-                VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    if usedModel {
-                        Text("Apple Intelligence helped read these screenshots on this iPhone.")
+                DSSectionFooter {
+                    VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                        if usedModel {
+                            Text("Apple Intelligence helped read these screenshots on this iPhone.")
+                        }
+                        Text("Nothing leaves your phone except the prices and total you save.")
                     }
-                    Text("Nothing leaves your phone except the prices and total you save.")
                 }
             }
         }

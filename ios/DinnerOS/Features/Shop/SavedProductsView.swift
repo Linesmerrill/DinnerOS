@@ -118,11 +118,13 @@ struct SavedProductsView: View {
                         }
                     }
                 } footer: {
-                    VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                        if shopping.canEdit {
-                            Text("Tap a product to change it, or swipe to remove it.")
+                    DSSectionFooter {
+                        VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                            if shopping.canEdit {
+                                Text("Tap a product to change it, or swipe to remove it.")
+                            }
+                            Text("We check your saved products on Walmart each time you open Walmart.")
                         }
-                        Text("We check your saved products on Walmart each time you open Walmart.")
                     }
                 }
             }
