@@ -171,6 +171,20 @@ struct AppearanceContrastTests {
         check(
             "onAccent on cardStepNumber", DS.Colors.onAccent, on: DS.Colors.cardStepNumber,
             over: DS.Colors.cardStepNumber, atLeast: 4.5)
+        // The step you're on, and the cream of Cook To, swap notes and My Notes (light only: dark
+        // keeps today's gray fill there), and Save Some for Later's orange wash on the paper.
+        for (name, text) in texts {
+            check("\(name) on cardCurrent", text, on: DS.Colors.cardCurrent, over: DS.Colors.cardCurrent, atLeast: 4.5)
+            let panel = contrast(text, on: DS.Colors.cardPanel, over: DS.Colors.cardPanel, .light)
+            Self.log.append("\(name) on cardPanel light \(String(format: "%.2f", panel))")
+            #expect(panel >= 4.5, "\(name) on cardPanel in light: \(panel)")
+        }
+        check(
+            "cardLeftovers on its wash", DS.Colors.cardLeftovers, on: Color.orange.opacity(0.12),
+            over: DS.Colors.cardPaper, atLeast: 4.5)
+        check(
+            "cardText on its wash", DS.Colors.cardText, on: Color.orange.opacity(0.12), over: DS.Colors.cardPaper,
+            atLeast: 4.5)
         keepLog("card")
     }
 
@@ -188,6 +202,13 @@ struct AppearanceContrastTests {
         #expect(hex(DS.Colors.cardTimer, .dark) == hex(accent, .dark))
         #expect(hex(DS.Colors.cardSpice, .dark) == hex(DS.Colors.destructive, .dark))
         #expect(hex(DS.Colors.cardLeftovers, .dark) == hex(DS.Colors.warning, .dark))
+        // The step you're on: the green wash (`accentFill`, the accent at 15%) on black, as a
+        // solid color. The accent by name: the test host's `Color.accentColor` is the system blue.
+        let wash = composite(resolve(accent.opacity(0.15), .dark), over: .black)
+        let washHex = String(
+            format: "%02X%02X%02X", Int((wash.0 * 255).rounded()), Int((wash.1 * 255).rounded()),
+            Int((wash.2 * 255).rounded()))
+        #expect(hex(DS.Colors.cardCurrent, .dark) == washHex)
         // Light is warm paper, not the plain white screen.
         #expect(hex(DS.Colors.cardPaper, .light) == "F7F2E8")
         #expect(hex(DS.Colors.cardBox, .light) == "FFFCF6")

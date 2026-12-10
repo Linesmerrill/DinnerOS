@@ -16,20 +16,20 @@ final class AppearanceQATests: XCTestCase {
 
         pick("Light", in: app)
         XCTAssertEqual(applied(in: app), "Appearance: Light", "Light didn’t apply")
-        XCTAssertGreaterThan(brightness(), 0.5, "Light is on, but the screen is still dark")
+        XCTAssertGreaterThan(screenBrightness(), 0.5, "Light is on, but the screen is still dark")
         snap(app, "Household › Appearance set to Light")
 
         // Kept after a relaunch.
         app.terminate()
         app = launchSignedIn(environment: ["QA_APPEARANCE": "keep"])
-        XCTAssertGreaterThan(brightness(), 0.5, "Light didn’t last through a relaunch (Menu)")
+        XCTAssertGreaterThan(screenBrightness(), 0.5, "Light didn’t last through a relaunch (Menu)")
         openHousehold(app)
         XCTAssertEqual(applied(in: app), "Appearance: Light", "Light didn’t last through a relaunch")
         XCTAssertEqual(pickerValue(in: app), "Light")
 
         pick("Dark", in: app)
         XCTAssertEqual(applied(in: app), "Appearance: Dark", "Dark didn’t apply")
-        XCTAssertLessThan(brightness(), 0.5, "Dark is on, but the screen is still light")
+        XCTAssertLessThan(screenBrightness(), 0.5, "Dark is on, but the screen is still light")
         // The open menu follows too: the Appearance choices over the list.
         reveal(picker(in: app), in: app)
         picker(in: app).tap()
@@ -90,10 +90,13 @@ final class AppearanceQATests: XCTestCase {
         option.tap()
         sleep(1)
     }
+}
 
-    /// The screen's average brightness, 0 (black) to 1 (white).
+extension XCTestCase {
+    /// The screen's average brightness, 0 (black) to 1 (white), from a small copy of a
+    /// screenshot: light mode reads well over a half, dark well under.
     @MainActor
-    private func brightness() -> Double {
+    func screenBrightness() -> Double {
         let image = XCUIScreen.main.screenshot().image
         guard let cgImage = image.cgImage else { return 0.5 }
         let side = 24

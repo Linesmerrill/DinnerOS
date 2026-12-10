@@ -23,6 +23,8 @@ final class RecipeCardQATests: XCTestCase {
     private static func stepTextID(_ index: Int) -> String { "cook.recipeCard.step.\(index).text" }
     private static let topBarID = "cook.recipeCard.topBar"
     private static let detailsID = "cook.recipeCard.details"
+    /// Says whether the card's paper is light or dark ("Appearance: Light").
+    private static let paperID = "cook.recipeCard.paper"
 
     override func setUp() {
         continueAfterFailure = true
@@ -600,6 +602,104 @@ final class RecipeCardQATests: XCTestCase {
 
     // MARK: Checks
 
+    /// Light and dark from the card's Aa menu (issue 3): Light turns the card to warm paper with
+    /// dark text, Dark to black with white, the whole app at once, and Match device puts back
+    /// what the device shows. On an iPad on its side and on a phone turned on its side, with a
+    /// step marked and, on the phone, the top bar open, so the shots show every part of the card.
+    @MainActor
+    func testTheCardsAaMenuSwitchesLightAndDark() throws {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        guard isLandscapePad || isPhone else {
+            throw XCTSkip("The card's paper is shot on its side: an iPad on its side, or a phone turned")
+        }
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo") {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("cardpaper", recipe: "") { own in
+            let id = try await own.importRecipe(recipe)
+            try await own.saveNote(recipeID: id, text: Self.note)
+        }
+        var problems: [String] = []
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app), openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        if isPhone {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+        }
+        sleep(2)
+        let paper = app.descendants(matching: .any)[Self.paperID].firstMatch
+        guard paper.waitForExistence(timeout: 5) else {
+            XCTFail("The card has no paper marker (QA_MARKERS)")
+            return
+        }
+        // What the device shows, to come back to after Match device.
+        let device = paper.label
+        print("QA-NOTE: the card opens on \(device)")
+
+        // The step you're on, so its green shows in both shots.
+        let second = app.descendants(matching: .any)[Self.stepTextID(2)].firstMatch
+        if second.waitForExistence(timeout: 3) && second.isHittable {
+            second.tap()
+            sleep(1)
+        } else {
+            problems.append("Step 2’s text can’t be tapped to mark it")
+        }
+        let place = isPhone ? "iPhone on its side, " : ""
+        for (choice, light) in [("Light", true), ("Dark", false)] {
+            guard pickInCardSettings(choice, in: app) else {
+                problems.append("The card’s Aa menu has no \(choice)")
+                continue
+            }
+            sleep(2)
+            let label = "Appearance: \(choice)"
+            if paper.label != label { problems.append("After \(choice), the card says “\(paper.label)”") }
+            // The paper itself: the screen's average brightness.
+            let shown = screenBrightness()
+            print("QA-NOTE: \(choice) card brightness \(shown)")
+            if light ? shown < 0.6 : shown > 0.35 {
+                problems.append("After \(choice), the card’s screen is \(String(format: "%.2f", shown)) bright")
+            }
+            snap(app, "Cooking › Recipe Card › \(place)paper in \(choice)")
+            if isPhone && light {
+                // The side column, in the top bar, on the light paper.
+                let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch
+                let details = app.descendants(matching: .any)[Self.detailsID].firstMatch
+                if bar.exists && bar.isHittable {
+                    bar.tap()
+                    if details.waitForExistence(timeout: 3) {
+                        sleep(1)
+                        snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on light paper")
+                        bar.tap()
+                        _ = waitGone(details, timeout: 3)
+                    } else {
+                        problems.append("Tapping the top bar didn’t open it in Light")
+                    }
+                } else {
+                    problems.append("The top bar can’t be tapped in Light")
+                }
+            }
+        }
+        if pickInCardSettings("Match device", in: app) {
+            sleep(2)
+            if paper.label != device { problems.append("Match device left the card on “\(paper.label)”, not \(device)") }
+        } else {
+            problems.append("The card’s Aa menu has no Match device")
+        }
+        if second.exists && second.isHittable { second.tap() }
+        if isPhone {
+            XCUIDevice.shared.orientation = .portrait
+            sleep(2)
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
     /// Every step is on the screen at once, whole, with its own words: none scrolled off,
     /// covered or cut by the screen's edges or the bar.
     @MainActor
@@ -853,6 +953,12 @@ final class RecipeCardQATests: XCTestCase {
     /// Picks a text size in the card's settings menu.
     @MainActor
     private func pickTextSize(_ name: String, in app: XCUIApplication) -> Bool {
+        pickInCardSettings(name, in: app)
+    }
+
+    /// Picks a choice in the card's settings menu (Aa): a text size, or Light, Dark or Match device.
+    @MainActor
+    private func pickInCardSettings(_ name: String, in app: XCUIApplication) -> Bool {
         let settings = app.buttons["Card Settings"].firstMatch
         guard settings.waitForExistence(timeout: 5) else { return false }
         settings.tap()

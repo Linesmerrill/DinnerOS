@@ -128,6 +128,12 @@ nonisolated enum DS {
         static let cardTimer = Color(light: 0x1F6B47, dark: 0x6BC084)
         /// Save Some for Later and leftovers. Light: burnt orange. Dark: system orange.
         static let cardLeftovers = Color(light: 0x9A4A00, dark: 0xFF9230)
+        /// The step you're on. Light: a pale sage, solid, so quiet text on it stays 4.5:1 or
+        /// better. Dark: the green wash (`accentFill`) on black, as today.
+        static let cardCurrent = Color(light: 0xE4ECDD, dark: 0x101D14)
+        /// Cook To, a step's swap note and My Notes, in light: a deeper cream than the paper.
+        /// Dark keeps today's gray fill (`CookPalette.panel`).
+        static let cardPanel = Color(light: 0xF0E9DC, dark: 0x1C1C1E)
     }
 
     // MARK: Spacing

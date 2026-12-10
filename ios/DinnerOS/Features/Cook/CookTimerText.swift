@@ -9,7 +9,7 @@ enum CookTimerText {
     /// is the server's timer for a time, when it named one; its name and start time win.
     static func text(
         _ string: String, step: Int, subject: (String) -> String? = { _ in nil },
-        server: (CookDuration, String) -> InstructionTimer? = { _, _ in nil }
+        server: (CookDuration, String) -> InstructionTimer? = { _, _ in nil }, color: Color = .accentColor
     ) -> Text {
         let durations = CookDurations.find(in: string)
         guard !durations.isEmpty else { return Text(verbatim: RecipeFormat.unbroken(string)) }
@@ -34,7 +34,7 @@ enum CookTimerText {
             } else {
                 link.link = url(step: step, duration: duration, subject: subject(before))
             }
-            link.foregroundColor = .accentColor
+            link.foregroundColor = color
             out = out + Text(link).fontWeight(.bold)
             cursor = duration.range.upperBound
         }
@@ -43,7 +43,7 @@ enum CookTimerText {
 
     /// A timer the step's words don't give ("Heat pan, 5 min" after "over medium-high heat"),
     /// drawn like a written time: green, bold, the timer glyph, and a link that opens it.
-    static func chip(_ timer: InstructionTimer, step: Int) -> Text {
+    static func chip(_ timer: InstructionTimer, step: Int, color: Color = .accentColor) -> Text {
         var glyph = AttributedString("\u{23F1}\u{FE0E}")
         glyph.font = .title2.weight(.black)
         var link =
@@ -53,7 +53,7 @@ enum CookTimerText {
         link.link = url(
             step: step, lowSeconds: timer.lowSeconds, highSeconds: timer.highSeconds, subject: timer.subject,
             start: timer.startSeconds)
-        link.foregroundColor = .accentColor
+        link.foregroundColor = color
         return Text(verbatim: " ") + Text(link).fontWeight(.bold)
     }
 
