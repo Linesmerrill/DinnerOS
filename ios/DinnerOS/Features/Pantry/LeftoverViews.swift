@@ -76,7 +76,9 @@ struct PantryLeftoversSection: View {
                 }
                 .accessibilityIdentifier("pantry.leftovers")
             } footer: {
-                Text(Self.footer(leftovers.choice(for: name)))
+                DSSectionFooter {
+                    Text(Self.footer(leftovers.choice(for: name)))
+                }
             }
             .task {
                 if let id = households.current?.household.id, leftovers.householdID != id || leftovers.overview == nil {
@@ -124,7 +126,9 @@ struct LeftoverSettingsView: View {
                     .disabled(!canEdit)
                     .accessibilityIdentifier("leftovers.default")
                 } footer: {
-                    Text("Keep in Pantry still asks about cans and things you only use once.")
+                    DSSectionFooter {
+                        Text("Keep in Pantry still asks about cans and things you only use once.")
+                    }
                 }
                 Section {
                     if leftovers.choices.isEmpty {
@@ -165,10 +169,14 @@ struct LeftoverSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Your Items")
+                    DSSectionHeader {
+                        Text("Your Items")
+                    }
                 } footer: {
-                    if !leftovers.choices.isEmpty {
-                        Text("Swipe to remove one. It goes back to the choice above.")
+                    DSSectionFooter {
+                        if !leftovers.choices.isEmpty {
+                            Text("Swipe to remove one. It goes back to the choice above.")
+                        }
                     }
                 }
             }
@@ -208,7 +216,9 @@ struct KeepWhatsLeftSection: View {
                             row(item, store: leftovers)
                         }
                     } header: {
-                        Text("Keep what’s left?")
+                        DSSectionHeader {
+                            Text("Keep what’s left?")
+                        }
                     }
                 } else {
                     VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -302,7 +312,9 @@ struct MadeLeftoversSheet: View {
                         .padding(.vertical, DS.Space.xxs)
                     }
                 } footer: {
-                    Text("Saved items stay in the pantry. Tossed ones come off it.")
+                    DSSectionFooter {
+                        Text("Saved items stay in the pantry. Tossed ones come off it.")
+                    }
                 }
             }
             .navigationTitle("Some Is Left")

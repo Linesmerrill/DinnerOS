@@ -12,8 +12,10 @@ struct SavingsView: View {
                 } header: {
                     Text(ISOWeek(cost.week)?.rangeLabel(weekStartsOn: shopping.weekStartsOn) ?? cost.week)
                 } footer: {
-                    if let kit = cost.mealKit {
-                        Text("Meal kit: \(WeekCostText.mealKit(kit)).")
+                    DSSectionFooter {
+                        if let kit = cost.mealKit {
+                            Text("Meal kit: \(WeekCostText.mealKit(kit)).")
+                        }
                     }
                 }
                 if !cost.items.isEmpty {
@@ -22,11 +24,15 @@ struct SavingsView: View {
                             WeekCostItemRow(item: item)
                         }
                     } header: {
-                        Text("Items")
+                        DSSectionHeader {
+                            Text("Items")
+                        }
                     } footer: {
-                        Text(
-                            "Used this week counts what this week’s meals needed. The rest stays in your pantry and counts toward the weeks you use it."
-                        )
+                        DSSectionFooter {
+                            Text(
+                                "Used this week counts what this week’s meals needed. The rest stays in your pantry and counts toward the weeks you use it."
+                            )
+                        }
                     }
                 }
             }
@@ -68,10 +74,14 @@ struct SavingsView: View {
                         week: week, comparesMealKit: savings.mealKit != nil, weekStartsOn: shopping.weekStartsOn)
                 }
             } header: {
-                Text("Recent Weeks")
+                DSSectionHeader {
+                    Text("Recent Weeks")
+                }
             } footer: {
-                if let total = savings.totalSavedCents, savings.weeksCounted > 0 {
-                    Text(totalText(total, weeks: savings.weeksCounted))
+                DSSectionFooter {
+                    if let total = savings.totalSavedCents, savings.weeksCounted > 0 {
+                        Text(totalText(total, weeks: savings.weeksCounted))
+                    }
                 }
             }
         }
@@ -99,12 +109,13 @@ private struct WeekCostItemRow: View {
                 Text(item.name)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: DS.Space.s)
             Text(item.priceCents.map { MoneyText.format($0) } ?? String(localized: "No price"))
                 .monospacedDigit()
-                .foregroundStyle(item.priceCents == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
+                .foregroundStyle(
+                    item.priceCents == nil ? AnyShapeStyle(DS.Colors.secondaryText) : AnyShapeStyle(Color.primary))
         }
         .accessibilityElement(children: .combine)
     }
@@ -141,7 +152,7 @@ private struct SavingsWeekRow: View {
             if let perMeal = week.costPerMealCents {
                 Text("\(MoneyText.format(perMeal)) per meal")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if comparesMealKit, let saved = week.savedCents {
                 Text(WeekCostText.comparison(savedCents: saved))

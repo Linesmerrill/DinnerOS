@@ -161,28 +161,31 @@ struct SpecialtyDetailView: View {
             if let note = SpecialtyFormat.strategyNote(ingredient) {
                 Label(note, systemImage: "sparkles")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if let attribution = SpecialtyFormat.choiceAttribution(
                 ingredient, members: households.current?.members, currentUserID: session.currentUser?.id)
             {
                 Text(attribution)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             // Without a store alternative there's no option row to hang the shopping note on,
             // and it usually says why there isn't one, so it goes with the choice instead.
             if !ingredient.note.isEmpty, noteOption(ingredient) == nil {
                 Label(ingredient.note, systemImage: "info.circle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if let status = SpecialtyFormat.batchStatus(ingredient) {
                 LabeledContent("House-Made Batch", value: status)
                 if let expiry = PantryExpiry(expiresOn: ingredient.batch?.expiresOn) {
                     Label(expiry.text(), systemImage: expiry.isExpired ? "exclamationmark.circle" : "calendar")
                         .font(.footnote)
-                        .foregroundStyle(expiry.isExpired ? Color.red : (expiry.isSoon ? .orange : .secondary))
+                        .foregroundStyle(
+                            expiry.isExpired
+                                ? DS.Colors.errorText
+                                : (expiry.isSoon ? DS.Colors.warningText : DS.Colors.secondaryText))
                 }
             }
             if canEdit, ingredient.hasBatchChoice, let option = ingredient.chosenOption {
@@ -199,10 +202,12 @@ struct SpecialtyDetailView: View {
                 }
             }
         } footer: {
-            if !ingredient.aliases.isEmpty {
-                Text("Also called \(ingredient.aliases.formatted(.list(type: .or))).")
-            } else if !canEdit {
-                Text("Your role in this household can see these options but not change them.")
+            DSSectionFooter {
+                if !ingredient.aliases.isEmpty {
+                    Text("Also called \(ingredient.aliases.formatted(.list(type: .or))).")
+                } else if !canEdit {
+                    Text("Your role in this household can see these options but not change them.")
+                }
             }
         }
     }
@@ -235,7 +240,9 @@ struct SpecialtyDetailView: View {
                 }
             }
         } header: {
-            Text(option.type.title)
+            DSSectionHeader {
+                Text(option.type.title)
+            }
         } footer: {
             // The note is a caveat about buying it, so it sits under the store route it's about.
             if !ingredient.note.isEmpty, option.id == noteOption(ingredient)?.id {
@@ -261,11 +268,15 @@ struct SpecialtyDetailView: View {
                 }
             }
         } header: {
-            Text("Keep as Is")
+            DSSectionHeader {
+                Text("Keep as Is")
+            }
         } footer: {
-            Text(
-                "Keeps \(ingredient.name) on grocery lists by its own name and stops asking. Choose this if you buy it somewhere or don’t want to be asked."
-            )
+            DSSectionFooter {
+                Text(
+                    "Keeps \(ingredient.name) on grocery lists by its own name and stops asking. Choose this if you buy it somewhere or don’t want to be asked."
+                )
+            }
         }
     }
 
@@ -346,14 +357,14 @@ struct SpecialtyOptionCard: View {
             if !tags.isEmpty {
                 Text(tags.joined(separator: " · "))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Text(option.summary)
                 .font(.subheadline)
             if !option.notes.isEmpty {
                 Text(option.notes)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             ingredientList
             if option.isBatch {
@@ -456,11 +467,15 @@ struct SpecialtyBatchSheet: View {
                         LabeledContent("Keeps", value: SpecialtyFormat.days(days))
                     }
                 } header: {
-                    Text(option.name)
+                    DSSectionHeader {
+                        Text(option.name)
+                    }
                 } footer: {
-                    Text(
-                        "We’ll add \(ingredient.name) to the pantry with this amount and count it down as you cook."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "We’ll add \(ingredient.name) to the pantry with this amount and count it down as you cook."
+                        )
+                    }
                 }
             }
             .dsReadableForm()

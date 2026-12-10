@@ -190,7 +190,7 @@ private struct MealCardPairingBesideLayout<Beside: View>: View {
             if let reason {
                 Text(reason)
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -223,7 +223,7 @@ private struct MealCardPairingLayout: View {
                 // A line is always kept, so a suggestion without a reason is no shorter.
                 Text(reason ?? " ")
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .lineLimit(lineLimit)
                     .accessibilityHidden(reason == nil)
             }

@@ -61,9 +61,13 @@ struct ProductDecisionSheet: View {
                         decide: { decide($0, line) }, undo: { undo(line) })
                 }
             } header: {
-                Text("No Longer on Walmart")
+                DSSectionHeader {
+                    Text("No Longer on Walmart")
+                }
             } footer: {
-                Text("These can’t go in your cart. Choose a new product or skip them.")
+                DSSectionFooter {
+                    Text("These can’t go in your cart. Choose a new product or skip them.")
+                }
             }
         }
         let unavailable = review.unavailable
@@ -74,14 +78,18 @@ struct ProductDecisionSheet: View {
                         Text(line.name)
                         Text(line.productName)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text("Out of Stock")
+                DSSectionHeader {
+                    Text("Out of Stock")
+                }
             } footer: {
-                Text("These still go in your cart. They may come back.")
+                DSSectionFooter {
+                    Text("These still go in your cart. They may come back.")
+                }
             }
         }
     }
@@ -107,7 +115,7 @@ struct ProductDecisionSheet: View {
                         : String(localized: "Choose what to do with \(remaining) items first.")
                 )
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .padding(DS.Space.l)
@@ -163,7 +171,7 @@ private struct ProductDecisionRow: View {
                     .font(.headline)
                 Text(line.productName)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .strikethrough(isGone)
                 if let decision {
                     Label(
@@ -171,7 +179,7 @@ private struct ProductDecisionRow: View {
                         systemImage: decision == .leaveOut ? "minus.circle" : "checkmark.circle"
                     )
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .accessibilityElement(children: .combine)

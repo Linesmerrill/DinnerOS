@@ -65,7 +65,7 @@ struct RecipeDescriptionSection: View {
         VStack(alignment: .leading, spacing: 28) {
             if let description = recipe.description, !description.isEmpty {
                 Text(description)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     // Each line rests whole above the bottom bar's fade or under the bar
                     // (`DSRestText`; Hark's build 123 review, round 12).
                     .dsRestText(.lines, font: .body)
@@ -74,7 +74,7 @@ struct RecipeDescriptionSection: View {
             if !recipe.utensils.isEmpty {
                 DetailSection("Utensils") {
                     Text(recipe.utensils.formatted(.list(type: .and)))
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .dsRestText(.lines, font: .body)
                 }
                 .dsFadesAtBarEdge()
@@ -87,11 +87,11 @@ struct RecipeDescriptionSection: View {
             DetailSection("Order History") {
                 if recipe.orderWeeks.isEmpty {
                     Text("Not ordered yet")
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .dsRestText(.lines, font: .body)
                 } else {
                     Text(RecipeFormat.timesOrdered(recipe.timesOrdered))
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .dsRestText(.lines, font: .body)
                     ForEach(recipe.orderWeeks.reversed().prefix(6), id: \.self) { week in
                         Text(ISOWeek(week)?.weekOf(weekStartsOn: households.weekStartsOn) ?? week)
@@ -216,7 +216,7 @@ struct RecipeIngredientsSection: View {
                         .font(.subheadline.weight(.semibold))
                     Text(recipe.allergens.joined(separator: " · "))
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
                 .dsRestText(.whole)
@@ -767,7 +767,7 @@ struct IngredientRow: View {
         Text(text)
             .font(font)
             .strikethrough(isLeftOut)
-            .foregroundStyle(isLeftOut ? Color.secondary : Color.primary)
+            .foregroundStyle(isLeftOut ? DS.Colors.secondaryText : Color.primary)
     }
 
     private var details: some View {
@@ -806,18 +806,18 @@ struct IngredientRow: View {
                     Text("Made with \(component.parts.formatted(.list(type: .and)))")
                         .font(.caption)
                         .strikethrough(isLeftOut)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let text = state?.leftOutText {
                     Label(text, systemImage: "minus.circle")
                         .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if !line.allergens.isEmpty {
                     Text("Contains: \(line.allergens.joined(separator: ", "))")
                         .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
         }
@@ -873,7 +873,7 @@ struct RecipeNutritionSection: View {
                             Spacer(minLength: 12)
                             Text(MenuFormat.nutrientAmount(nutrient))
                                 .monospacedDigit()
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         .accessibilityElement(children: .combine)
                         // Its line, inside the row's padding, so the bottom bar's fade can rest
@@ -889,7 +889,7 @@ struct RecipeNutritionSection: View {
                 }
                 Text("Per serving, as published with the recipe. Values are approximate.")
                     .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .dsRestText(.lines, font: .footnote)
                     .dsFadesAtBarEdge()
             }
@@ -926,7 +926,7 @@ struct CookingStepsSection: View {
                     Spacer(minLength: 8)
                     Text("\(count)")
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     Image(systemName: "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.tint)

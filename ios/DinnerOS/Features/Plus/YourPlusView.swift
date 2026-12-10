@@ -28,7 +28,9 @@ struct YourPlusView: View {
                             .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                             .listRowBackground(Color.clear)
                     } header: {
-                        Text(details.statsTitle)
+                        DSSectionHeader {
+                            Text(details.statsTitle)
+                        }
                     }
                 }
                 if let month = plus.openFreeMonth {
@@ -41,11 +43,15 @@ struct YourPlusView: View {
                         GiftBoxes(earned: details.monthsEarned, cap: details.monthsCap)
                     }
                 } header: {
-                    Text("Free Months From Invites")
+                    DSSectionHeader {
+                        Text("Free Months From Invites")
+                    }
                 } footer: {
-                    Text(
-                        "Invite another household. Once they set up, you both get a free month of Plus to redeem through Apple."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "Invite another household. Once they set up, you both get a free month of Plus to redeem through Apple."
+                        )
+                    }
                 }
                 if details.canManage {
                     manageSection(details)
@@ -53,7 +59,7 @@ struct YourPlusView: View {
                 } else if let note = details.manageNote {
                     Section {
                         Text(note)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
             } else if let loadError {
@@ -110,10 +116,12 @@ struct YourPlusView: View {
             }
             if let restoreMessage {
                 Text(restoreMessage)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } footer: {
-            Text("Change your plan or cancel in Apple’s own menu. Refunds are up to Apple.")
+            DSSectionFooter {
+                Text("Change your plan or cancel in Apple’s own menu. Refunds are up to Apple.")
+            }
         }
     }
 
@@ -121,7 +129,7 @@ struct YourPlusView: View {
         Section {
             if details.history.isEmpty {
                 Text("Nothing here yet.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             ForEach(Array(details.history.enumerated()), id: \.offset) { _, item in
                 if item.isInvite {
@@ -135,9 +143,13 @@ struct YourPlusView: View {
                 }
             }
         } header: {
-            Text("History")
+            DSSectionHeader {
+                Text("History")
+            }
         } footer: {
-            Text(details.historyNote)
+            DSSectionFooter {
+                Text(details.historyNote)
+            }
         }
     }
 
@@ -268,7 +280,7 @@ private struct PlusStatsGrid: View {
                         .contentTransition(.numericText())
                     Text(stat.label)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? nil : 118, alignment: .topLeading)
                 .padding(DS.Space.ml)
@@ -292,14 +304,14 @@ struct GiftBoxes: View {
                 ForEach(0..<max(cap, 1), id: \.self) { i in
                     Image(systemName: i < earned ? "gift.fill" : "gift")
                         .font(.title3)
-                        .foregroundStyle(i < earned ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .foregroundStyle(i < earned ? AnyShapeStyle(.tint) : AnyShapeStyle(DS.Colors.quietText))
                 }
             }
             // Twelve boxes read as a set, not a row spread across an iPad.
             .frame(maxWidth: 340, alignment: .leading)
             Text("\(earned) of \(cap) free months earned")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .padding(.vertical, DS.Space.xxs)
         .accessibilityElement(children: .ignore)
@@ -317,7 +329,7 @@ private struct HistoryRow: View {
                 Text(item.title)
                 Text(PlusText.day(item.at))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: DS.Space.s)
             if let amount = item.amountText {

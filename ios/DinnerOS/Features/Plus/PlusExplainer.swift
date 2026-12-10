@@ -18,7 +18,7 @@ struct PlusExplainer: View {
             ForEach(Array(progress.explainerLines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

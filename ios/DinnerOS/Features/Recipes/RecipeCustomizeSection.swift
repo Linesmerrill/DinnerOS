@@ -16,7 +16,7 @@ struct RecipeCustomizeSection: View {
                     .dsRestText(.lines, font: .title3.weight(.semibold))
                 Text("Swap the protein or double it.")
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .dsRestText(.lines, font: .subheadline)
             }
             // Fades out whole under the pinned picker, and never rests half faded under it
@@ -50,7 +50,7 @@ struct RecipeCustomizeSection: View {
         return HStack(spacing: DS.Space.m) {
             Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                 .font(.title3)
-                .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
+                .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(DS.Colors.secondaryText))
             IngredientPhoto(url: choice.thumbnailURL(in: group), name: choice.label, size: 40)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 // At rest the bottom bar's fade lies between these lines, never over one
@@ -63,7 +63,7 @@ struct RecipeCustomizeSection: View {
                     if !choice.amountText.isEmpty {
                         Text(choice.amountText)
                             .font(.subheadline)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     if let badge = choice.badge {
                         MenuChip(text: badge, isProminent: true)

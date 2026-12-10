@@ -86,7 +86,9 @@ struct ImportReviewView: View {
                 Section {
                     ImportReviewCounts(digest: digest)
                 } footer: {
-                    Text("Every import so far, not only the last one.")
+                    DSSectionFooter {
+                        Text("Every import so far, not only the last one.")
+                    }
                 }
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
 
@@ -119,9 +121,13 @@ struct ImportReviewView: View {
                 bulk = .sameRecipe(groups, spelling: false)
             }
         } header: {
-            Text("Box Looked Different")
+            DSSectionHeader {
+                Text("Box Looked Different")
+            }
         } footer: {
-            Text("The box had a different name than the recipe in your library. Tap one to decide.")
+            DSSectionFooter {
+                Text("The box had a different name than the recipe in your library. Tap one to decide.")
+            }
         }
     }
 
@@ -142,7 +148,9 @@ struct ImportReviewView: View {
                 bulk = .sameRecipe(groups, spelling: true)
             }
         } footer: {
-            Text("Only case, spacing, or punctuation differs. That’s this screen’s guess.")
+            DSSectionFooter {
+                Text("Only case, spacing, or punctuation differs. That’s this screen’s guess.")
+            }
         }
     }
 
@@ -159,9 +167,13 @@ struct ImportReviewView: View {
                 bulk = .dismissAll(items)
             }
         } header: {
-            Text("Other Gaps")
+            DSSectionHeader {
+                Text("Other Gaps")
+            }
         } footer: {
-            Text("Things the recipe page didn’t include. We can’t fill them in.")
+            DSSectionFooter {
+                Text("Things the recipe page didn’t include. We can’t fill them in.")
+            }
         }
     }
 
@@ -232,9 +244,9 @@ private struct ImportReviewCounts: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: DS.Space.m) {
-            tile(value: digest.differences.count, label: "Look Again", tint: .orange)
-            tile(value: digest.spellingOnly.count, label: "Spelling", tint: .secondary)
-            tile(value: digest.otherItems.count, label: "Other", tint: .secondary)
+            tile(value: digest.differences.count, label: "Look Again", tint: DS.Colors.warningText)
+            tile(value: digest.spellingOnly.count, label: "Spelling", tint: DS.Colors.secondaryText)
+            tile(value: digest.otherItems.count, label: "Other", tint: DS.Colors.secondaryText)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -247,7 +259,7 @@ private struct ImportReviewCounts: View {
                 .foregroundStyle(tint)
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -269,7 +281,7 @@ private struct ImportVariantRow: View {
             if group.flaggedDeliveries > 1 {
                 Text("^[\(group.flaggedDeliveries) flagged delivery](inflect: true)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .padding(.vertical, DS.Space.xxs)
@@ -305,7 +317,7 @@ private struct ImportVariantChip: View {
             Label(role.title, systemImage: role.systemImage)
                 .font(.caption2.weight(.bold))
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
@@ -336,11 +348,11 @@ private struct ImportReviewGapRow: View {
                     .font(.subheadline.weight(.semibold))
                 Text(ImportReviewCopy.summary(for: item))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } icon: {
             Image(systemName: item.kind.systemImage)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .padding(.vertical, DS.Space.hairline)
     }
@@ -394,7 +406,9 @@ struct ImportVariantDetailView: View {
                     actionRow(action)
                 }
             } header: {
-                Text("What Was It?")
+                DSSectionHeader {
+                    Text("What Was It?")
+                }
             }
         }
         .navigationTitle(group.storedName)
@@ -551,7 +565,7 @@ private struct ImportReviewActionButton: View {
                     Text(title).font(.body.weight(.semibold))
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             } icon: {
                 Image(systemName: systemImage)

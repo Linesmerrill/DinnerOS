@@ -69,11 +69,11 @@ struct PairingSuggestionsSection: View {
                     .foregroundStyle(Color.primary)
                 Text(withMeal(meal))
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if let reason = PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary) {
                     Text(reason)
                         .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

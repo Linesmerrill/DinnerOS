@@ -138,10 +138,12 @@ struct RecipePhotoSection: View {
             if let errorMessage = model.errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } header: {
-            Text("Photo")
+            DSSectionHeader {
+                Text("Photo")
+            }
         }
     }
 
@@ -235,7 +237,7 @@ struct PhotoCreditLine: View {
     var body: some View {
         Text(credit.attributed)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .accessibilityIdentifier("PhotoCredit")
     }
 }

@@ -22,12 +22,12 @@ struct DiscoverSectionView: View {
                     if let subtitle = section.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     if let sponsor = section.sponsorLabel, !sponsor.isEmpty {
                         Text(sponsor)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .accessibilityIdentifier("DiscoverSponsor")
                     }
                     LazyVGrid(columns: DiscoverCard.gridColumns, alignment: .leading, spacing: DS.Space.xl) {

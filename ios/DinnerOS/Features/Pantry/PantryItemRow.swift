@@ -22,7 +22,7 @@ struct PantryItemRow: View {
                 // Always a line: the amount, or plain words when there's none.
                 Text(PantryUsageFormat.rowAmountLine(item))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if let estimate = item.shownEstimate() {
                     PantryEstimateLabel(estimate: estimate, shownAmount: amount)
                 }
@@ -31,7 +31,7 @@ struct PantryItemRow: View {
                     // decides when somebody has to go to the freezer.
                     Text(PantryFormat.thawText(frozen))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if let expiry = item.shownExpiry() {
                     PantryRowIconLine {

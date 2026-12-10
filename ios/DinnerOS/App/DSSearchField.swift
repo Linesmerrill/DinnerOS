@@ -25,7 +25,7 @@ struct DSSearchField: View {
     var body: some View {
         HStack(spacing: DS.Space.s) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .accessibilityHidden(true)
             field
                 .textInputAutocapitalization(.never)
@@ -35,7 +35,7 @@ struct DSSearchField: View {
             if !text.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
                     .labelStyle(.iconOnly)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .padding(.horizontal, DS.Space.m)

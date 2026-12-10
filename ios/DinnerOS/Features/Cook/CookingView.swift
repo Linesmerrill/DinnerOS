@@ -1486,7 +1486,7 @@ struct CookNotesEditor: View {
             ZStack(alignment: .topLeading) {
                 if text.isEmpty {
                     Text("What you changed, or what to try next time")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(DS.Colors.quietText)
                         .padding(.horizontal, 5)
                         .padding(.vertical, DS.Space.s)
                         .accessibilityHidden(true)
@@ -1501,7 +1501,7 @@ struct CookNotesEditor: View {
             .background(DS.Colors.subtleFill, in: RoundedRectangle(cornerRadius: DS.Radius.medium))
             Text(failed ? "Couldn’t save your note. It’ll try again as you type." : "Only you see this.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .task(id: recipeID) {
             loaded = false
@@ -1545,7 +1545,7 @@ private struct CookSwitcher: View {
 
     var body: some View {
         List {
-            Section("This Week") {
+            Section {
                 ForEach(meals) { meal in
                     Button {
                         pick(meal)
@@ -1562,7 +1562,7 @@ private struct CookSwitcher: View {
                                 if let day = meal.dayText {
                                     Text(day)
                                         .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(DS.Colors.secondaryText)
                                 }
                             }
                             Spacer(minLength: 0)
@@ -1574,6 +1574,8 @@ private struct CookSwitcher: View {
                         }
                     }
                 }
+            } header: {
+                DSSectionHeader { Text("This Week") }
             }
         }
         .listStyle(.insetGrouped)

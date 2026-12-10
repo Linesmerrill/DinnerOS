@@ -55,8 +55,10 @@ struct PlanEntryEditor: View {
                         }
                     }
                 } footer: {
-                    if let optionsError {
-                        Text(optionsError)
+                    DSSectionFooter {
+                        if let optionsError {
+                            Text(optionsError)
+                        }
                     }
                 }
                 NoteSection(note: $note)

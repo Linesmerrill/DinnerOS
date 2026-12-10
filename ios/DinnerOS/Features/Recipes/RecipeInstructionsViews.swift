@@ -71,7 +71,8 @@ struct InstructionStepText: View {
                 segment.text.hasPrefix(amount + " ")
             else { return text + Self.text(for: segment) }
             return text
-                + Text(verbatim: RecipeFormat.unbrokenAmount(amount) + "\u{00A0}").foregroundStyle(Color.secondary)
+                + Text(verbatim: RecipeFormat.unbrokenAmount(amount) + "\u{00A0}").foregroundStyle(
+                    DS.Colors.secondaryText)
                 + Text(verbatim: String(segment.text.dropFirst(amount.count + 1))).fontWeight(.semibold)
         }
     }
@@ -139,7 +140,7 @@ struct InstructionStepText: View {
                 RecipeFormat.unbrokenAmount($0) + String(segment.text.dropFirst($0.count))
             } ?? segment.text)
         if segment.leftOut {
-            return Text(verbatim: written).strikethrough().foregroundStyle(Color.secondary)
+            return Text(verbatim: written).strikethrough().foregroundStyle(DS.Colors.secondaryText)
         }
         let named = Text(verbatim: written).fontWeight(.semibold)
         guard segment.spicy else { return named }
@@ -198,7 +199,7 @@ struct InstructionStepRow: View {
                 if step.leftOut {
                     Label("Nothing to do here. You skip everything in this step.", systemImage: "forward")
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 ForEach(step.notes) { note in
                     InstructionNoteLabel(note: note)
@@ -229,7 +230,7 @@ struct SafeTemperaturesFooter: View {
                 if !instructions.safeTemperaturesSource.isEmpty {
                     Text(instructions.safeTemperaturesSource)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -260,7 +261,7 @@ struct InstructionNoteLabel: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline)
-        .foregroundStyle(Color.secondary)
+        .foregroundStyle(DS.Colors.secondaryText)
         .padding(DS.Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: DS.Radius.medium))
@@ -284,7 +285,7 @@ struct InstructionSubstitutionsFooter: View {
                 ForEach(instructions.substitutions) { substitution in
                     Text(substitution.isDefaultChoice ? "\(substitution.text) (your default)" : substitution.text)
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(instructions.unchosenSpecialties) { specialty in
@@ -299,7 +300,7 @@ struct InstructionSubstitutionsFooter: View {
     private func unchosenRow(_ specialty: InstructionSpecialtyRef) -> some View {
         let text = Text("\(specialty.name): no swap chosen, so the steps match the recipe card.")
             .font(.footnote)
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
         if let chooseSpecialty {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {

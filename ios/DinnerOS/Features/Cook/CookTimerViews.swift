@@ -116,14 +116,15 @@ struct CookTimerChip: View {
 
     private func clockColor(urgent: Bool) -> Color {
         if isFinished { return DS.Colors.onAccent }
-        if isPaused { return .secondary }
+        if isPaused { return DS.Colors.secondaryText }
         return urgent ? CookTimerStyle.urgent : .primary
     }
 
     /// The stove dial: a track, the time left draining clockwise, and a glyph for the state.
     private func ring(progress: Double, urgent: Bool) -> some View {
         let tint: Color =
-            isFinished ? DS.Colors.onAccent : isPaused ? .secondary : urgent ? CookTimerStyle.urgent : .accentColor
+            isFinished
+            ? DS.Colors.onAccent : isPaused ? DS.Colors.secondaryText : urgent ? CookTimerStyle.urgent : .accentColor
         return ZStack {
             Circle()
                 .stroke(tint.opacity(0.22), lineWidth: 4)
@@ -242,7 +243,7 @@ struct CookTimerLabelStyle: LabelStyle {
 enum CookTimerStyle {
     /// The last minute: warm, like a burner turning orange. Paired with the ring and numbers,
     /// never the only signal.
-    static let urgent = Color(.systemOrange)
+    static let urgent = DS.Colors.warningText
 
     /// A ringing timer's buttons: a third for another minute, two thirds for Stop, and tall
     /// enough to hit from across the counter. Together they fit a phone's width.
@@ -281,7 +282,7 @@ struct CookTimerSetup: View {
         VStack(spacing: DS.Space.ml) {
             Text(label)
                 .font(.headline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             HStack(spacing: 18) {
                 adjust(by: -increment, systemImage: "minus", label: "Less time")
                     .disabled(seconds <= increment)
@@ -295,7 +296,7 @@ struct CookTimerSetup: View {
             }
             Text("The recipe says \(recipeText).")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Button {
                 start(seconds)
             } label: {

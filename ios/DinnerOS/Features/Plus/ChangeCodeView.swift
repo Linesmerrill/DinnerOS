@@ -43,17 +43,23 @@ struct ChangeCodeView: View {
                 Button("Use This Code", action: useCustom)
                     .disabled(!canUseCustom || isSaving)
             } header: {
-                Text("Pick Your Own")
+                DSSectionHeader {
+                    Text("Pick Your Own")
+                }
             } footer: {
-                Text(plus.referral?.codeHelp ?? String(localized: "Use 3 to 20 letters, numbers or hyphens."))
+                DSSectionFooter {
+                    Text(plus.referral?.codeHelp ?? String(localized: "Use 3 to 20 letters, numbers or hyphens."))
+                }
             }
 
             Section {
                 Button("Get a New Random Code") { pending = .random }
                     .disabled(isSaving || noChangesLeft)
             } footer: {
-                if let text = plus.referral?.codeChangesText {
-                    Text(text)
+                DSSectionFooter {
+                    if let text = plus.referral?.codeChangesText {
+                        Text(text)
+                    }
                 }
             }
 
@@ -92,7 +98,7 @@ struct ChangeCodeView: View {
         case .checking:
             Label("Checking…", systemImage: "ellipsis")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         case .result(let result):
             Label(result.message, systemImage: result.available ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .font(.subheadline)
@@ -101,7 +107,7 @@ struct ChangeCodeView: View {
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
     }
 

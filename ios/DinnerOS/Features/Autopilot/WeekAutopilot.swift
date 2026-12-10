@@ -287,7 +287,7 @@ struct WeekAutopilotSection: View {
                     .font(.headline)
                 Text(subtitle)
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: 8)
             if isWorking {

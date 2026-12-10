@@ -76,13 +76,17 @@ struct SavedProductsView: View {
                         row(preference)
                     }
                 } header: {
-                    Text("Needs Re-choosing (\(groups.needsRechoosing.count))")
+                    DSSectionHeader {
+                        Text("Needs Re-choosing (\(groups.needsRechoosing.count))")
+                    }
                 } footer: {
-                    Text(
-                        shopping.canEdit
-                            ? "These are no longer on Walmart, so they can’t go in your cart. Tap one to choose a new product."
-                            : "These are no longer on Walmart, so they can’t go in your cart."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            shopping.canEdit
+                                ? "These are no longer on Walmart, so they can’t go in your cart. Tap one to choose a new product."
+                                : "These are no longer on Walmart, so they can’t go in your cart."
+                        )
+                    }
                 }
             }
             if !groups.needsPackageSize.isEmpty {
@@ -93,11 +97,13 @@ struct SavedProductsView: View {
                 } header: {
                     Text("Needs Package Size (\(groups.needsPackageSize.count))")
                 } footer: {
-                    Text(
-                        shopping.canEdit
-                            ? "Tap one to add its size so we know how many to buy. Fresh food works without one: we buy 1 for the week."
-                            : "Without a size we buy 1. Fresh food works without one."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            shopping.canEdit
+                                ? "Tap one to add its size so we know how many to buy. Fresh food works without one: we buy 1 for the week."
+                                : "Without a size we buy 1. Fresh food works without one."
+                        )
+                    }
                 }
             }
             if !groups.complete.isEmpty {
@@ -106,8 +112,10 @@ struct SavedProductsView: View {
                         row(preference)
                     }
                 } header: {
-                    if !groups.needsPackageSize.isEmpty || !groups.needsRechoosing.isEmpty {
-                        Text("Ready")
+                    DSSectionHeader {
+                        if !groups.needsPackageSize.isEmpty || !groups.needsRechoosing.isEmpty {
+                            Text("Ready")
+                        }
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: DS.Space.xxs) {
@@ -178,7 +186,7 @@ private struct SavedProductRow: View {
                 }
                 Text(preference.displayName)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .strikethrough(preference.needsRechoosing)
                 if preference.needsRechoosing {
                     Label("No longer on Walmart", systemImage: "exclamationmark.triangle.fill")
@@ -187,7 +195,7 @@ private struct SavedProductRow: View {
                 } else if let size = preference.packageSize {
                     Text(preference.priceCents.map { "\(size.text) · \(MoneyText.format($0))" } ?? size.text)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 } else {
                     Label("No package size", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote.weight(.semibold))

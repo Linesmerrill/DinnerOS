@@ -72,7 +72,7 @@ struct AddRecipeChooser: View {
                                     .font(.body.weight(.semibold))
                                 Text("Paste it to add the recipe.")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             Spacer(minLength: 8)
                             DSPasteButton(display: .title, accessibilityIdentifier: "AddChoice-paste") { strings in
@@ -143,13 +143,13 @@ struct AddRecipeChooser: View {
                     .font(.body.weight(.semibold))
                 Text(choice.subtitle)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(DS.Colors.quietText)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, DS.Space.xs)

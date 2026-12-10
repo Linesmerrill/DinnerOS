@@ -22,7 +22,7 @@ struct RecipeRow: View {
                 if let headline = summary.headline, !headline.isEmpty {
                     Text(headline)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .lineLimit(2)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
@@ -34,7 +34,7 @@ struct RecipeRow: View {
                     }
                     Text(Self.details(for: summary))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
         }

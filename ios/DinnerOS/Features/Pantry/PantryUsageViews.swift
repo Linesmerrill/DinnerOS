@@ -9,8 +9,8 @@ extension PantryEstimateLevel {
     var color: Color {
         switch self {
         case .plenty: DS.Colors.success
-        case .low: .orange
-        case .empty: .red
+        case .low: DS.Colors.warningText
+        case .empty: DS.Colors.errorText
         }
     }
 }
@@ -79,7 +79,7 @@ struct PantryEstimateLabel: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(DS.Colors.secondaryText)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
     }
@@ -127,7 +127,7 @@ struct PantryUsageSections: View {
                             .font(.headline)
                         Text(PantryUsageFormat.remainingAmount(estimate))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -173,31 +173,37 @@ struct PantryUsageSections: View {
                         systemImage: "chart.line.downtrend.xyaxis"
                     )
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 }
             } header: {
-                Text("Usage Estimate")
+                DSSectionHeader {
+                    Text("Usage Estimate")
+                }
             } footer: {
-                Text(
-                    "Some amounts can’t be converted, so they weren’t counted. Enter what you used, or fix the amount left above."
-                )
+                DSSectionFooter {
+                    Text(
+                        "Some amounts can’t be converted, so they weren’t counted. Enter what you used, or fix the amount left above."
+                    )
+                }
             }
         } else {
-            Section("Usage Estimate") {
+            Section {
                 Text("Record an amount or restock this item to estimate what’s left.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
+            } header: {
+                DSSectionHeader { Text("Usage Estimate") }
             }
         }
     }
 
     private var purchasesSection: some View {
-        Section("Recent Purchases") {
+        Section {
             switch purchasesPhase {
             case .loading:
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
                     Text("Loading purchases…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
             case .failed(let message):
@@ -210,7 +216,7 @@ struct PantryUsageSections: View {
             case .loaded:
                 if purchases.isEmpty {
                     Text("No purchases recorded yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 ForEach(purchases) { purchase in
                     VStack(alignment: .leading, spacing: DS.Space.hairline) {
@@ -219,11 +225,13 @@ struct PantryUsageSections: View {
                             "\(PantryUsageFormat.purchaseSource(purchase.source)), \(purchase.purchasedAt.formatted(date: .abbreviated, time: .omitted))"
                         )
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
+        } header: {
+            DSSectionHeader { Text("Recent Purchases") }
         }
         // A restock starts a new cycle, which reloads the history.
         .task(id: "\(item.id) \(item.estimate?.cycleID ?? "") \(item.updatedAt.timeIntervalSince1970)") {
@@ -404,11 +412,15 @@ struct PantryRestockSheet: View {
                         FormErrorLabel(message: error)
                     }
                 } header: {
-                    Text("How Much You Bought")
+                    DSSectionHeader {
+                        Text("How Much You Bought")
+                    }
                 } footer: {
-                    Text(
-                        "The estimate starts over from this amount. Leave it empty to mark the item in stock without tracking it."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "The estimate starts over from this amount. Leave it empty to mark the item in stock without tracking it."
+                        )
+                    }
                 }
                 if draft.isDiscreteUnit {
                     Section {
@@ -427,9 +439,11 @@ struct PantryRestockSheet: View {
                             }
                         }
                     } footer: {
-                        Text(
-                            "Optional. When each one holds a known amount, such as 8 oz, recipes measured that way count too."
-                        )
+                        DSSectionFooter {
+                            Text(
+                                "Optional. When each one holds a known amount, such as 8 oz, recipes measured that way count too."
+                            )
+                        }
                     }
                 }
             }
@@ -486,11 +500,15 @@ struct PantryThresholdFields: View {
                 }
             }
         } header: {
-            Text("Low-Stock Alert")
+            DSSectionHeader {
+                Text("Low-Stock Alert")
+            }
         } footer: {
-            Text(
-                "When this much of what you bought is used, the estimate marks the item low and notifies the household."
-            )
+            DSSectionFooter {
+                Text(
+                    "When this much of what you bought is used, the estimate marks the item low and notifies the household."
+                )
+            }
         }
     }
 }
@@ -574,9 +592,11 @@ struct PantryThresholdSheet: View {
                     LabeledContent("Mark Low At", value: PantryUsageFormat.threshold(loaded.lowThresholdPercent))
                 }
             } footer: {
-                Text(
-                    "When this much of what you bought is used, the item is marked low and the household gets one alert. Each item can have its own amount."
-                )
+                DSSectionFooter {
+                    Text(
+                        "When this much of what you bought is used, the item is marked low and the household gets one alert. Each item can have its own amount."
+                    )
+                }
             }
         } else if let loadError {
             Section {
@@ -590,7 +610,7 @@ struct PantryThresholdSheet: View {
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
                     Text("Loading…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -700,12 +720,16 @@ struct PantryRecordUseSheet: View {
                         }
                     }
                 } header: {
-                    Text("How Much Did You Use?")
+                    DSSectionHeader {
+                        Text("How Much Did You Use?")
+                    }
                 } footer: {
-                    if let left = PantryUsageFormat.remainingGlance(estimate) {
-                        Text("About \(left) left now. This comes off that.")
-                    } else {
-                        Text("This comes off what’s left.")
+                    DSSectionFooter {
+                        if let left = PantryUsageFormat.remainingGlance(estimate) {
+                            Text("About \(left) left now. This comes off that.")
+                        } else {
+                            Text("This comes off what’s left.")
+                        }
                     }
                 }
             }

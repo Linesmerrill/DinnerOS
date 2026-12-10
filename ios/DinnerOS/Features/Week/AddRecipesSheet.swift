@@ -65,7 +65,7 @@ struct AddRecipesSheet: View {
                     if addedTotal > 0 {
                         Text("Added \(addedTotal) to \(week.rangeLabel(weekStartsOn: plans.weekStartsOn))")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
             }
@@ -130,7 +130,11 @@ struct AddRecipesSheet: View {
                 Section {
                     DayPicker(week: week, selection: $day)
                 } footer: {
-                    Text("Tap + to add with the usual serving size, or tap a recipe to choose servings and add a note.")
+                    DSSectionFooter {
+                        Text(
+                            "Tap + to add with the usual serving size, or tap a recipe to choose servings and add a note."
+                        )
+                    }
                 }
                 Section {
                     ForEach(results) { summary in

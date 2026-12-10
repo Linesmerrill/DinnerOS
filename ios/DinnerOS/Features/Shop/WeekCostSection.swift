@@ -67,7 +67,9 @@ struct WeekCostSection: View {
                     }
                 }
             } header: {
-                Text("This Week’s Cost")
+                DSSectionHeader {
+                    Text("This Week’s Cost")
+                }
             }
         }
     }
@@ -86,7 +88,7 @@ struct WeekCostSection: View {
         } else {
             Text("Ask a household admin to add a meal kit price in Household settings to compare.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
     }
 }
@@ -136,7 +138,7 @@ struct WeekCostSummary: View {
             if !cost.summary.isEmpty {
                 Text(cost.summary)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .padding(.vertical, DS.Space.hairline)
@@ -186,7 +188,9 @@ struct OrderTotalSheet: View {
                 } header: {
                     Text("Order Total (With Fees, Tax, and Tip)")
                 } footer: {
-                    Text("What the whole order cost. Fees, tax, and tip count toward your cost per meal.")
+                    DSSectionFooter {
+                        Text("What the whole order cost. Fees, tax, and tip count toward your cost per meal.")
+                    }
                 }
                 if currentCents != nil {
                     Section {
@@ -286,9 +290,11 @@ struct LinePricesSheet: View {
                         LinePriceRow(line: priced.line, text: binding(for: priced.id))
                     }
                 } footer: {
-                    Text(
-                        "What you paid for each item, all packages together. Saved products remember the price per package."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "What you paid for each item, all packages together. Saved products remember the price per package."
+                        )
+                    }
                 }
             }
             .navigationTitle("Add Prices")
@@ -342,11 +348,11 @@ private struct LinePriceRow: View {
                         "\(line.product.displayName) · \(ShoppingText.packages(line.confirmation?.packages ?? line.packages))"
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     if let note = line.pantry?.text {
                         Text(note)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 Spacer(minLength: DS.Space.s)

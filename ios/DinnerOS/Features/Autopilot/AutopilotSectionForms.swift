@@ -43,15 +43,23 @@ private struct TasteSectionForm: View {
         Section {
             TasteChipGroup(options: vocabulary.cuisines, kind: .cuisine, settings: $settings, limits: vocabulary.limits)
         } header: {
-            Text("Cuisines")
+            DSSectionHeader {
+                Text("Cuisines")
+            }
         } footer: {
-            Text("Tap once to like, twice for “not for us,” and again to clear. Numbers are your recipes.")
+            DSSectionFooter {
+                Text("Tap once to like, twice for “not for us,” and again to clear. Numbers are your recipes.")
+            }
         }
-        Section("Food Types") {
+        Section {
             TasteChipGroup(options: vocabulary.tags, kind: .tag, settings: $settings, limits: vocabulary.limits)
+        } header: {
+            DSSectionHeader { Text("Food Types") }
         }
-        Section("Proteins") {
+        Section {
             TasteChipGroup(options: vocabulary.proteins, kind: .protein, settings: $settings, limits: vocabulary.limits)
+        } header: {
+            DSSectionHeader { Text("Proteins") }
         }
     }
 }
@@ -185,9 +193,13 @@ private struct RestrictionsSectionForm: View {
                 options: vocabulary.diets, selection: $settings.restrictions.diets, maxCount: vocabulary.diets.count,
                 order: vocabulary.diets.map(\.value))
         } header: {
-            Text("Diets")
+            DSSectionHeader {
+                Text("Diets")
+            }
         } footer: {
-            Text("Autopilot never suggests a recipe that doesn’t fit every diet you choose.")
+            DSSectionFooter {
+                Text("Autopilot never suggests a recipe that doesn’t fit every diet you choose.")
+            }
         }
         Section {
             ValueChipGroup(
@@ -195,9 +207,13 @@ private struct RestrictionsSectionForm: View {
                 maxCount: vocabulary.allergens.count, order: vocabulary.allergens.map(\.value))
             Toggle("No Spicy Food", isOn: $settings.restrictions.noSpicy)
         } header: {
-            Text("Allergens")
+            DSSectionHeader {
+                Text("Allergens")
+            }
         } footer: {
-            Text("Recipes with these are never suggested.")
+            DSSectionFooter {
+                Text("Recipes with these are never suggested.")
+            }
         }
         Section {
             ValueChipGroup(
@@ -205,25 +221,35 @@ private struct RestrictionsSectionForm: View {
                 maxCount: limits.maxExcludedIngredients, maxLength: limits.maxIngredientLength,
                 addPrompt: "Add an ingredient, like cilantro")
         } header: {
-            Text("Never Include")
+            DSSectionHeader {
+                Text("Never Include")
+            }
         } footer: {
-            Text("Matches ingredient names, so “mushroom” also rules out cremini mushrooms.")
+            DSSectionFooter {
+                Text("Matches ingredient names, so “mushroom” also rules out cremini mushrooms.")
+            }
         }
         Section {
             ValueChipGroup(
                 options: vocabulary.proteins, selection: exclusions(.protein), maxCount: limits.maxListValues,
                 order: vocabulary.proteins.map(\.value))
         } header: {
-            Text("Never Suggest These Proteins")
+            DSSectionHeader {
+                Text("Never Suggest These Proteins")
+            }
         }
         Section {
             ValueChipGroup(
                 options: vocabulary.cuisines, selection: exclusions(.cuisine), maxCount: limits.maxListValues,
                 maxLength: limits.maxValueLength, addPrompt: "Add a cuisine", initialCount: 10)
         } header: {
-            Text("Never Suggest These Cuisines")
+            DSSectionHeader {
+                Text("Never Suggest These Cuisines")
+            }
         } footer: {
-            Text("Excluding something you liked removes it from your likes.")
+            DSSectionFooter {
+                Text("Excluding something you liked removes it from your likes.")
+            }
         }
     }
 
@@ -262,9 +288,13 @@ private struct ScheduleSectionForm: View {
                 LabeledContent("Meals per Week", value: settings.schedule.mealsPerWeek.formatted())
             }
         } header: {
-            Text("Days to Plan")
+            DSSectionHeader {
+                Text("Days to Plan")
+            }
         } footer: {
-            Text("Autopilot fills up to this many of the chosen days. Days you’ve already planned count.")
+            DSSectionFooter {
+                Text("Autopilot fills up to this many of the chosen days. Days you’ve already planned count.")
+            }
         }
         Section {
             Picker("Servings", selection: $settings.schedule.defaultServings) {
@@ -286,9 +316,13 @@ private struct ScheduleSectionForm: View {
                 }
             }
         } header: {
-            Text("Weeknights")
+            DSSectionHeader {
+                Text("Weeknights")
+            }
         } footer: {
-            Text("Autopilot tries to pick meals that fit on these nights.")
+            DSSectionFooter {
+                Text("Autopilot tries to pick meals that fit on these nights.")
+            }
         }
     }
 }
@@ -303,7 +337,7 @@ private struct CookTimeSectionForm: View {
         let cookTime = settings.cookTime
         Section {
             Text("Mix quick and longer meals so you’re not cooking 40-minute recipes every night.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         Section {
             Stepper(
@@ -321,9 +355,13 @@ private struct CookTimeSectionForm: View {
                     "Medium", value: String(localized: "Up to \(RecipeFormat.minutes(cookTime.mediumMaxMinutes))"))
             }
         } header: {
-            Text("Time Bands")
+            DSSectionHeader {
+                Text("Time Bands")
+            }
         } footer: {
-            Text("Anything longer than medium is a long cook.")
+            DSSectionFooter {
+                Text("Anything longer than medium is a long cook.")
+            }
         }
         Section {
             Stepper(value: $settings.cookTime.maxLongPerWeek, in: 0...AutopilotCookTime.noLongLimit) {
@@ -337,7 +375,9 @@ private struct CookTimeSectionForm: View {
             }
             Toggle("Avoid Back-to-Back Long Cooks", isOn: $settings.cookTime.avoidConsecutiveLong)
         } header: {
-            Text("Each Week")
+            DSSectionHeader {
+                Text("Each Week")
+            }
         }
     }
 
@@ -372,15 +412,19 @@ private struct EquipmentSectionForm: View {
                         if let description = option.description {
                             Text(description)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                 }
             }
         } header: {
-            Text("What You Cook With")
+            DSSectionHeader {
+                Text("What You Cook With")
+            }
         } footer: {
-            Text("Weekday rules can ask for equipment you have, like the smoker on Sundays.")
+            DSSectionFooter {
+                Text("Weekday rules can ask for equipment you have, like the smoker on Sundays.")
+            }
         }
     }
 }
@@ -402,19 +446,22 @@ private struct WeekdayRulesSectionForm: View {
                             Text(AutopilotFormat.ruleTitle(rule))
                             Text(AutopilotFormat.ruleSummary(rule, vocabulary: vocabulary))
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         } else {
                             Text(day.name())
                             Text("No rule")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
         } footer: {
-            Text("Habits for a day, like “Taco Tuesday” or “Sunday smoker night.” Autopilot prefers matching meals.")
+            DSSectionFooter {
+                Text(
+                    "Habits for a day, like “Taco Tuesday” or “Sunday smoker night.” Autopilot prefers matching meals.")
+            }
         }
     }
 }
@@ -453,43 +500,57 @@ struct WeekdayRuleEditor: View {
                         }
                     }
             } header: {
-                Text("Name")
+                DSSectionHeader {
+                    Text("Name")
+                }
             }
-            Section("Proteins") {
+            Section {
                 ValueChipGroup(
                     options: vocabulary.proteins, selection: $rule.proteins, maxCount: limits.maxRuleValues,
                     order: vocabulary.proteins.map(\.value))
+            } header: {
+                DSSectionHeader { Text("Proteins") }
             }
             Section {
                 if ownedMethods.isEmpty {
                     Text("Add equipment, like a smoker or grill, to ask for it here.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 } else {
                     ValueChipGroup(
                         options: ownedMethods, selection: $rule.methods, maxCount: ownedMethods.count,
                         order: vocabulary.equipment.map(\.value))
                 }
             } header: {
-                Text("Cooking Method")
+                DSSectionHeader {
+                    Text("Cooking Method")
+                }
             }
             Section {
                 ValueChipGroup(
                     options: vocabulary.dishOptions, selection: $rule.dishes, maxCount: limits.maxRuleValues,
                     maxLength: limits.maxValueLength, addPrompt: "Add a dish", initialCount: 8)
             } header: {
-                Text("Dishes")
+                DSSectionHeader {
+                    Text("Dishes")
+                }
             } footer: {
-                Text("Tacos means any tacos, Mexican or Korean. Choose dishes, a cuisine, or both.")
+                DSSectionFooter {
+                    Text("Tacos means any tacos, Mexican or Korean. Choose dishes, a cuisine, or both.")
+                }
             }
-            Section("Cuisines") {
+            Section {
                 ValueChipGroup(
                     options: vocabulary.cuisines, selection: $rule.cuisines, maxCount: limits.maxRuleValues,
                     maxLength: limits.maxValueLength, addPrompt: "Add a cuisine", initialCount: 8)
+            } header: {
+                DSSectionHeader { Text("Cuisines") }
             }
-            Section("Food Types") {
+            Section {
                 ValueChipGroup(
                     options: vocabulary.tags, selection: $rule.tags, maxCount: limits.maxRuleValues,
                     maxLength: limits.maxValueLength, addPrompt: "Add a food type", initialCount: 8)
+            } header: {
+                DSSectionHeader { Text("Food Types") }
             }
             Section {
                 Picker("Cook Time", selection: $rule.timeBand) {
@@ -505,8 +566,11 @@ struct WeekdayRuleEditor: View {
                     }
                 }
             } footer: {
-                Text(
-                    "“Long cook OK” lifts the weeknight limit that day. “At most once a week” keeps it from repeating.")
+                DSSectionFooter {
+                    Text(
+                        "“Long cook OK” lifts the weeknight limit that day. “At most once a week” keeps it from repeating."
+                    )
+                }
             }
             if settings.rule(for: day) != nil {
                 Section {
@@ -517,7 +581,7 @@ struct WeekdayRuleEditor: View {
             } else if !rule.label.isEmpty && !rule.hasPreference {
                 Section {
                     Text("Choose at least one preference to keep this rule.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
         }
@@ -538,7 +602,9 @@ struct WeekdayRuleEditor: View {
             template(.pastaNight(on: day))
             template(.quickNight(on: day))
         } header: {
-            Text("Start From")
+            DSSectionHeader {
+                Text("Start From")
+            }
         }
     }
 
@@ -551,7 +617,7 @@ struct WeekdayRuleEditor: View {
                     .foregroundStyle(Color.primary)
                 Text(AutopilotFormat.ruleSummary(template, vocabulary: vocabulary))
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
     }
@@ -576,7 +642,7 @@ private struct NoveltySectionForm: View {
                             if let description = option.description {
                                 Text(description)
                                     .font(.subheadline)
-                                    .foregroundStyle(Color.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                         }
                         Spacer()
@@ -593,7 +659,9 @@ private struct NoveltySectionForm: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         } header: {
-            Text("Favorites or Something New?")
+            DSSectionHeader {
+                Text("Favorites or Something New?")
+            }
         }
     }
 }

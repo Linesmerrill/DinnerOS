@@ -37,7 +37,7 @@ struct PairingRulesView: View {
                 Section {
                     if rules.isEmpty {
                         Text("No rules yet. Autopilot still suggests add-ons it has learned from your weeks.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     } else {
                         ForEach(Array(rules.enumerated()), id: \.element.identity) { _, rule in
                             row(rule)
@@ -46,11 +46,15 @@ struct PairingRulesView: View {
                         .deleteDisabled(!canEdit)
                     }
                 } header: {
-                    Text("Rules")
+                    DSSectionHeader {
+                        Text("Rules")
+                    }
                 } footer: {
-                    Text(
-                        "A rule adds something to every matching meal. “Always” includes it with Autopilot’s picks; “Suggest” offers it."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "A rule adds something to every matching meal. “Always” includes it with Autopilot’s picks; “Suggest” offers it."
+                        )
+                    }
                 }
                 if canEdit {
                     Section {
@@ -59,8 +63,10 @@ struct PairingRulesView: View {
                         }
                         .disabled(isFull)
                     } footer: {
-                        if isFull {
-                            Text("You can have up to \(limits.maxPairingRules) rules.")
+                        DSSectionFooter {
+                            if isFull {
+                                Text("You can have up to \(limits.maxPairingRules) rules.")
+                            }
                         }
                     }
                 }
@@ -71,9 +77,11 @@ struct PairingRulesView: View {
                         Label("Companions", systemImage: "takeoutbag.and.cup.and.straw")
                     }
                 } footer: {
-                    Text(
-                        "Things that go with dinner, like chips with tacos. Autopilot suggests them or adds them for you."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "Things that go with dinner, like chips with tacos. Autopilot suggests them or adds them for you."
+                        )
+                    }
                 }
                 Section {
                     if let errorMessage {
@@ -132,7 +140,7 @@ struct PairingRulesView: View {
                     .foregroundStyle(Color.primary)
                 Text(PairingFormat.ruleSummary(rule, vocabulary: autopilot.vocabulary))
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
@@ -275,20 +283,28 @@ struct PairingRuleEditor: View {
                 }
                 .padding(.vertical, DS.Space.xxs)
             } header: {
-                Text("When You Plan")
+                DSSectionHeader {
+                    Text("When You Plan")
+                }
             } footer: {
-                Text("The kind of dinner this goes with. Numbers are your recipes in each.")
+                DSSectionFooter {
+                    Text("The kind of dinner this goes with. Numbers are your recipes in each.")
+                }
             }
-            Section("Cuisines (Optional)") {
+            Section {
                 ValueChipGroup(
                     options: vocabulary?.cuisines ?? [], selection: $rule.when.cuisines,
                     maxCount: limits.maxRuleValues, maxLength: limits.maxValueLength, addPrompt: "Add a cuisine",
                     initialCount: 8)
+            } header: {
+                DSSectionHeader { Text("Cuisines (Optional)") }
             }
-            Section("Food Types (Optional)") {
+            Section {
                 ValueChipGroup(
                     options: vocabulary?.tags ?? [], selection: $rule.when.tags, maxCount: limits.maxRuleValues,
                     maxLength: limits.maxValueLength, addPrompt: "Add a food type", initialCount: 8)
+            } header: {
+                DSSectionHeader { Text("Food Types (Optional)") }
             }
             Section {
                 ValueChipGroup(
@@ -297,7 +313,9 @@ struct PairingRuleEditor: View {
             } header: {
                 Text("Proteins (Optional)")
             } footer: {
-                Text("A meal has to match every group you set.")
+                DSSectionFooter {
+                    Text("A meal has to match every group you set.")
+                }
             }
         }
     }
@@ -322,7 +340,7 @@ struct PairingRuleEditor: View {
                 } label: {
                     LabeledContent("Recipe") {
                         Text(rule.add.recipeName ?? String(localized: "Choose…"))
-                            .foregroundStyle(rule.add.recipeID == nil ? Color.secondary : Color.primary)
+                            .foregroundStyle(rule.add.recipeID == nil ? DS.Colors.secondaryText : Color.primary)
                     }
                     .contentShape(.rect)
                 }
@@ -341,13 +359,17 @@ struct PairingRuleEditor: View {
                 }
             }
         } header: {
-            Text("What to Add")
+            DSSectionHeader {
+                Text("What to Add")
+            }
         } footer: {
-            Text(
-                addKind == .recipe
-                    ? String(localized: "An add-on from your recipes, planned on the same day as the meal.")
-                    : String(localized: "A plain line on the week’s grocery list. An amount is optional.")
-            )
+            DSSectionFooter {
+                Text(
+                    addKind == .recipe
+                        ? String(localized: "An add-on from your recipes, planned on the same day as the meal.")
+                        : String(localized: "A plain line on the week’s grocery list. An amount is optional.")
+                )
+            }
         }
     }
 
@@ -359,7 +381,9 @@ struct PairingRuleEditor: View {
                 }
             }
         } footer: {
-            Text("“Always” is added with Autopilot’s picks unless you take it out. “Suggest” is offered.")
+            DSSectionFooter {
+                Text("“Always” is added with Autopilot’s picks unless you take it out. “Suggest” is offered.")
+            }
         }
     }
 

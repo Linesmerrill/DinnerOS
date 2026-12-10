@@ -33,11 +33,15 @@ struct JoinHouseholdForm: View {
                     .onSubmit { Task { await checkCode() } }
                     .accessibilityLabel("Invite code")
             } header: {
-                Text("Invite Code")
+                DSSectionHeader {
+                    Text("Invite Code")
+                }
             } footer: {
-                Text(
-                    "Enter the 10-character code from your invitation. Joining shares your name with the household’s members."
-                )
+                DSSectionFooter {
+                    Text(
+                        "Enter the 10-character code from your invitation. Joining shares your name with the household’s members."
+                    )
+                }
             }
             if let errorMessage {
                 Section {

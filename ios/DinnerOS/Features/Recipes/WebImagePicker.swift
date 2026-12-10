@@ -33,7 +33,7 @@ struct WebImageSearchView: View {
         VStack(spacing: DS.Space.s) {
             Text("Tap a photo to use it")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
                 .accessibilityIdentifier("ImageSearchHint")
@@ -41,7 +41,7 @@ struct WebImageSearchView: View {
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
                     .accessibilityIdentifier("ImageSearchError")
@@ -54,7 +54,7 @@ struct WebImageSearchView: View {
     private var searchField: some View {
         HStack(spacing: DS.Space.s) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .accessibilityHidden(true)
             TextField("Search for a photo", text: $query)
                 .submitLabel(.search)
@@ -68,7 +68,7 @@ struct WebImageSearchView: View {
                     searchFocused = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -117,11 +117,11 @@ struct WebImageSearchView: View {
         VStack(spacing: DS.Space.m) {
             Image(systemName: systemImage)
                 .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .accessibilityHidden(true)
             Text(text)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .padding(DS.Space.xxxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

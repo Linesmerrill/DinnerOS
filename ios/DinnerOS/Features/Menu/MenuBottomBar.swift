@@ -33,7 +33,7 @@ struct MenuBottomBar: View {
                     .font(.headline)
                 Text(plans.week.rangeLabel(weekStartsOn: plans.weekStartsOn))
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             .accessibilityElement(children: .combine)
             if !dynamicTypeSize.isAccessibilitySize {

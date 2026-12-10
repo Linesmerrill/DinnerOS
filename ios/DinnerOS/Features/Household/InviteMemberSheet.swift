@@ -78,9 +78,11 @@ struct InviteMemberSheet: View {
                     .onSubmit { Task { await send() } }
                     .onAppear { isEmailFocused = true }
             } footer: {
-                Text(
-                    "They’ll get an email with a link and a code to join \(householdName). Invitations expire after 7 days."
-                )
+                DSSectionFooter {
+                    Text(
+                        "They’ll get an email with a link and a code to join \(householdName). Invitations expire after 7 days."
+                    )
+                }
             }
             if roles.isEmpty {
                 Section {
@@ -95,7 +97,9 @@ struct InviteMemberSheet: View {
                         }
                     }
                 } footer: {
-                    Text(role.summary)
+                    DSSectionFooter {
+                        Text(role.summary)
+                    }
                 }
             }
             if let errorMessage {
@@ -173,11 +177,15 @@ struct InviteCreatedView: View {
                     DSIconRow(systemImage: "square.and.arrow.up") { Text("Share Join Code") }
                 }
             } header: {
-                Text("Join Code")
+                DSSectionHeader {
+                    Text("Join Code")
+                }
             } footer: {
-                Text(
-                    "This code is shown only once. One person can use it within 7 days, so share it only with \(result.invitation.email)."
-                )
+                DSSectionFooter {
+                    Text(
+                        "This code is shown only once. One person can use it within 7 days, so share it only with \(result.invitation.email)."
+                    )
+                }
             }
         }
         .dsReadableForm()

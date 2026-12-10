@@ -16,7 +16,7 @@ struct FreeMonthCard: View {
                         .font(.headline)
                     Text(month.message)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } icon: {
@@ -44,7 +44,7 @@ struct FreeMonthRedeemControls: View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             Text(month.termsText)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("FreeMonthTerms")
             Button {
@@ -84,7 +84,9 @@ struct FreeMonthSection: View {
         Section {
             FreeMonthCard(month: month)
         } header: {
-            Text("Your Free Month")
+            DSSectionHeader {
+                Text("Your Free Month")
+            }
         }
     }
 }

@@ -22,13 +22,13 @@ struct GroceryBatchRow: View {
                     if let recipes = SpecialtyFormat.neededFor(batch.recipes) {
                         Text(recipes)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     let detail = SpecialtyFormat.batchDetail(batch)
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -70,7 +70,7 @@ struct GroceryMadeBatchRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
         } icon: {
             Image(systemName: "checkmark.seal.fill")
@@ -96,7 +96,7 @@ struct SpecialtyChoiceNotice: View {
             .font(.subheadline.weight(.semibold))
             Text("Choose a store alternative or a house-made batch so the list shows what to buy.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Button("Set Up Specialty Ingredients", action: setUp)
                 .buttonStyle(.dsSecondary(.small))
         }
@@ -127,11 +127,15 @@ struct SpecialtyQuickPicker: View {
                             .accessibilityHint("Chooses this option and updates the grocery list.")
                         }
                     } header: {
-                        Text("Suggested Options")
+                        DSSectionHeader {
+                            Text("Suggested Options")
+                        }
                     } footer: {
-                        Text(
-                            "A store alternative lists regular ingredients instead. A house-made batch lists what’s needed to make a jar you keep in the pantry."
-                        )
+                        DSSectionFooter {
+                            Text(
+                                "A store alternative lists regular ingredients instead. A house-made batch lists what’s needed to make a jar you keep in the pantry."
+                            )
+                        }
                     }
                 }
                 Section {
@@ -139,7 +143,9 @@ struct SpecialtyQuickPicker: View {
                         choose(SpecialtyChoice.asIsOptionID)
                     }
                 } footer: {
-                    Text("Keeps \(specialty.name) on the list by its own name and stops asking.")
+                    DSSectionFooter {
+                        Text("Keeps \(specialty.name) on the list by its own name and stops asking.")
+                    }
                 }
                 Section {
                     NavigationLink {
@@ -148,7 +154,9 @@ struct SpecialtyQuickPicker: View {
                         Label("See All Options", systemImage: "list.bullet")
                     }
                 } footer: {
-                    Text("Compare ingredients and steps, or customize an option.")
+                    DSSectionFooter {
+                        Text("Compare ingredients and steps, or customize an option.")
+                    }
                 }
             }
             .navigationTitle(specialty.name)
@@ -189,7 +197,7 @@ private struct SuggestedOptionRow: View {
                     }
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: 0)
         }

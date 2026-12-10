@@ -91,7 +91,9 @@ struct PlusInviteView: View {
                     ProgressView()
                 }
             } header: {
-                Text("Your Code")
+                DSSectionHeader {
+                    Text("Your Code")
+                }
             }
 
             // Above Your Invites, which can run long, and gone once a code is in.
@@ -144,11 +146,15 @@ struct PlusInviteView: View {
                 FormErrorLabel(message: redeemError)
             }
         } header: {
-            Text("Got a Code?")
+            DSSectionHeader {
+                Text("Got a Code?")
+            }
         } footer: {
-            Text(
-                "Enter another household’s code. Once you add a recipe and plan a dinner, you both get a free month of Plus to redeem through Apple."
-            )
+            DSSectionFooter {
+                Text(
+                    "Enter another household’s code. Once you add a recipe and plan a dinner, you both get a free month of Plus to redeem through Apple."
+                )
+            }
         }
     }
 

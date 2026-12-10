@@ -107,9 +107,13 @@ struct SkippedIngredientsView: View {
                     row(skip)
                 }
             } header: {
-                Text(title)
+                DSSectionHeader {
+                    Text(title)
+                }
             } footer: {
-                Text(footer)
+                DSSectionFooter {
+                    Text(footer)
+                }
             }
         }
     }
@@ -121,7 +125,7 @@ struct SkippedIngredientsView: View {
                 if skip.scope == .recipe, let recipe = skip.recipeName, !recipe.isEmpty {
                     Text("in \(recipe)")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -148,7 +152,7 @@ struct SkippedIngredientsView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel("Change \(skip.name)")

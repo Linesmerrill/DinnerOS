@@ -22,7 +22,7 @@ struct NewsBanner: View {
                             .foregroundStyle(.primary)
                         Text(notification.body)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -35,7 +35,7 @@ struct NewsBanner: View {
             Button("Close", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }

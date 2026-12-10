@@ -90,12 +90,14 @@ struct HouseholdSettingsSections: View {
                 AutosaveStatusLabel(settings: settings)
             }
         } footer: {
-            if settings.canEdit {
-                Text(
-                    "Weekly plans follow the household’s time zone and start from its default servings. Changes save as you make them."
-                )
-            } else {
-                Text("Only a household admin can change these settings.")
+            DSSectionFooter {
+                if settings.canEdit {
+                    Text(
+                        "Weekly plans follow the household’s time zone and start from its default servings. Changes save as you make them."
+                    )
+                } else {
+                    Text("Only a household admin can change these settings.")
+                }
             }
         }
     }
@@ -130,9 +132,13 @@ struct HouseholdSettingsSections: View {
                 LabeledContent("Week Starts On", value: saved.weekStartsOn.name())
             }
         } header: {
-            Text("Week")
+            DSSectionHeader {
+                Text("Week")
+            }
         } footer: {
-            Text("Meals keep their dates; a meal that now falls in another week moves to that week’s list.")
+            DSSectionFooter {
+                Text("Meals keep their dates; a meal that now falls in another week moves to that week’s list.")
+            }
         }
     }
 
@@ -160,11 +166,15 @@ struct HouseholdSettingsSections: View {
                 LabeledContent("Reminder Time", value: Household.thawHourText(saved.thawReminderHour))
             }
         } header: {
-            Text("Grocery Order")
+            DSSectionHeader {
+                Text("Grocery Order")
+            }
         } footer: {
-            Text(
-                "Pick the day you usually order. From that day’s reminder time, Shop reminds the household until someone marks the week ordered. Thaw reminders come at the same time. Next week starts fresh."
-            )
+            DSSectionFooter {
+                Text(
+                    "Pick the day you usually order. From that day’s reminder time, Shop reminds the household until someone marks the week ordered. Thaw reminders come at the same time. Next week starts fresh."
+                )
+            }
         }
     }
 
@@ -227,11 +237,15 @@ struct HouseholdSettingsSections: View {
                 LabeledContent("How You Freeze Meat", value: saved.freezerWrap.title)
             }
         } header: {
-            Text("Freezer")
+            DSSectionHeader {
+                Text("Freezer")
+            }
         } footer: {
-            Text(
-                "We remind you at your reminder time the morning a frozen item needs to thaw.\nLeftover meat gets frozen in bags this size. Less than a bag goes into the meal or gets tossed.\nFrozen raw meat gets a best-by date from the FDA’s freezer times. Vacuum sealed keeps longest."
-            )
+            DSSectionFooter {
+                Text(
+                    "We remind you at your reminder time the morning a frozen item needs to thaw.\nLeftover meat gets frozen in bags this size. Less than a bag goes into the meal or gets tossed.\nFrozen raw meat gets a best-by date from the FDA’s freezer times. Vacuum sealed keeps longest."
+                )
+            }
         }
     }
 
@@ -247,9 +261,13 @@ struct HouseholdSettingsSections: View {
                 LabeledContent("Share With Other Households", value: saved.catalogSharing.title)
             }
         } header: {
-            Text("Recipe Sharing")
+            DSSectionHeader {
+                Text("Recipe Sharing")
+            }
         } footer: {
-            Text(sharingFooter)
+            DSSectionFooter {
+                Text(sharingFooter)
+            }
         }
     }
 
@@ -309,11 +327,15 @@ struct HouseholdSettingsSections: View {
                     "Meal Kit", value: saved.mealKit.map { WeekCostText.mealKit($0) } ?? String(localized: "Not set"))
             }
         } header: {
-            Text("Meal Kit Comparison")
+            DSSectionHeader {
+                Text("Meal Kit Comparison")
+            }
         } footer: {
-            Text(
-                "Shop compares your grocery cost per meal with a week of meal kits, for example $130 for 5 meals. Leave it empty to turn the comparison off."
-            )
+            DSSectionFooter {
+                Text(
+                    "Shop compares your grocery cost per meal with a week of meal kits, for example $130 for 5 meals. Leave it empty to turn the comparison off."
+                )
+            }
         }
     }
 

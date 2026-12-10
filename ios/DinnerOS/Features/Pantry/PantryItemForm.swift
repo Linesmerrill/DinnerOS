@@ -45,18 +45,22 @@ struct PantryItemFields: View {
                 FormErrorLabel(message: error)
             }
         } header: {
-            Text("Amount")
+            DSSectionHeader {
+                Text("Amount")
+            }
         } footer: {
-            if draft.allowsAmount {
-                Text("Optional. Leave it empty if you didn’t measure.")
-                    .accessibilityIdentifier("pantry.amountHelp")
-            } else {
-                Text("Out. Type an amount and it’s back in stock.")
-                    .accessibilityIdentifier("pantry.amountHelp")
+            DSSectionFooter {
+                if draft.allowsAmount {
+                    Text("Optional. Leave it empty if you didn’t measure.")
+                        .accessibilityIdentifier("pantry.amountHelp")
+                } else {
+                    Text("Out. Type an amount and it’s back in stock.")
+                        .accessibilityIdentifier("pantry.amountHelp")
+                }
             }
         }
 
-        Section("Status") {
+        Section {
             Picker("Status", selection: Binding(get: { draft.status }, set: { draft.setStatus($0) })) {
                 ForEach(PantryStatus.allCases) { status in
                     Text(status.title).tag(status)
@@ -64,12 +68,16 @@ struct PantryItemFields: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+        } header: {
+            DSSectionHeader { Text("Status") }
         }
 
         Section {
             Toggle("Staple", isOn: $draft.isStaple)
         } footer: {
-            Text("Staples are things you always keep, like salt and oil.")
+            DSSectionFooter {
+                Text("Staples are things you always keep, like salt and oil.")
+            }
         }
 
         Section {
@@ -96,10 +104,14 @@ struct PantryItemFields: View {
             }
             Toggle("Pick My Own Date", isOn: $draft.hasExpiry.animation())
         } header: {
-            Text("Storage")
+            DSSectionHeader {
+                Text("Storage")
+            }
         } footer: {
-            if !draft.hasExpiry, let suggestion {
-                Text(suggestion.explanation)
+            DSSectionFooter {
+                if !draft.hasExpiry, let suggestion {
+                    Text(suggestion.explanation)
+                }
             }
         }
         .task(id: lookupKey) { await lookUp() }
@@ -112,7 +124,9 @@ struct PantryItemFields: View {
                 FormErrorLabel(message: error)
             }
         } header: {
-            Text("Note")
+            DSSectionHeader {
+                Text("Note")
+            }
         } footer: {
             PantryBestByDisclaimer()
                 .padding(.top, DS.Space.m)
@@ -218,7 +232,9 @@ struct PantryEditSheet: View {
                         DSIconRow(systemImage: "cart.badge.plus") { Text("Restock / I Bought This") }
                     }
                 } footer: {
-                    Text("Records a purchase. The estimate starts over from the amount you bought.")
+                    DSSectionFooter {
+                        Text("Records a purchase. The estimate starts over from the amount you bought.")
+                    }
                 }
                 PantryItemFields(draft: $draft, name: item.displayName, category: item.category)
                 PantryAlsoCountsAsSection(names: $draft.alsoCountsAs)
@@ -343,9 +359,15 @@ struct PantryAlsoCountsAsSection: View {
                 }
             }
         } header: {
-            Text("Also Counts As")
+            DSSectionHeader {
+                Text("Also Counts As")
+            }
         } footer: {
-            Text("Recipes that call for these use this item, like Dried Thyme for a jar of thyme. Swipe to remove one.")
+            DSSectionFooter {
+                Text(
+                    "Recipes that call for these use this item, like Dried Thyme for a jar of thyme. Swipe to remove one."
+                )
+            }
         }
     }
 
@@ -513,7 +535,7 @@ struct PantryAddSheet: View {
     }
 
     private var suggestionsSection: some View {
-        Section("Suggestions") {
+        Section {
             if let suggestions {
                 ForEach(suggestions.results) { ingredient in
                     Button {
@@ -555,6 +577,8 @@ struct PantryAddSheet: View {
                     DSIconRow(systemImage: "text.cursor") { Text("Add “\(trimmedName)” as Typed") }
                 }
             }
+        } header: {
+            DSSectionHeader { Text("Suggestions") }
         }
     }
 

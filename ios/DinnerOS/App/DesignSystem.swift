@@ -37,6 +37,10 @@ nonisolated enum DS {
         /// (WarningText in the asset catalog) in light mode, where system orange was about 2.2:1
         /// on white, and system orange in dark mode. 4.5:1 or better in both (build 122).
         static let warningText = Color("WarningText")
+        /// A filled star in a rating: a deeper amber in light mode, 3:1 or better on white and on
+        /// a grouped list as an icon needs (system orange was about 2.2:1), and system orange in
+        /// dark (issue 3).
+        static let rating = Color(light: 0xC96A00, dark: 0xFF9230)
         static let link = Color(.systemBlue)
         /// Red text: an error line, "Not Saved", an Expired or Out pill. A deeper red than system
         /// red in light mode, where system red was about 3.6:1 on white, and a lighter one in dark;
@@ -310,6 +314,26 @@ struct DSIconRow<Title: View>: View {
             title()
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// A list section's footer text in the readable gray (`DS.Colors.secondaryText`). The system's
+/// footer gray is see-through and came out about 3.5:1 in light mode (issue 3).
+struct DSSectionFooter<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().foregroundStyle(DS.Colors.secondaryText)
+    }
+}
+
+/// A list section's header text in the readable gray (`DS.Colors.sectionHeaderText`), 4.5:1 or
+/// better in light and dark, where the system's header gray read about 3:1 (issue 3).
+struct DSSectionHeader<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().foregroundStyle(DS.Colors.sectionHeaderText)
     }
 }
 

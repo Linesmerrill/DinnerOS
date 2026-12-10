@@ -118,9 +118,13 @@ struct WeekContextSheet: View {
             Section {
                 WeekPresetTiles(draft: $draft, guestServings: guestServings)
             } header: {
-                Text(week.weekOf(weekStartsOn: households.weekStartsOn))
+                DSSectionHeader {
+                    Text(week.weekOf(weekStartsOn: households.weekStartsOn))
+                }
             } footer: {
-                Text(presetFooter)
+                DSSectionFooter {
+                    Text(presetFooter)
+                }
             }
             if !draft.skip {
                 Section {
@@ -129,7 +133,9 @@ struct WeekContextSheet: View {
                         range: limits.minCookMinutes...limits.maxCookMinutes, step: 5, defaultValue: 20,
                         format: { String(localized: "Up to \(RecipeFormat.minutes($0))") })
                 } footer: {
-                    Text("Only recipes known to fit are suggested, so some nights may stay open.")
+                    DSSectionFooter {
+                        Text("Only recipes known to fit are suggested, so some nights may stay open.")
+                    }
                 }
                 Section {
                     OptionalNumberRow(
@@ -141,7 +147,9 @@ struct WeekContextSheet: View {
                         defaultValue: autopilot.profile?.schedule.mealsPerWeek ?? 4,
                         format: { $0 == 1 ? String(localized: "1 meal") : String(localized: "\($0) meals") })
                 } header: {
-                    Text("Guests and Extra Meals")
+                    DSSectionHeader {
+                        Text("Guests and Extra Meals")
+                    }
                 }
                 Section {
                     ForEach(PlanDay.week(startingOn: households.weekStartsOn)) { day in
@@ -158,9 +166,13 @@ struct WeekContextSheet: View {
                         }
                     }
                 } header: {
-                    Text("Days")
+                    DSSectionHeader {
+                        Text("Days")
+                    }
                 } footer: {
-                    Text("Skip a night, set a limit, or add guests for one day.")
+                    DSSectionFooter {
+                        Text("Skip a night, set a limit, or add guests for one day.")
+                    }
                 }
             }
             Section {
@@ -170,7 +182,9 @@ struct WeekContextSheet: View {
                 )
                 .lineLimit(1...4)
             } header: {
-                Text("Note")
+                DSSectionHeader {
+                    Text("Note")
+                }
             } footer: {
                 if noteTooLong {
                     Text("Notes can be up to \(limits.maxNoteLength) characters.")
@@ -312,7 +326,7 @@ private struct WeekPresetTile: View {
                 Text(preset.caption)
                     .font(.caption)
                     .foregroundStyle(
-                        isOn ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(Color.secondary))
+                        isOn ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(DS.Colors.secondaryText))
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -342,7 +356,9 @@ private struct DayOverrideForm: View {
             Section {
                 Toggle("Skip This Day", isOn: $override.skip)
             } footer: {
-                Text("Autopilot won’t plan a meal this day.")
+                DSSectionFooter {
+                    Text("Autopilot won’t plan a meal this day.")
+                }
             }
             if !override.skip {
                 Section {
@@ -354,7 +370,9 @@ private struct DayOverrideForm: View {
                         title: String(localized: "Servings"), value: $override.servings, range: 1...limits.maxServings,
                         defaultValue: 6, format: { MenuFormat.servings($0) })
                 } footer: {
-                    Text("Having guests? Set the servings for just this day.")
+                    DSSectionFooter {
+                        Text("Having guests? Set the servings for just this day.")
+                    }
                 }
             }
         }

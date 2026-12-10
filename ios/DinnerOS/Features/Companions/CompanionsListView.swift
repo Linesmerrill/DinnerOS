@@ -52,10 +52,12 @@ struct CompanionsListView: View {
                     }
                     if shown.isEmpty {
                         Text("No companions match “\(searchText)”.")
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 } footer: {
-                    Text("Autopilot suggests these with the meals they go with, or adds them to your list for you.")
+                    DSSectionFooter {
+                        Text("Autopilot suggests these with the meals they go with, or adds them to your list for you.")
+                    }
                 }
             }
             if let errorMessage {
@@ -108,7 +110,7 @@ struct CompanionsListView: View {
                 if !companion.summary.isEmpty {
                     Text(companion.summary)
                         .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

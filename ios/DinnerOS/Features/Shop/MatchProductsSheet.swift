@@ -19,7 +19,7 @@ struct MatchProductsSheet: View {
                         "We picked a \(storeName) product for each item you buy at Walmart. Uncheck any you don’t want, or tap one to choose another."
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if model.items.isEmpty {
                     emptyState
@@ -33,7 +33,7 @@ struct MatchProductsSheet: View {
                     HStack(spacing: DS.Space.s) {
                         ProgressView()
                         Text("Finding more… \(model.items.count) of \(model.total)")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 if case .failed(let message) = model.phase, !model.items.isEmpty {
@@ -66,7 +66,7 @@ struct MatchProductsSheet: View {
             HStack(spacing: DS.Space.s) {
                 ProgressView()
                 Text("Finding \(storeName) products…")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         case .failed(let message):
             VStack(alignment: .leading, spacing: DS.Space.s) {
@@ -145,7 +145,7 @@ private struct MatchSuggestionRow: View {
                         .font(.headline)
                     Text("Walmart: \(item.from.displayName)")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .lineLimit(2)
                 }
                 Spacer()
@@ -155,7 +155,7 @@ private struct MatchSuggestionRow: View {
                     } label: {
                         Image(systemName: chosen == nil ? "circle" : "checkmark.circle.fill")
                             .font(.title2)
-                            .foregroundStyle(chosen == nil ? Color.secondary : Color.accentColor)
+                            .foregroundStyle(chosen == nil ? DS.Colors.secondaryText : Color.accentColor)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(chosen == nil ? "Save \(item.ingredientName)" : "Skip \(item.ingredientName)")
@@ -182,7 +182,7 @@ private struct MatchSuggestionRow: View {
             } else {
                 Text("No clear match at \(storeName). Choose it from your list when you shop.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if !model.options(for: item).isEmpty {
                     Menu("See Other Choices") {
                         ForEach(model.options(for: item)) { option in

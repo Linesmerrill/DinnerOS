@@ -125,7 +125,7 @@ struct WelcomeView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(DS.Typography.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DS.Colors.quietText)
                     .accessibilityHidden(true)
             }
             .padding(DS.Space.ml)

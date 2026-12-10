@@ -28,7 +28,7 @@ struct PlusThanksView: View {
                                 .multilineTextAlignment(.center)
                             Text(subtitle)
                                 .font(.title3)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                                 .multilineTextAlignment(.center)
                         }
                         VStack(alignment: .leading, spacing: DS.Space.l) {

@@ -50,7 +50,9 @@ struct SpecialtyStrategyView: View {
                     row(option, settings: settings)
                 }
             } header: {
-                Text("When Nobody Has Chosen")
+                DSSectionHeader {
+                    Text("When Nobody Has Chosen")
+                }
             } footer: {
                 footer(settings)
             }
@@ -66,7 +68,7 @@ struct SpecialtyStrategyView: View {
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
                     Text("Loading…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -161,7 +163,7 @@ struct SpecialtyStrategyRow: View {
                     .font(.headline)
                 Text(option.description)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: 4)
             if isSaving {
@@ -196,11 +198,11 @@ struct SpecialtyStrategySummaryRow: View {
                     .foregroundStyle(Color.primary)
                 Text(detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } icon: {
             Image(systemName: settings?.strategy.systemImage ?? (failed ? "exclamationmark.triangle" : "sparkles"))
-                .foregroundStyle(failed ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tint))
+                .foregroundStyle(failed ? AnyShapeStyle(DS.Colors.warningText) : AnyShapeStyle(.tint))
         }
         .accessibilityElement(children: .combine)
     }

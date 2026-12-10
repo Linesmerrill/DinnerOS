@@ -23,7 +23,7 @@ struct PlusCompThanksView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(comp.thanksText)
                         .font(.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .multilineTextAlignment(.center)
                     if let benefits = comp.benefits, !benefits.isEmpty {
                         VStack(alignment: .leading, spacing: DS.Space.m) {

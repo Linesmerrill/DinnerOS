@@ -23,7 +23,9 @@ struct HowItWorksSection: View {
                 .accessibilityLabel(Text("Step \(index + 1). ") + Text(step))
             }
         } header: {
-            Text(howItWorks.title)
+            DSSectionHeader {
+                Text(howItWorks.title)
+            }
         }
     }
 }
@@ -37,7 +39,9 @@ struct ReferralProgressSection: View {
         Section {
             ReferralProgressContent(progress: progress)
         } header: {
-            Text("Your Free Month")
+            DSSectionHeader {
+                Text("Your Free Month")
+            }
         }
     }
 }
@@ -53,24 +57,24 @@ struct ReferralProgressContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: icon)
-                    .foregroundStyle(progress.state == "expired" ? Color.secondary : Color.accentColor)
+                    .foregroundStyle(progress.state == "expired" ? DS.Colors.secondaryText : Color.accentColor)
             }
             .font(.subheadline.weight(.semibold))
             if progress.isPending {
                 ForEach(progress.steps) { step in
                     HStack(spacing: DS.Space.sm) {
                         Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(step.done ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(step.done ? Color.accentColor : DS.Colors.secondaryText)
                             .imageScale(.large)
                             .accessibilityHidden(true)
                         Text(step.title)
-                            .strikethrough(step.done, color: .secondary)
-                            .foregroundStyle(step.done ? Color.secondary : Color.primary)
+                            .strikethrough(step.done, color: DS.Colors.secondaryText)
+                            .foregroundStyle(step.done ? DS.Colors.secondaryText : Color.primary)
                         Spacer(minLength: DS.Space.s)
                         if let count = step.count, let target = step.target, target > 1, !step.done {
                             Text("\(count) of \(target)")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -114,7 +118,7 @@ struct YourInvitesList: View {
             if let items = invites.items {
                 if items.isEmpty {
                     Text(invites.emptyText)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 } else {
                     ForEach(items) { item in
                         InviteRow(item: item)
@@ -122,19 +126,21 @@ struct YourInvitesList: View {
                 }
             } else if invites.joins.isEmpty {
                 Text(invites.emptyText)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             } else {
                 ForEach(Array(invites.joins.enumerated()), id: \.offset) { _, join in
                     LabeledContent {
                         Text(join.status)
-                            .foregroundStyle(join.counted ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(join.counted ? Color.accentColor : DS.Colors.secondaryText)
                     } label: {
                         Text("A household joined, \(PlusText.day(join.at))")
                     }
                 }
             }
         } header: {
-            Text("Your Invites")
+            DSSectionHeader {
+                Text("Your Invites")
+            }
         }
     }
 }
@@ -150,7 +156,7 @@ private struct InviteRow: View {
                 if let detail = item.detailLine {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             Spacer(minLength: DS.Space.s)
@@ -165,8 +171,8 @@ private struct InviteRow: View {
     private var stateColor: Color {
         switch item.state {
         case "qualified": .accentColor
-        case "expired": .secondary
-        default: .orange
+        case "expired": DS.Colors.secondaryText
+        default: DS.Colors.warningText
         }
     }
 }

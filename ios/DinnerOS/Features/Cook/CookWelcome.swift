@@ -250,7 +250,7 @@ private struct CookWelcomeDrawing: View {
                     }
                 }
                 .frame(width: 22, height: 22)
-            Text(amount).foregroundStyle(.secondary).frame(width: 22)
+            Text(amount).foregroundStyle(DS.Colors.secondaryText).frame(width: 22)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: DS.Space.xs) {
                     Text(name).fontWeight(.semibold).strikethrough(checked)
@@ -259,7 +259,7 @@ private struct CookWelcomeDrawing: View {
                     }
                 }
                 if let prep {
-                    Text(prep).font(.caption).italic().foregroundStyle(.secondary)
+                    Text(prep).font(.caption).italic().foregroundStyle(DS.Colors.secondaryText)
                 }
             }
         }
@@ -310,7 +310,7 @@ private struct CookWelcomeDrawing: View {
                 .frame(width: 48, height: 48)
                 .background(Circle().fill(DS.Colors.background))
                 .foregroundStyle(Color.accentColor)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(label).font(.caption2).foregroundStyle(DS.Colors.secondaryText)
         }
     }
 

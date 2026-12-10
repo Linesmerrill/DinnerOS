@@ -75,10 +75,14 @@ struct MealSwapSheet: View {
                     }
                 }
             } header: {
-                Text("Instead of \(target.recipeName)")
+                DSSectionHeader {
+                    Text("Instead of \(target.recipeName)")
+                }
             } footer: {
-                if let notice = swaps.notice, !swaps.alternatives.isEmpty {
-                    Text(notice)
+                DSSectionFooter {
+                    if let notice = swaps.notice, !swaps.alternatives.isEmpty {
+                        Text(notice)
+                    }
                 }
             }
             Section {
@@ -115,7 +119,7 @@ struct MealSwapRow: View {
                     .font(.headline)
                 Text(details)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if !alternative.reasonText.isEmpty {
                     Label(alternative.reasonText, systemImage: "sparkles")
                         .font(.caption)

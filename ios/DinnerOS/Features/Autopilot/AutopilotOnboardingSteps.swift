@@ -205,7 +205,7 @@ struct AutopilotAvoidStep: View {
             VStack(alignment: .leading, spacing: DS.Space.sm) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 LazyVGrid(columns: columns, spacing: DS.Space.sm) {
                     ForEach(options, id: \.value) { option in
                         AvoidTile(
@@ -225,7 +225,7 @@ struct AutopilotAvoidStep: View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             Text("Never Include")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             ValueChipGroup(
                 options: [], selection: $settings.restrictions.excludedIngredients,
                 maxCount: limits.maxExcludedIngredients, maxLength: limits.maxIngredientLength,
@@ -314,7 +314,7 @@ struct AutopilotWeekStep: View {
                 }
                 Text("^[\(nights) dinner](inflect: true) a week")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .accessibilityLabel(Text("Autopilot plans ^[\(nights) dinner](inflect: true) a week"))
             }
             .padding(.horizontal)
@@ -343,7 +343,7 @@ private struct NightTile: View {
                 Image(systemName: isOn ? "fork.knife" : "moon.zzz")
                     .font(.subheadline)
                     .foregroundStyle(
-                        isOn ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(Color.secondary))
+                        isOn ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(DS.Colors.secondaryText))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, DS.Space.l)

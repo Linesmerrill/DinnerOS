@@ -102,9 +102,13 @@ struct UseIngredientsSheet: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("UseIngredients.chips")
                 } header: {
-                    Text("Using Up")
+                    DSSectionHeader {
+                        Text("Using Up")
+                    }
                 } footer: {
-                    Text("Suggestions will use these first.")
+                    DSSectionFooter {
+                        Text("Suggestions will use these first.")
+                    }
                 }
             }
             pantrySection
@@ -119,7 +123,7 @@ struct UseIngredientsSheet: View {
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
                     Text("Loading your pantry…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -150,7 +154,7 @@ struct UseIngredientsSheet: View {
         } else if results.isEmpty {
             Section {
                 Text("Nothing in your pantry is in stock. Search to add something.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
@@ -159,10 +163,14 @@ struct UseIngredientsSheet: View {
                     row(item)
                 }
             } header: {
-                Text("In Your Pantry")
+                DSSectionHeader {
+                    Text("In Your Pantry")
+                }
             } footer: {
-                if selection.isFull {
-                    Text("You can pick up to \(selection.maxCount).")
+                DSSectionFooter {
+                    if selection.isFull {
+                        Text("You can pick up to \(selection.maxCount).")
+                    }
                 }
             }
         }
@@ -182,13 +190,13 @@ struct UseIngredientsSheet: View {
                     if let amount = PantryFormat.amount(item) {
                         Text(amount)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 Spacer(minLength: DS.Space.s)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isSelected ? Color.accentColor : DS.Colors.secondaryText)
                     .accessibilityHidden(true)
             }
             .contentShape(.rect)

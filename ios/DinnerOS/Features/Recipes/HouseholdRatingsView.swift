@@ -76,7 +76,7 @@ struct HouseholdRatingsList: View {
                     Text(recipeName)
                         .font(.headline)
                     Text(RatingFormat.summary(response.householdRating) ?? RatingFormat.unrated)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .accessibilityLabel(RatingFormat.accessibilitySummary(response.householdRating))
                 }
             }
@@ -87,10 +87,12 @@ struct HouseholdRatingsList: View {
                 )
                 .listRowBackground(Color.clear)
             } else {
-                Section("Members") {
+                Section {
                     ForEach(response.items) { item in
                         MemberRatingRow(item: item, isCurrentUser: item.rating.userID == currentUserID)
                     }
+                } header: {
+                    DSSectionHeader { Text("Members") }
                 }
             }
         }
@@ -130,14 +132,14 @@ private struct MemberRatingRow: View {
                 if item.rating.hasFeedback {
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .rotationEffect(.degrees(isExpanded ? 180 : 0))
                         .accessibilityHidden(true)
                 }
             }
             Text(item.rating.updatedAt.formatted(.relative(presentation: .named)))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             if isExpanded {
                 feedback
                     .transition(.opacity.combined(with: .move(edge: .top)))

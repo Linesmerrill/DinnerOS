@@ -152,6 +152,7 @@ struct AppearanceContrastTests {
             check("link on \(name)", DS.Colors.link, on: background, atLeast: 3)
             check("destructive on \(name)", DS.Colors.destructive, on: background, atLeast: 3)
             check("emptyStar on \(name)", DS.Colors.emptyStar, on: background, atLeast: 3)
+            check("rating on \(name)", DS.Colors.rating, on: background, atLeast: 3)
         }
         keepLog("tints")
     }
