@@ -5,6 +5,8 @@ enum RecipeCardIDs {
     static let card = "cook.recipeCard"
     /// The steps' grid.
     static let grid = "cook.recipeCard.grid"
+    /// One line of a step's text as the card draws it, unseen: how tall its letters are.
+    static let textLine = "cook.recipeCard.textLine"
     static func step(_ index: Int) -> String { "cook.recipeCard.step.\(index)" }
     /// A step's own part of its box: its number, text and photo, which never scroll or get cut.
     static func stepText(_ index: Int) -> String { "cook.recipeCard.step.\(index).text" }
@@ -56,6 +58,15 @@ struct RecipeCardView: View {
     @State private var scale: CGFloat = 0.8
     @State private var measured: CGFloat = 0
     @State private var passes = 0
+    /// The scale Default fitted at, and the screen and settings it fitted for (`FitPlace`): the
+    /// other text sizes are at least a step bigger or smaller than it (`RecipeCardFit.sizeRange`).
+    @State private var defaultScale: CGFloat?
+    @State private var defaultPlace: FitPlace?
+    /// Fitting Default first, unseen, when the card opens at another size.
+    @State private var fittingDefault = false
+    /// Making room for a step's text that's too tall for its box: the steps' photos are left
+    /// out, so the text gets the box's width.
+    @State private var roomy = false
     /// The grid's last measurement, to aim the next guess.
     @State private var lastMeasure: RecipeCardFit.GridMeasure?
     /// The scale the steps were last laid out at, so a fit only reads measurements of that scale.
@@ -169,6 +180,9 @@ struct RecipeCardView: View {
             let listed = listedSteps
             let shown = plan.scale * zoom * pinch
             let measure = gridMeasure(plan, listed: listed)
+            let place = FitPlace(
+                screen: screen, slim: slim, layout: layout, showsPhotos: showsPhotos,
+                dynamicTypeSize: dynamicTypeSize, steps: stepCells.count)
             ScrollView([.horizontal, .vertical]) {
                 card(plan, listed: listed)
                     .frame(width: plan.width, alignment: .topLeading)
@@ -192,12 +206,14 @@ struct RecipeCardView: View {
             // drops, and the fit stopped after one to three guesses wherever it was (build 143's
             // QA: Larger came out smaller after reopening, and All Together's side column ran
             // past the screen on a 13-inch iPad).
-            .task(id: measure) { refit(plan, measure: measure) }
-            .onChange(of: screen) { restartFit(plan, measure: measure) }
-            .onChange(of: textSize) { restartFit(plan, measure: measure) }
-            .onChange(of: showsPhotos) { restartFit(plan, measure: measure) }
-            .onChange(of: dynamicTypeSize) { restartFit(plan, measure: measure) }
-            .onChange(of: layout) { restartFit(plan, measure: measure) }
+            .task(id: FitTrigger(measure: measure, fittingDefault: fittingDefault, roomy: roomy)) {
+                refit(plan, measure: measure, place: place)
+            }
+            .onChange(of: screen) { restartFit(plan, measure: measure, place: place) }
+            .onChange(of: textSize) { restartFit(plan, measure: measure, place: place) }
+            .onChange(of: showsPhotos) { restartFit(plan, measure: measure, place: place) }
+            .onChange(of: dynamicTypeSize) { restartFit(plan, measure: measure, place: place) }
+            .onChange(of: layout) { restartFit(plan, measure: measure, place: place) }
         }
     }
 
@@ -263,7 +279,7 @@ struct RecipeCardView: View {
 
     /// The text size picked in the menu, a little larger again for a larger Dynamic Type size,
     /// since fitting the screen would otherwise undo it.
-    private var factor: CGFloat {
+    private func factor(_ size: RecipeCardTextSize) -> CGFloat {
         let typeBoost: CGFloat =
             switch dynamicTypeSize {
             case ...DynamicTypeSize.large: 1
@@ -272,7 +288,28 @@ struct RecipeCardView: View {
             case .xxxLarge: 1.24
             default: 1.4
             }
-        return textSize.factor * typeBoost
+        return size.factor * typeBoost
+    }
+
+    /// Whether the steps show their photos: not when a step's text needs their room.
+    private var stepPhotos: Bool { showsPhotos && !roomy }
+
+    /// What a fit is for: the screen and the settings that change the layout, but not the text
+    /// size. Default's scale is kept for one place.
+    private struct FitPlace: Equatable {
+        var screen: CGSize
+        var slim: Bool
+        var layout: CookIngredientLayout
+        var showsPhotos: Bool
+        var dynamicTypeSize: DynamicTypeSize
+        var steps: Int
+    }
+
+    /// What starts the fit's next step: a new measurement, or a new phase of the same fit.
+    private struct FitTrigger: Equatable {
+        var measure: RecipeCardFit.GridMeasure
+        var fittingDefault: Bool
+        var roomy: Bool
     }
 
     /// A step box's padding and the gap between its text and its ingredients, in the card's points.
@@ -302,35 +339,97 @@ struct RecipeCardView: View {
         return RecipeCardFit.GridMeasure(scale: measuredAt, text: text, whole: whole)
     }
 
-    private func refit(_ plan: Plan, measure: RecipeCardFit.GridMeasure) {
+    private func refit(_ plan: Plan, measure: RecipeCardFit.GridMeasure, place: FitPlace) {
         guard plan.fills else {
             hasFit = true
             return
         }
+        // Another size is measured against Default's fit on the same screen: fit Default first
+        // when there's none yet (opened at Larger, or turned). The card stays as it is meanwhile.
+        if textSize != .standard, !fittingDefault, defaultPlace != place {
+            fittingDefault = true
+            passes = 0
+            lastMeasure = nil
+            if roomy {
+                // The photos come back, so the steps are measured again first.
+                roomy = false
+                return
+            }
+        }
+        step(fittingDefault ? .standard : textSize, plan: plan, measure: measure, place: place)
+    }
+
+    /// One step of the fit for a text size. Each step either changes the scale or the layout, so
+    /// the card is measured again and the fit goes on, or finishes: a change that alters nothing
+    /// on the screen would never be measured, and the fit would stop where it was.
+    private func step(
+        _ size: RecipeCardTextSize, plan: Plan, measure: RecipeCardFit.GridMeasure, place: FitPlace
+    ) {
         // Only a measurement at the scale it's at: one from before the last change says nothing.
         guard measure.text > 0, abs(measure.scale - scale) < 0.0001 else { return }
+        let range = RecipeCardFit.sizeRange(size, defaultScale: defaultPlace == place ? defaultScale : nil)
+        let factor = factor(size)
         if passes >= 16
             || RecipeCardFit.isGridSettled(
-                measure, cell: plan.cellOnScreen, factor: factor, floor: plan.floor)
+                measure, cell: plan.cellOnScreen, factor: factor, floor: plan.floor, least: range.least,
+                most: range.most)
         {
-            hasFit = true
+            finish(size, plan: plan, measure: measure, place: place)
             return
         }
         let next = RecipeCardFit.nextGridScale(
-            measure, previous: lastMeasure, cell: plan.cellOnScreen, factor: factor, floor: plan.floor)
+            measure, previous: lastMeasure, cell: plan.cellOnScreen, factor: factor, floor: plan.floor,
+            least: range.least, most: range.most)
         lastMeasure = measure
         passes += 1
         if abs(next - scale) < 0.0001 {
-            hasFit = true
+            finish(size, plan: plan, measure: measure, place: place)
         } else {
             scale = next
         }
     }
 
-    private func restartFit(_ plan: Plan, measure: RecipeCardFit.GridMeasure) {
+    /// The fit is done at this scale. If the tallest step's text is still too tall for its box
+    /// at the smallest this size may go, the steps' photos make room for it and it fits again,
+    /// before the boxes grow (Larger, or a long step on a smaller iPad). Then Default's scale is
+    /// kept, and the fit goes on to the size picked.
+    private func finish(
+        _ size: RecipeCardTextSize, plan: Plan, measure: RecipeCardFit.GridMeasure, place: FitPlace
+    ) {
+        if !roomy, stepPhotos, stepCells.contains(where: { $0.imageURL != nil }),
+            RecipeCardFit.textOverflows(measure, cell: plan.cellOnScreen)
+        {
+            // The photos go, so the steps are measured again.
+            roomy = true
+            passes = 0
+            lastMeasure = nil
+            return
+        }
+        if size == .standard {
+            defaultScale = scale
+            defaultPlace = place
+        }
+        if fittingDefault {
+            // On to the size picked, from here: nothing on the screen changes, so it goes on now.
+            fittingDefault = false
+            passes = 0
+            lastMeasure = nil
+            step(textSize, plan: plan, measure: measure, place: place)
+            return
+        }
+        hasFit = true
+    }
+
+    private func restartFit(_ plan: Plan, measure: RecipeCardFit.GridMeasure, place: FitPlace) {
         passes = 0
         lastMeasure = nil
-        refit(plan, measure: measure)
+        fittingDefault = false
+        // With the photos back, the steps are measured again before the fit goes on.
+        if roomy {
+            roomy = false
+            return
+        }
+        refit(plan, measure: measure, place: place)
     }
 
     private var magnify: some Gesture {
@@ -446,6 +545,16 @@ struct RecipeCardView: View {
             }
         }
         .frame(width: plan.gridWidth, alignment: .topLeading)
+        // For the tests: one line of the steps' text, unseen, so its height on the screen says
+        // how big the steps' letters are at the size picked.
+        .background(alignment: .topLeading) {
+            Text(verbatim: "Ag")
+                .font(DS.Typography.body)
+                .fixedSize()
+                .foregroundStyle(.clear)
+                .accessibilityHidden(true)
+                .qaMarker(RecipeCardIDs.textLine, label: "Step text line", isShown: true)
+        }
         // Its width changes with every new scale, so every pass is read, even one where no step's
         // height changed. The scale is read as the action runs: a value kept from when the view was
         // first made stayed the first scale, and the fit stopped after one guess.
@@ -569,7 +678,7 @@ struct RecipeCardView: View {
                 stepText(cell)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if showsPhotos, let url = cell.imageURL {
+            if stepPhotos, let url = cell.imageURL {
                 RecipePhoto(url: url, aspectRatio: 4.0 / 3.0, pointWidth: photoWidth, cornerRadius: DS.Radius.medium)
                     .frame(width: photoWidth)
             }

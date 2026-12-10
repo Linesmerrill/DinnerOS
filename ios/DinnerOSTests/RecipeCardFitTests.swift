@@ -341,13 +341,21 @@ struct RecipeCardFitTests {
         }
     }
 
-    private func settle(_ box: Box, factor: CGFloat = 1) -> (scale: CGFloat, passes: Int) {
-        var scale: CGFloat = 0.8
+    private func settle(
+        _ box: Box, factor: CGFloat = 1, range: (least: CGFloat, most: CGFloat) = (0, .infinity),
+        from start: CGFloat = 0.8
+    ) -> (scale: CGFloat, passes: Int) {
+        var scale = start
         var previous: RecipeCardFit.GridMeasure?
         for pass in 0..<16 {
             let now = box.measure(scale)
-            if RecipeCardFit.isGridSettled(now, cell: box.cell, factor: factor) { return (scale, pass) }
-            let next = RecipeCardFit.nextGridScale(now, previous: previous, cell: box.cell, factor: factor)
+            if RecipeCardFit.isGridSettled(
+                now, cell: box.cell, factor: factor, least: range.least, most: range.most)
+            {
+                return (scale, pass)
+            }
+            let next = RecipeCardFit.nextGridScale(
+                now, previous: previous, cell: box.cell, factor: factor, least: range.least, most: range.most)
             previous = now
             scale = next
         }
@@ -419,6 +427,72 @@ struct RecipeCardFitTests {
         let target = RecipeCardFit.target(available: box.cell)
         #expect(text <= target + 0.5 && text >= target - RecipeCardFit.gridBand, "\(text) for \(target) at \(scale)")
         #expect(scale < RecipeCardFit.maxScale * RecipeCardTextSize.larger.factor)
+    }
+
+    // MARK: Text sizes against Default (build 144)
+
+    @Test func eachTextSizeIsAStepFromDefault() {
+        let larger = RecipeCardFit.sizeRange(.larger, defaultScale: 0.6)
+        #expect(abs(larger.least - 0.6 * RecipeCardFit.largerStep) < 0.0001 && larger.most == .infinity)
+        let smaller = RecipeCardFit.sizeRange(.smaller, defaultScale: 0.6)
+        #expect(smaller.least == 0 && abs(smaller.most - 0.6 * RecipeCardFit.smallerStep) < 0.0001)
+        #expect(RecipeCardFit.sizeRange(.standard, defaultScale: 0.6) == (0, .infinity))
+        // Before Default has fitted, nothing holds a size back.
+        #expect(RecipeCardFit.sizeRange(.larger, defaultScale: nil) == (0, .infinity))
+        // Never past the largest Larger can be.
+        #expect(RecipeCardFit.sizeRange(.larger, defaultScale: 1.15).least <= RecipeCardFit.maxScale * 1.2)
+        #expect(RecipeCardFit.largerStep >= 1.1 && RecipeCardFit.smallerStep <= 0.9)
+    }
+
+    @Test func aLongRecipesTextStillChangesSize() {
+        // Merrill, build 143: the longest step's text set one size for all three, and only the
+        // checkmark moved. Larger now takes the steps' photos' room, and Smaller is a step down.
+        let box = Box(words: 150_000, rows: 30)
+        let standard = settle(box).scale
+        #expect(RecipeCardFit.textOverflows(box.measure(standard), cell: box.cell) == false)
+        let roomy = Box(words: 150_000, rows: 30, width: 300 / (1 - RecipeCardFit.photoShare))
+        let larger = settle(
+            roomy, factor: RecipeCardTextSize.larger.factor,
+            range: RecipeCardFit.sizeRange(.larger, defaultScale: standard)
+        ).scale
+        let smaller = settle(
+            box, factor: RecipeCardTextSize.smaller.factor,
+            range: RecipeCardFit.sizeRange(.smaller, defaultScale: standard)
+        ).scale
+        #expect(larger >= standard * 1.1, "\(standard) to \(larger)")
+        #expect(smaller <= standard * 0.9, "\(standard) to \(smaller)")
+        // And Larger's text still fits its box whole.
+        #expect(!RecipeCardFit.textOverflows(roomy.measure(larger), cell: roomy.cell), "\(larger)")
+    }
+
+    @Test func largerWithNoRoomLeftMakesTheBoxesTaller() {
+        // With the photos already out of the way, Larger stays a step up and the boxes grow to
+        // hold its text, rather than going back to Default's size.
+        let box = Box(words: 150_000, rows: 30)
+        let standard = settle(box).scale
+        let range = RecipeCardFit.sizeRange(.larger, defaultScale: standard)
+        let larger = settle(box, factor: RecipeCardTextSize.larger.factor, range: range).scale
+        #expect(abs(larger - range.least) < 0.0001, "\(larger) for \(range.least)")
+        let measure = box.measure(larger)
+        #expect(RecipeCardFit.textOverflows(measure, cell: box.cell))
+        #expect(RecipeCardFit.cellHeight(fitted: box.cell / larger, tallestText: measure.text) == measure.text)
+    }
+
+    @Test func aSizeIsNeverSettledOutsideItsRange() {
+        let box = Box(words: 150_000, rows: 30)
+        let standard = settle(box).scale
+        // Just picked: Larger at Default's scale isn't done.
+        let range = RecipeCardFit.sizeRange(.larger, defaultScale: standard)
+        #expect(
+            !RecipeCardFit.isGridSettled(
+                box.measure(standard), cell: box.cell, factor: 1.2, least: range.least, most: range.most))
+        let next = RecipeCardFit.nextGridScale(
+            box.measure(standard), cell: box.cell, factor: 1.2, least: range.least, most: range.most)
+        #expect(next >= range.least - 0.0001)
+        let down = RecipeCardFit.sizeRange(.smaller, defaultScale: standard)
+        #expect(
+            !RecipeCardFit.isGridSettled(
+                box.measure(standard), cell: box.cell, factor: 0.85, least: down.least, most: down.most))
     }
 
     @Test func aStepTooLongForTheSmallestTextMakesEveryBoxTaller() {
