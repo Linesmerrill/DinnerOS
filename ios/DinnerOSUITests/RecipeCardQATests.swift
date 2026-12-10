@@ -196,6 +196,9 @@ final class RecipeCardQATests: XCTestCase {
                 if card.waitForExistence(timeout: 5) {
                     sleep(2)
                     let first = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
+                    // An upright phone's card is one column that scrolls: on an SE, Have Ready
+                    // fills the first screen (build 145's QA).
+                    reveal(first, in: app, maxSwipes: 6)
                     if !(first.exists && first.isHittable) {
                         problems.append("The recipe card on a phone doesn’t show Step 1")
                     }
@@ -706,7 +709,11 @@ final class RecipeCardQATests: XCTestCase {
                     bar.tap()
                     if details.waitForExistence(timeout: 3) {
                         sleep(1)
-                        snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on light paper")
+                        // On a light device the turned-card test's own "top bar open" shot is
+                        // already on light paper, and this one would repeat it (build 146's QA, SE).
+                        if device != "Appearance: Light" {
+                            snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on light paper")
+                        }
                         bar.tap()
                         _ = waitGone(details, timeout: 3)
                     } else {

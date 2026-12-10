@@ -16,6 +16,9 @@ struct InstructionStepText: View {
     let step: InstructionStep
     /// On the cooking screen, times in the step ("8-10 minutes") are tappable timers.
     var showsTimers = false
+    /// Where room is short (the recipe card on a phone on its side), what a sentence adds runs on
+    /// in it, as written, instead of a list under its verb. Steps still start on their own lines.
+    var listsInline = false
 
     @Environment(\.cookPalette) private var palette
 
@@ -49,7 +52,7 @@ struct InstructionStepText: View {
         let segments = step.segments.isEmpty ? [InstructionSegment(kind: .text, text: step.text)] : step.segments
         var out: [(block: StepBlock, timersBefore: Int)] = []
         var timers = 0
-        for block in StepBlocks.paragraphs(segments).flatMap(StepBlocks.blocks) {
+        for block in StepBlocks.steps(segments, listsInline: listsInline) {
             out.append((block, timers))
             switch block {
             case .prose(let segments): timers += Self.timerCount(in: segments)
@@ -57,6 +60,11 @@ struct InstructionStepText: View {
             }
         }
         return out
+    }
+
+    /// Whether any sentence of the step reads as a list under its verb.
+    static func hasLists(_ step: InstructionStep) -> Bool {
+        StepBlocks.hasList(step.segments.isEmpty ? [InstructionSegment(kind: .text, text: step.text)] : step.segments)
     }
 
     /// How many times the segments' text names.

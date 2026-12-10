@@ -40,6 +40,21 @@ nonisolated enum StepBlocks {
         }
     }
 
+    /// A step's blocks in reading order. With `listsInline`, each paragraph stays prose as written,
+    /// so what a sentence adds runs on in it: the recipe card uses that where room is short.
+    static func steps(_ segments: [InstructionSegment], listsInline: Bool = false) -> [StepBlock] {
+        let paragraphs = paragraphs(segments)
+        return listsInline ? paragraphs.map { .prose($0) } : paragraphs.flatMap(blocks)
+    }
+
+    /// Whether any sentence of the step reads as a list under its verb.
+    static func hasList(_ segments: [InstructionSegment]) -> Bool {
+        steps(segments).contains {
+            if case .list = $0 { return true }
+            return false
+        }
+    }
+
     /// One paragraph's blocks: prose, with each sentence that adds several things in a row as a list.
     static func blocks(_ paragraph: [InstructionSegment]) -> [StepBlock] {
         var out: [StepBlock] = []

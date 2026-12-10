@@ -58,7 +58,10 @@ extension XCTestCase {
             _ = app.navigationBars["Household"].waitForExistence(timeout: 3)
         }
         let row = appearancePicker(in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "No Appearance row on the Household tab")
+        // On an SE the row is below the first screen, and a list doesn't make it until it's
+        // near (build 145's QA).
+        if !row.waitForExistence(timeout: 5) { reveal(row, in: app, maxSwipes: 10) }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "No Appearance row on the Household tab")
         reveal(row, in: app, maxSwipes: 10)
     }
 
