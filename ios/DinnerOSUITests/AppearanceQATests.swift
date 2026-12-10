@@ -11,11 +11,11 @@ final class AppearanceQATests: XCTestCase {
     @MainActor
     func testLightAndDarkApplyAndStayAfterARelaunch() {
         var app = launchSignedIn()
-        openHousehold(app)
-        let device = applied(in: app)
+        openHouseholdAppearance(app)
+        let device = appearanceApplied(in: app)
 
-        pick("Light", in: app)
-        XCTAssertEqual(applied(in: app), "Appearance: Light", "Light didn’t apply")
+        pickAppearance("Light", in: app)
+        XCTAssertEqual(appearanceApplied(in: app), "Appearance: Light", "Light didn’t apply")
         XCTAssertGreaterThan(screenBrightness(), 0.5, "Light is on, but the screen is still dark")
         snap(app, "Household › Appearance set to Light")
 
@@ -23,50 +23,53 @@ final class AppearanceQATests: XCTestCase {
         app.terminate()
         app = launchSignedIn(environment: ["QA_APPEARANCE": "keep"])
         XCTAssertGreaterThan(screenBrightness(), 0.5, "Light didn’t last through a relaunch (Menu)")
-        openHousehold(app)
-        XCTAssertEqual(applied(in: app), "Appearance: Light", "Light didn’t last through a relaunch")
-        XCTAssertEqual(pickerValue(in: app), "Light")
+        openHouseholdAppearance(app)
+        XCTAssertEqual(appearanceApplied(in: app), "Appearance: Light", "Light didn’t last through a relaunch")
+        XCTAssertEqual(appearancePickerValue(in: app), "Light")
 
-        pick("Dark", in: app)
-        XCTAssertEqual(applied(in: app), "Appearance: Dark", "Dark didn’t apply")
+        pickAppearance("Dark", in: app)
+        XCTAssertEqual(appearanceApplied(in: app), "Appearance: Dark", "Dark didn’t apply")
         XCTAssertLessThan(screenBrightness(), 0.5, "Dark is on, but the screen is still light")
         // The open menu follows too: the Appearance choices over the list.
-        reveal(picker(in: app), in: app)
-        picker(in: app).tap()
+        reveal(appearancePicker(in: app), in: app)
+        appearancePicker(in: app).tap()
         XCTAssertTrue(app.buttons["Match device"].firstMatch.waitForExistence(timeout: 5), "No Match device choice")
         snap(app, "Household › Appearance choices in Dark")
 
         // Back to Match device, so the next test runs in the simulator's own appearance.
         app.buttons["Match device"].firstMatch.tap()
         sleep(1)
-        XCTAssertEqual(pickerValue(in: app), "Match device")
-        XCTAssertEqual(applied(in: app), device, "Match device didn’t go back to the simulator’s appearance")
+        XCTAssertEqual(appearancePickerValue(in: app), "Match device")
+        XCTAssertEqual(appearanceApplied(in: app), device, "Match device didn’t go back to the simulator’s appearance")
     }
+}
 
-    // MARK: - Steps
+extension XCTestCase {
+    // MARK: - Household's Appearance row, for this test and the Recipe card's
 
     @MainActor
-    private func openHousehold(_ app: XCUIApplication) {
+    func openHouseholdAppearance(_ app: XCUIApplication) {
         let phoneTab = app.tabBars.buttons["Household"].firstMatch
-        let tab = phoneTab.exists ? phoneTab : app.buttons.matching(NSPredicate(format: "label == 'Household'")).firstMatch
+        let tab =
+            phoneTab.exists ? phoneTab : app.buttons.matching(NSPredicate(format: "label == 'Household'")).firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10), "No Household tab")
         for _ in 0..<3 where !app.navigationBars["Household"].exists {
             tab.tap()
             _ = app.navigationBars["Household"].waitForExistence(timeout: 3)
         }
-        let row = picker(in: app)
+        let row = appearancePicker(in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10), "No Appearance row on the Household tab")
         reveal(row, in: app, maxSwipes: 10)
     }
 
     @MainActor
-    private func picker(in app: XCUIApplication) -> XCUIElement {
+    func appearancePicker(in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["appearance.picker"].firstMatch
     }
 
     @MainActor
-    private func pickerValue(in app: XCUIApplication) -> String {
-        let row = picker(in: app)
+    func appearancePickerValue(in app: XCUIApplication) -> String {
+        let row = appearancePicker(in: app)
         let shown = (row.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? row.label
         // The row reads "Appearance, Light": the choice is what follows the title.
         return shown.components(separatedBy: ", ").last ?? shown
@@ -74,15 +77,15 @@ final class AppearanceQATests: XCTestCase {
 
     /// What the screen shows, from the marker beside the Appearance row.
     @MainActor
-    private func applied(in app: XCUIApplication) -> String {
+    func appearanceApplied(in app: XCUIApplication) -> String {
         let marker = app.descendants(matching: .any)["appearance.applied"].firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 5), "No appearance marker")
         return marker.label
     }
 
     @MainActor
-    private func pick(_ title: String, in app: XCUIApplication) {
-        let row = picker(in: app)
+    func pickAppearance(_ title: String, in app: XCUIApplication) {
+        let row = appearancePicker(in: app)
         reveal(row, in: app)
         row.tap()
         let option = app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
@@ -90,9 +93,7 @@ final class AppearanceQATests: XCTestCase {
         option.tap()
         sleep(1)
     }
-}
 
-extension XCTestCase {
     /// The screen's average brightness, 0 (black) to 1 (white), from a small copy of a
     /// screenshot: light mode reads well over a half, dark well under.
     @MainActor
@@ -113,7 +114,8 @@ extension XCTestCase {
         guard drawn else { return 0.5 }
         var total = 0.0
         for index in stride(from: 0, to: pixels.count, by: 4) {
-            total += 0.2126 * Double(pixels[index]) + 0.7152 * Double(pixels[index + 1]) + 0.0722 * Double(pixels[index + 2])
+            total +=
+                0.2126 * Double(pixels[index]) + 0.7152 * Double(pixels[index + 1]) + 0.0722 * Double(pixels[index + 2])
         }
         return total / Double(side * side) / 255
     }
