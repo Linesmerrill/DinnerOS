@@ -40,7 +40,8 @@ struct StepBlocksTests {
             Issue.record("blocks = \(inline)")
             return
         }
-        #expect(joined(first) == "In a small pot, combine ½ cup rice, ¾ cup water, and a pinch of salt. Bring to a boil.")
+        #expect(
+            joined(first) == "In a small pot, combine ½ cup rice, ¾ cup water, and a pinch of salt. Bring to a boil.")
         #expect(joined(second) == "Fluff with a fork.")
         // Otherwise the list is pulled out as before.
         #expect(StepBlocks.steps(step).contains { if case .list = $0 { return true } else { return false } })

@@ -223,8 +223,10 @@ struct RecipeCardView: View {
             // drops, and the fit stopped after one to three guesses wherever it was (build 143's
             // QA: Larger came out smaller after reopening, and All Together's side column ran
             // past the screen on a 13-inch iPad).
-            .task(id: FitTrigger(
-                    measure: measure, fittingDefault: fittingDefault, roomy: roomy, folded: folded, inlined: inlined)) {
+            .task(
+                id: FitTrigger(
+                    measure: measure, fittingDefault: fittingDefault, roomy: roomy, folded: folded, inlined: inlined)
+            ) {
                 refit(plan, measure: measure, place: place)
                 // And again a little later, from the card as it's laid out by then: a change
                 // whose new measurements came in the same turn as the step that made it was
