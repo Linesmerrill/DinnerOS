@@ -439,6 +439,14 @@ struct RecipeCardFitTests {
         #expect(RecipeCardFit.sizeRange(.standard, defaultScale: 0.6) == (0, .infinity))
         // Before Default has fitted, nothing holds a size back.
         #expect(RecipeCardFit.sizeRange(.larger, defaultScale: nil) == (0, .infinity))
+        // Default and Larger never go under the smallest readable size; Smaller may, to stay a
+        // step under a Default already there (a long step on a phone on its side).
+        #expect(RecipeCardFit.sizeRange(.standard, defaultScale: 0.4, floor: 0.4) == (0.4, .infinity))
+        #expect(RecipeCardFit.sizeRange(.larger, defaultScale: nil, floor: 0.4) == (0.4, .infinity))
+        #expect(abs(RecipeCardFit.sizeRange(.smaller, defaultScale: 0.4, floor: 0.4).most - 0.352) < 0.0001)
+        #expect(RecipeCardFit.textLow(floor: 0.4, least: 0, most: 0.352) == 0.352)
+        #expect(RecipeCardFit.textLow(floor: 0.55, least: 0.62, most: .infinity) == 0.62)
+        #expect(RecipeCardFit.textLow(floor: 0.55, least: 0, most: .infinity) == 0.55)
         // Never past the largest Larger can be.
         #expect(RecipeCardFit.sizeRange(.larger, defaultScale: 1.15).least <= RecipeCardFit.maxScale * 1.2)
         #expect(RecipeCardFit.largerStep >= 1.1 && RecipeCardFit.smallerStep <= 0.9)

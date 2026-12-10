@@ -17,7 +17,8 @@ final class RecipeCardQATests: XCTestCase {
     private static let note = "Zest the whole lemon next time"
 
     private static let gridID = "cook.recipeCard.grid"
-    /// One line of the steps' text as the card draws it, unseen: its height is the letters' size.
+    /// One line of the steps' text as the card draws it, unseen: its height is the letters' size,
+    /// and its label says where the fit is.
     private static let textLineID = "cook.recipeCard.textLine"
     private static func stepTextID(_ index: Int) -> String { "cook.recipeCard.step.\(index).text" }
     private static let topBarID = "cook.recipeCard.topBar"
@@ -246,6 +247,7 @@ final class RecipeCardQATests: XCTestCase {
                 problems.append("\(name): the card has no Step 1 text or ingredient row")
                 return nil
             }
+            print("QA-NOTE: \(name): \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
             print("QA-NOTE: \(name): Step 1’s text \(text.frame), first ingredient “\(row.label)” \(row.frame)")
             // Default is the card as it opens, shot already (“Cooking › Recipe Card…”).
             if name != "Default" { snap(app, "Cooking › Recipe Card › \(name) text") }
@@ -277,6 +279,7 @@ final class RecipeCardQATests: XCTestCase {
             app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "keep"])
             if startCooking(recipe.name, in: app), openCard(in: app) {
                 sleep(2)
+                print("QA-NOTE: Larger, opened again: \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
                 let row = app.descendants(matching: .any)[Self.cardID].firstMatch
                     .descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
                 if !row.exists || abs(row.frame.height - larger.row) > 2 {
@@ -501,7 +504,10 @@ final class RecipeCardQATests: XCTestCase {
         for size in ["Smaller", "Larger"] {
             if pickTextSize(size, in: app) {
                 sleep(2)
-                problems += checkEvenGrid(recipe, in: app, size: size)
+                print("QA-NOTE: \(size): \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
+                // On a phone on its side, Default's text is already at the smallest readable size,
+                // so Larger, a tenth bigger, may grow the boxes and scroll.
+                problems += checkEvenGrid(recipe, in: app, size: size, mayScroll: isPhone && size == "Larger")
             } else {
                 problems.append("The card’s settings have no \(size) text size")
             }
@@ -553,8 +559,14 @@ final class RecipeCardQATests: XCTestCase {
                 continue
             }
             sleep(2)
-            problems += checkEvenGrid(recipe, in: app, size: "Long recipe, \(size)")
             let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
+            print("QA-NOTE: Long recipe, \(size): \(line.label)")
+            // Only Larger may grow its boxes and scroll, and only when a step can't fit any
+            // other way: its photo gone and its list folded to one line, at Larger's least.
+            // On a phone on its side, this step doesn't fit at the smallest readable size even
+            // folded, so Default scrolls too, and Smaller, which is smaller still.
+            let mayScroll = size == "Larger" || isPhone
+            problems += checkEvenGrid(recipe, in: app, size: "Long recipe, \(size)", mayScroll: mayScroll)
             if line.exists, line.frame.height > 0 {
                 lines[size] = line.frame.height
                 print("QA-NOTE: Long recipe, \(size): a line of step text is \(line.frame.height) points tall")
@@ -633,7 +645,9 @@ final class RecipeCardQATests: XCTestCase {
     /// across (or one per step for fewer), read across, the whole grid on the screen, nothing that
     /// scrolls when it's swiped, and every step's text whole inside its box.
     @MainActor
-    private func checkEvenGrid(_ recipe: QARecipeFixture, in app: XCUIApplication, size: String) -> [String] {
+    private func checkEvenGrid(
+        _ recipe: QARecipeFixture, in app: XCUIApplication, size: String, mayScroll: Bool = false
+    ) -> [String] {
         var problems: [String] = []
         let screen = app.windows.firstMatch.frame
         var boxes: [CGRect] = []
@@ -646,7 +660,7 @@ final class RecipeCardQATests: XCTestCase {
             let box = step.frame
             boxes.append(box)
             print("QA-NOTE: \(size): Step \(index)’s box at \(box)")
-            if !screen.insetBy(dx: -1, dy: -1).contains(box) {
+            if !mayScroll, !screen.insetBy(dx: -1, dy: -1).contains(box) {
                 problems.append("\(size): Step \(index)’s box isn’t whole on the screen: \(box) in \(screen)")
             }
             let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
@@ -689,22 +703,31 @@ final class RecipeCardQATests: XCTestCase {
         let grid = app.descendants(matching: .any)[Self.gridID].firstMatch
         if grid.exists {
             print("QA-NOTE: \(size): the grid at \(grid.frame) on \(screen)")
-            if grid.frame.maxY > screen.maxY + 1 {
+            if !mayScroll, grid.frame.maxY > screen.maxY + 1 {
                 problems.append("\(size): the grid runs past the screen’s bottom: \(grid.frame) on \(screen)")
             }
         } else {
             problems.append("\(size): the card has no grid")
         }
-        // Nothing to scroll: a swipe up on Step 1's text leaves the grid where it was.
+        // Nothing to scroll: a swipe up on Step 1's text leaves the grid where it was. A card that
+        // did scroll is put back, so the next check starts from its top.
         let text = app.descendants(matching: .any)[Self.stepTextID(1)].firstMatch
-        if text.exists && text.isHittable {
+        if text.exists && text.isHittable && screen.intersects(text.frame) {
             let before = boxes[0]
             text.swipeUp()
             sleep(1)
             let after = app.descendants(matching: .any)[Self.stepID(1)].firstMatch.frame
             if abs(after.minY - before.minY) > 1 {
-                problems.append("\(size): the card scrolled: Step 1 moved from \(before) to \(after)")
+                if mayScroll {
+                    print("QA-NOTE: \(size): the card scrolls, its boxes grown to hold the longest step")
+                } else {
+                    problems.append("\(size): the card scrolled: Step 1 moved from \(before) to \(after)")
+                }
+                app.descendants(matching: .any)[Self.gridID].firstMatch.swipeDown()
+                sleep(1)
             }
+        } else {
+            problems.append("\(size): Step 1’s text isn’t on the screen to swipe: \(text.frame)")
         }
         return problems
     }

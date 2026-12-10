@@ -167,7 +167,8 @@ nonisolated enum RecipeCardFit {
         let text = nextScale(
             Measure(scale: now.scale, contentHeight: now.text),
             previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.text) },
-            target: target(available: cell), lower: max(floor, least), upper: maxScale * max(factor, 1))
+            target: target(available: cell), lower: textLow(floor: floor, least: least, most: most),
+            upper: maxScale * max(factor, 1))
         return min(max(min(whole, text), least), most)
     }
 
@@ -183,7 +184,7 @@ nonisolated enum RecipeCardFit {
         let textShown = now.scale * now.text
         let textFits = textShown <= textTarget + 0.5
         let wholeFits = now.scale * now.whole <= target(available: cell, factor: factor) + 0.5
-        let atFloor = now.scale <= max(floor, least) + 0.0001
+        let atFloor = now.scale <= textLow(floor: floor, least: least, most: most) + 0.0001
         // Outside its size's range, as when the size was just picked: never done.
         if now.scale < least - 0.0001 || now.scale > most + 0.0001 { return false }
         if now.scale <= least + 0.0001, !textFits || !wholeFits { return true }
@@ -199,6 +200,12 @@ nonisolated enum RecipeCardFit {
         return textShown >= textTarget - gridBand && now.scale * now.whole < target(available: cell, factor: factor)
     }
 
+    /// The smallest the steps' text may go to fit: the floor, or less where the size must stay
+    /// below it (Smaller, against a Default already at the floor), never under `least`.
+    static func textLow(floor: CGFloat, least: CGFloat, most: CGFloat) -> CGFloat {
+        max(min(floor, most), least)
+    }
+
     /// How much bigger Larger's text is than Default's at least, and how much smaller Smaller's
     /// is (a tenth, and a little for the screen's rounding): a long recipe whose text set the size
     /// came out the same at every size, and only the checkmark moved (Merrill, build 143).
@@ -206,11 +213,18 @@ nonisolated enum RecipeCardFit {
     static let smallerStep: CGFloat = 0.88
 
     /// The scales a text size may take, given the scale Default fitted at on the same screen.
-    static func sizeRange(_ size: RecipeCardTextSize, defaultScale: CGFloat?) -> (least: CGFloat, most: CGFloat) {
-        guard let defaultScale, defaultScale > 0 else { return (0, .infinity) }
+    /// Default and Larger never go under the smallest readable size (`floor`); Smaller may, to
+    /// stay a step under a Default already there.
+    static func sizeRange(
+        _ size: RecipeCardTextSize, defaultScale: CGFloat?, floor: CGFloat = 0
+    ) -> (least: CGFloat, most: CGFloat) {
+        guard let defaultScale, defaultScale > 0 else { return (size == .smaller ? 0 : floor, .infinity) }
         switch size {
-        case .standard: return (0, .infinity)
-        case .larger: return (min(defaultScale * largerStep, maxScale * RecipeCardTextSize.larger.factor), .infinity)
+        case .standard: return (floor, .infinity)
+        case .larger:
+            return (
+                max(floor, min(defaultScale * largerStep, maxScale * RecipeCardTextSize.larger.factor)), .infinity
+            )
         case .smaller: return (0, defaultScale * smallerStep)
         }
     }

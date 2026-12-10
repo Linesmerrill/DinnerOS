@@ -67,6 +67,10 @@ struct RecipeCardView: View {
     /// Making room for a step's text that's too tall for its box: the steps' photos are left
     /// out, so the text gets the box's width.
     @State private var roomy = false
+    /// Steps whose text needs more room still: their ingredients fold to one line of names to
+    /// tick (`CookIngredientList.chips`), and the fold's height, in the card's points.
+    @State private var folded: Set<Int> = []
+    @State private var chipHeights: [Int: CGFloat] = [:]
     /// The grid's last measurement, to aim the next guess.
     @State private var lastMeasure: RecipeCardFit.GridMeasure?
     /// The scale the steps were last laid out at, so a fit only reads measurements of that scale.
@@ -206,7 +210,7 @@ struct RecipeCardView: View {
             // drops, and the fit stopped after one to three guesses wherever it was (build 143's
             // QA: Larger came out smaller after reopening, and All Together's side column ran
             // past the screen on a 13-inch iPad).
-            .task(id: FitTrigger(measure: measure, fittingDefault: fittingDefault, roomy: roomy)) {
+            .task(id: FitTrigger(measure: measure, fittingDefault: fittingDefault, roomy: roomy, folded: folded)) {
                 refit(plan, measure: measure, place: place)
             }
             .onChange(of: screen) { restartFit(plan, measure: measure, place: place) }
@@ -310,6 +314,13 @@ struct RecipeCardView: View {
         var measure: RecipeCardFit.GridMeasure
         var fittingDefault: Bool
         var roomy: Bool
+        var folded: Set<Int>
+    }
+
+    /// For the tests: where the fit is, read with the line of step text.
+    private var fitState: String {
+        "Step text line: scale \(scale), Default \(defaultScale ?? 0), size \(textSize.rawValue), "
+            + "fitting Default \(fittingDefault), no photos \(roomy), folded \(folded.sorted()), shown \(hasFit)"
     }
 
     /// A step box's padding and the gap between its text and its ingredients, in the card's points.
@@ -327,6 +338,12 @@ struct RecipeCardView: View {
             guard listed.contains(cell.index) else {
                 text = max(text, own)
                 whole = max(whole, own)
+                continue
+            }
+            if folded.contains(cell.index) {
+                let chips = chipHeights[cell.index] ?? 0
+                text = max(text, own + Self.boxGap + chips)
+                whole = max(whole, own + Self.boxGap + chips)
                 continue
             }
             let list = listHeights[cell.index] ?? 0
@@ -350,9 +367,10 @@ struct RecipeCardView: View {
             fittingDefault = true
             passes = 0
             lastMeasure = nil
-            if roomy {
-                // The photos come back, so the steps are measured again first.
+            if roomy || !folded.isEmpty {
+                // The photos and lists come back, so the steps are measured again first.
                 roomy = false
+                folded = []
                 return
             }
         }
@@ -367,7 +385,8 @@ struct RecipeCardView: View {
     ) {
         // Only a measurement at the scale it's at: one from before the last change says nothing.
         guard measure.text > 0, abs(measure.scale - scale) < 0.0001 else { return }
-        let range = RecipeCardFit.sizeRange(size, defaultScale: defaultPlace == place ? defaultScale : nil)
+        let range = RecipeCardFit.sizeRange(
+            size, defaultScale: defaultPlace == place ? defaultScale : nil, floor: plan.floor)
         let factor = factor(size)
         if passes >= 16
             || RecipeCardFit.isGridSettled(
@@ -396,14 +415,27 @@ struct RecipeCardView: View {
     private func finish(
         _ size: RecipeCardTextSize, plan: Plan, measure: RecipeCardFit.GridMeasure, place: FitPlace
     ) {
-        if !roomy, stepPhotos, stepCells.contains(where: { $0.imageURL != nil }),
-            RecipeCardFit.textOverflows(measure, cell: plan.cellOnScreen)
-        {
-            // The photos go, so the steps are measured again.
-            roomy = true
-            passes = 0
-            lastMeasure = nil
-            return
+        if RecipeCardFit.textOverflows(measure, cell: plan.cellOnScreen) {
+            // First the photos go, then the lists of the steps still too tall fold to one line;
+            // either way the steps are measured again with what they'll show.
+            if !roomy, stepPhotos, stepCells.contains(where: { $0.imageURL != nil }) {
+                roomy = true
+                passes = 0
+                lastMeasure = nil
+                return
+            }
+            let target = RecipeCardFit.target(available: plan.cellOnScreen)
+            let tall = Set(
+                stepCells.filter { cell in
+                    listedSteps.contains(cell.index) && !folded.contains(cell.index)
+                        && textNeed(cell, listed: listedSteps) * scale > target + 0.5
+                }.map(\.index))
+            if !tall.isEmpty {
+                folded.formUnion(tall)
+                passes = 0
+                lastMeasure = nil
+                return
+            }
         }
         if size == .standard {
             defaultScale = scale
@@ -424,9 +456,10 @@ struct RecipeCardView: View {
         passes = 0
         lastMeasure = nil
         fittingDefault = false
-        // With the photos back, the steps are measured again before the fit goes on.
-        if roomy {
+        // With the photos and lists back, the steps are measured again before the fit goes on.
+        if roomy || !folded.isEmpty {
             roomy = false
+            folded = []
             return
         }
         refit(plan, measure: measure, place: place)
@@ -553,7 +586,7 @@ struct RecipeCardView: View {
                 .fixedSize()
                 .foregroundStyle(.clear)
                 .accessibilityHidden(true)
-                .qaMarker(RecipeCardIDs.textLine, label: "Step text line", isShown: true)
+                .qaMarker(RecipeCardIDs.textLine, label: fitState, isShown: true)
         }
         // Its width changes with every new scale, so every pass is read, even one where no step's
         // height changed. The scale is read as the action runs: a value kept from when the view was
@@ -571,6 +604,7 @@ struct RecipeCardView: View {
     private func textNeed(_ cell: StepCell, listed: Set<Int>) -> CGFloat {
         let own = 2 * Self.boxPadding + (textHeights[cell.index] ?? 0)
         guard listed.contains(cell.index) else { return own }
+        if folded.contains(cell.index) { return own + Self.boxGap + (chipHeights[cell.index] ?? 0) }
         return own + Self.boxGap + min(listHeights[cell.index] ?? 0, RecipeCardFit.listReserve)
     }
 
@@ -689,6 +723,25 @@ struct RecipeCardView: View {
     /// step's text leaves, and scroll with a fade at the bottom when there's more.
     @ViewBuilder
     private func ingredients(_ cell: StepCell, height: CGFloat?) -> some View {
+        if folded.contains(cell.index) {
+            CookIngredientList(
+                dish: dish, session: session, layout: .byStep, cardStep: cell.index, chips: true
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                chipHeights[cell.index] = $0
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(RecipeCardIDs.stepIngredients(cell.index))
+        } else {
+            fullIngredients(cell, height: height)
+        }
+    }
+
+    @ViewBuilder
+    private func fullIngredients(_ cell: StepCell, height: CGFloat?) -> some View {
         let list = CookIngredientList(
             dish: dish, session: session, layout: .byStep, cardStep: cell.index, compact: true,
             namesOnly: namesOnly(cell)

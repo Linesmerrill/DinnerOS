@@ -653,6 +653,9 @@ struct CookIngredientList: View {
     var compact = false
     /// The step's text already says every amount, so the compact rows show names only.
     var namesOnly = false
+    /// In a recipe card step's box whose text needs the room: one line of names to tick, which
+    /// scrolls sideways when there are more than fit (build 144).
+    var chips = false
 
     /// The amount column, left-aligned and wide enough for "1 ½ Tbsp"; it grows with the text.
     @ScaledMetric(relativeTo: .subheadline) private var amountWidth: CGFloat = 64
@@ -666,7 +669,9 @@ struct CookIngredientList: View {
     private var partInset: CGFloat { CookCircle.size / 2 }
 
     var body: some View {
-        if let cardStep, compact {
+        if let cardStep, chips {
+            chipRow(step: cardStep)
+        } else if let cardStep, compact {
             compactRows(step: cardStep)
         } else if let cardStep {
             cardRows(step: cardStep)
@@ -720,6 +725,56 @@ struct CookIngredientList: View {
                 }
             }
         }
+    }
+
+    /// One step's ingredients on one line in a recipe card's box: each a small check and its
+    /// name, read across, scrolling sideways when they don't all fit.
+    @ViewBuilder
+    private func chipRow(step: Int) -> some View {
+        let groups = CookStepGroups.shown(dish.stepGroups)
+        if let group = groups.first(where: { $0.index == step }) {
+            ScrollView(.horizontal) {
+                HStack(spacing: DS.Space.xs) {
+                    ForEach(group.items) { item in
+                        chip(item)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+
+    private func chip(_ item: CookStepItem) -> some View {
+        let isChecked = session.isChecked(item.id, recipe: dish.recipe.id)
+        let quiet = isChecked || item.isLeftOut
+        let split = RecipeFormat.splitOrAmount(item.amountText)
+        let name = RecipeFormat.displayName(RecipeFormat.countedName(item.name, amount: split.amount))
+        return Button {
+            session.toggle(item, recipe: dish.recipe.id)
+        } label: {
+            HStack(spacing: DS.Space.xxs) {
+                CookCircle(isChecked: isChecked, small: true)
+                    .scaleEffect(0.8)
+                    .frame(width: CookCircle.smallSize * 0.8, height: CookCircle.smallSize * 0.8)
+                Text(name)
+                    .font(DS.Typography.caption.weight(.semibold))
+                    .strikethrough(quiet)
+                    .foregroundStyle(quiet ? DS.Colors.secondaryText : Color.primary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.vertical, DS.Space.xxs)
+            .padding(.horizontal, DS.Space.xs)
+            .background(Capsule().strokeBorder(DS.Colors.cardStroke.opacity(0.5), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(item.isLeftOut)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier(QAMarkers.cookIngredient)
+        .accessibilityLabel(Text(name))
+        .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
     }
 
     private func compactItem(_ item: CookStepItem, showsSave: Bool) -> some View {
