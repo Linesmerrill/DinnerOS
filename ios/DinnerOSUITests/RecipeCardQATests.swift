@@ -684,6 +684,8 @@ final class RecipeCardQATests: XCTestCase {
                 continue
             }
             sleep(2)
+            let saved = app.descendants(matching: .any)["cook.appearance.saved"].firstMatch
+            print("QA-NOTE: after \(choice), \(saved.exists ? saved.label : "no saved marker"), card \(paper.label)")
             let label = "Appearance: \(choice)"
             if paper.label != label { problems.append("After \(choice), the card says “\(paper.label)”") }
             // The paper itself: the screen's average brightness.
@@ -692,7 +694,11 @@ final class RecipeCardQATests: XCTestCase {
             if light ? shown < 0.6 : shown > 0.35 {
                 problems.append("After \(choice), the card’s screen is \(String(format: "%.2f", shown)) bright")
             }
-            snap(app, "Cooking › Recipe Card › \(place)paper in \(choice)")
+            // Dark is shot only where the device is light: on a dark device the card's own dark
+            // shots already show it, and this one would repeat them.
+            if light || device == "Appearance: Light" {
+                snap(app, "Cooking › Recipe Card › \(place)paper in \(choice)")
+            }
             if isPhone && light {
                 // The side column, in the top bar, on the light paper.
                 let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch

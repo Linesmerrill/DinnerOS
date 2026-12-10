@@ -407,8 +407,21 @@ struct CookingView: View {
             Toggle("Show Photos", isOn: $cardShowsPhotos)
             // The whole app's setting, as in Household: a card on the counter at night may want
             // dark, and in the day its paper (issue 3).
+            // Three buttons, not a Picker: in this menu a Picker's last choice, Dark, did nothing
+            // when tapped (build 145's QA). Each writes the app's one Appearance setting.
             Section("Appearance") {
-                AppearancePicker(stored: $appearance, inMenu: true)
+                ForEach(AppAppearance.allCases) { choice in
+                    Button {
+                        appearance = choice.rawValue
+                    } label: {
+                        if AppAppearance(stored: appearance) == choice {
+                            Label(choice.title, systemImage: "checkmark")
+                        } else {
+                            Text(choice.title)
+                        }
+                    }
+                    .accessibilityAddTraits(AppAppearance(stored: appearance) == choice ? .isSelected : [])
+                }
             }
             if cardZoom != 1 {
                 Button("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
@@ -444,6 +457,9 @@ struct CookingView: View {
             }
         )
         .background(DS.Colors.cardPaper)
+        // For the UI tests: the saved Appearance, to tell a pick that wasn't saved from one that
+        // was saved and not shown.
+        .qaMarker("cook.appearance.saved", label: "Saved: \(appearance)", isShown: true, behind: true)
         .overlay(alignment: .bottomTrailing) {
             CookTimerDock(timers: timers, stacked: true)
         }

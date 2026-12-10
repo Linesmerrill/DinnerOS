@@ -73,56 +73,36 @@ nonisolated enum AppAppearance: String, CaseIterable, Identifiable, Sendable {
     static let appliedMarker = "appearance.applied"
 }
 
-/// The Appearance choice as a picker: a menu row in a list, or a section of choices inside a
-/// `Menu` (the Recipe card's Aa menu can reuse it).
+/// The Appearance choice as a picker: a menu row in a list (Household). The Recipe card's Aa
+/// menu lists the same choices as buttons, as a Picker inside its `Menu` left Dark doing nothing.
 struct AppearancePicker<Label: View>: View {
-    @AppStorage(AppAppearance.storageKey) private var ownStored = AppAppearance.device.rawValue
+    @AppStorage(AppAppearance.storageKey) private var stored = AppAppearance.device.rawValue
     @Environment(\.colorScheme) private var colorScheme
-    /// The setting as the view showing the picker keeps it, for a picker inside a `Menu`: there
-    /// the picker's own storage took only the first pick, and a second did nothing (build 145's
-    /// QA, the Recipe card's Aa menu).
-    var stored: Binding<String>? = nil
-    /// Inside a `Menu`, as its choices: the picker alone. The test marker behind it showed as an
-    /// empty row in the menu, and the last choice, Dark, did nothing (build 145's QA).
-    var inMenu = false
     @ViewBuilder let label: () -> Label
 
-    @ViewBuilder
     var body: some View {
-        let picker = Picker(selection: selection) {
+        Picker(selection: selection) {
             ForEach(AppAppearance.allCases) { appearance in
                 Text(appearance.title).tag(appearance)
             }
         } label: {
             label()
         }
-        if inMenu {
-            picker
-        } else {
-            picker
-                .accessibilityIdentifier("appearance.picker")
-                .qaMarker(
-                    AppAppearance.appliedMarker, label: AppAppearance.appliedLabel(colorScheme), isShown: true,
-                    behind: true)
-        }
+        .accessibilityIdentifier("appearance.picker")
+        .qaMarker(
+            AppAppearance.appliedMarker, label: AppAppearance.appliedLabel(colorScheme), isShown: true, behind: true)
     }
 
     private var selection: Binding<AppAppearance> {
         Binding(
-            get: { AppAppearance(stored: stored?.wrappedValue ?? ownStored) },
-            set: { picked in
-                if let stored {
-                    stored.wrappedValue = picked.rawValue
-                } else {
-                    ownStored = picked.rawValue
-                }
-            })
+            get: { AppAppearance(stored: stored) },
+            set: { stored = $0.rawValue })
     }
 }
 
 extension AppearancePicker where Label == Text {
-    init(stored: Binding<String>? = nil, inMenu: Bool = false) {
-        self.init(stored: stored, inMenu: inMenu) { Text("Appearance") }
+    init() {
+        self.init { Text("Appearance") }
     }
 }
 
@@ -175,10 +155,19 @@ private struct AppearanceWindowStyler: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.apply() }
         }
 
+        /// Each window, and every screen presented in it: an open cover or sheet kept the light
+        /// it was shown in when Dark was picked from it, though Dark was saved, as the scheme
+        /// SwiftUI gives a presented screen didn't follow from Light to Dark (build 145's QA,
+        /// the Recipe card's Aa menu).
         private func apply() {
             guard let scene = window?.windowScene else { return }
-            for window in scene.windows where window.overrideUserInterfaceStyle != style {
-                window.overrideUserInterfaceStyle = style
+            for window in scene.windows {
+                if window.overrideUserInterfaceStyle != style { window.overrideUserInterfaceStyle = style }
+                var controller = window.rootViewController
+                while let shown = controller {
+                    if shown.overrideUserInterfaceStyle != style { shown.overrideUserInterfaceStyle = style }
+                    controller = shown.presentedViewController
+                }
             }
         }
     }
