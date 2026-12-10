@@ -76,17 +76,17 @@ struct RecipePairingsSection: View {
         if !canEdit {
             Text("Your role can see these but not add them.")
                 .font(.footnote)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .dsRestText(.lines, font: .footnote)
         } else if pairings.entryID == nil {
             Text("Adding one of these also adds \(recipe.name) to your week.")
                 .font(.footnote)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .dsRestText(.lines, font: .footnote)
         } else {
             Text("Added to your week with this meal.")
                 .font(.footnote)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .dsRestText(.lines, font: .footnote)
         }
     }
@@ -110,13 +110,13 @@ struct RecipePairingsSection: View {
             if let detail = detailText(pairing) {
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .dsRestText(.lines, font: .caption)
             }
             if let reason = PairingFormat.reason(pairing, vocabulary: autopilot.vocabulary) {
                 Text(reason)
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .dsRestText(.lines, font: .caption)
@@ -147,7 +147,7 @@ struct RecipePairingsSection: View {
                 .overlay {
                     Image(systemName: "basket")
                         .font(.title)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityHidden(true)
         }
@@ -177,7 +177,7 @@ struct RecipePairingsSection: View {
                         .font(.title3)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(
-                            isChecked ? Color.white : Color.primary, isChecked ? Color.accentColor : Color.clear)
+                            isChecked ? DS.Colors.onAccent : Color.primary, isChecked ? Color.accentColor : Color.clear)
                 }
             }
             .padding(DS.Space.xs)

@@ -71,8 +71,10 @@ struct AddEntrySheet: View {
                     }
                     servingsPicker
                 } footer: {
-                    if let week, let summary = summaries[week.description], summary.status == .finalized {
-                        Text("That week is finalized. Reopen it from the Week tab before adding recipes.")
+                    DSSectionFooter {
+                        if let week, let summary = summaries[week.description], summary.status == .finalized {
+                            Text("That week is finalized. Reopen it from the Week tab before adding recipes.")
+                        }
                     }
                 }
                 NoteSection(note: $note)

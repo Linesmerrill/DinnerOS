@@ -21,11 +21,11 @@ struct RecipeCuisineField: View {
                     .foregroundStyle(.primary)
                 Spacer()
                 Text(summary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .multilineTextAlignment(.trailing)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DS.Colors.quietText)
             }
             .frame(minHeight: DS.Size.tapTarget)
             .contentShape(.rect)
@@ -83,8 +83,10 @@ struct RecipeCuisinePicker: View {
                         }
                     }
                 } footer: {
-                    if several {
-                        Text("Pick up to \(RecipeCuisines.maxPerRecipe).")
+                    DSSectionFooter {
+                        if several {
+                            Text("Pick up to \(RecipeCuisines.maxPerRecipe).")
+                        }
                     }
                 }
             }

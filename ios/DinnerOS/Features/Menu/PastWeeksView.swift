@@ -18,7 +18,7 @@ struct PastWeeksView: View {
                     FormErrorLabel(message: weeksError)
                     Text("Weeks are shown without their counts.")
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             Section {
@@ -40,8 +40,10 @@ struct PastWeeksView: View {
                         }
                 }
             } footer: {
-                if !menu.canLoadEarlierWeeks, let earliest = menu.earliestWeek {
-                    Text("Your history starts in \(earliest.monthAndYear()).")
+                DSSectionFooter {
+                    if !menu.canLoadEarlierWeeks, let earliest = menu.earliestWeek {
+                        Text("Your history starts in \(earliest.monthAndYear()).")
+                    }
                 }
             }
         }
@@ -65,13 +67,13 @@ struct PastWeeksView: View {
                     .font(.headline)
                 Text(MenuFormat.weekHistoryDetail(item.summary))
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: 8)
             if item.summary?.status == .finalized {
                 Image(systemName: "lock.fill")
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .accessibilityLabel("Finalized")
             }
             Image(systemName: "chevron.right")

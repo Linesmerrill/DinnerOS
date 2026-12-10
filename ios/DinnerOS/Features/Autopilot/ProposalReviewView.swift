@@ -96,7 +96,7 @@ struct ProposalReviewView: View {
             if let notice = autopilot.notice {
                 Section {
                     Label(notice, systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             if !proposal.messages.isEmpty {
@@ -123,12 +123,16 @@ struct ProposalReviewView: View {
                     }
                 }
             } header: {
-                Text(week.weekOf(weekStartsOn: households.weekStartsOn))
+                DSSectionHeader {
+                    Text(week.weekOf(weekStartsOn: households.weekStartsOn))
+                }
             } footer: {
-                if canEdit {
-                    Text("Switch off meals you don’t want. Nothing is added to your week until you add them.")
-                } else {
-                    Text("Someone who can plan meals can add these to the week.")
+                DSSectionFooter {
+                    if canEdit {
+                        Text("Switch off meals you don’t want. Nothing is added to your week until you add them.")
+                    } else {
+                        Text("Someone who can plan meals can add these to the week.")
+                    }
                 }
             }
             // Apple Weather requires attribution wherever its forecast shaped what's shown.
@@ -231,7 +235,7 @@ struct ProposalSlotRow: View {
                 } label: {
                     Image(systemName: isIncluded ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
-                        .foregroundStyle(isIncluded ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
+                        .foregroundStyle(isIncluded ? AnyShapeStyle(.tint) : AnyShapeStyle(DS.Colors.secondaryText))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
@@ -244,7 +248,7 @@ struct ProposalSlotRow: View {
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 Text(AutopilotFormat.dayTitle(date: slot.date, day: slot.day))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Text(slot.recipe.name)
                     .font(.headline)
                 ViewThatFits(in: .horizontal) {
@@ -254,7 +258,7 @@ struct ProposalSlotRow: View {
                 if !slot.reasonText.isEmpty {
                     Text(slot.reasonText)
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 ForEach(slot.badges) { badge in
                     AutopilotBadgeButton(badge: badge)
@@ -325,13 +329,13 @@ struct ProposalSlotRow: View {
         // Short facts keep their natural width; otherwise "20 min" wraps onto two lines.
         Label(AutopilotFormat.cookTime(slot.cookMinutes), systemImage: "clock")
             .font(.caption)
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
         TimeBandBadge(band: slot.timeBand)
         Text(MenuFormat.servings(slot.servings))
             .font(.caption)
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
     }
@@ -355,9 +359,9 @@ private struct UnfilledDayRow: View {
         VStack(alignment: .leading, spacing: DS.Space.xxs) {
             Text(AutopilotFormat.dayTitle(date: unfilled.date, day: unfilled.day))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Label(unfilled.text, systemImage: "moon.zzz")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .padding(.vertical, DS.Space.xxs)
         .accessibilityElement(children: .combine)

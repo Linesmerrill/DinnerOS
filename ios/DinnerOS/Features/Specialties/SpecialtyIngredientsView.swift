@@ -129,14 +129,16 @@ struct SpecialtyIngredientsView: View {
                             settings: specialties.settings, error: specialties.settingsError)
                     }
                 } footer: {
-                    Text("What to do when nobody has picked an option.")
+                    DSSectionFooter {
+                        Text("What to do when nobody has picked an option.")
+                    }
                 }
                 Section {
                     Text(
                         "Meal-kit recipes call for blends, sauces, and concentrates that stores don’t sell by that name. Choose a store alternative, a house-made batch, or keep one as is."
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     if canEdit && specialties.needsChoiceCount > 0 {
                         Button("Use Suggested for All", systemImage: "wand.and.stars") {
                             confirmsDefaults = true
@@ -144,20 +146,24 @@ struct SpecialtyIngredientsView: View {
                         .disabled(isApplyingDefaults)
                     }
                 } footer: {
-                    if !canEdit {
-                        Text("Your role in this household can see these choices but not change them.")
-                    } else if specialties.needsChoiceCount == 1 {
-                        Text("1 specialty ingredient doesn’t have a choice yet.")
-                    } else if specialties.needsChoiceCount > 1 {
-                        Text("\(specialties.needsChoiceCount) specialty ingredients don’t have a choice yet.")
+                    DSSectionFooter {
+                        if !canEdit {
+                            Text("Your role in this household can see these choices but not change them.")
+                        } else if specialties.needsChoiceCount == 1 {
+                            Text("1 specialty ingredient doesn’t have a choice yet.")
+                        } else if specialties.needsChoiceCount > 1 {
+                            Text("\(specialties.needsChoiceCount) specialty ingredients don’t have a choice yet.")
+                        }
                     }
                 }
-                Section("Most Used") {
+                Section {
                     ForEach(specialties.items) { ingredient in
                         NavigationLink(value: SpecialtyRoute(specialtyID: ingredient.id)) {
                             SpecialtyIngredientRow(ingredient: ingredient)
                         }
                     }
+                } header: {
+                    DSSectionHeader { Text("Most Used") }
                 }
             }
         }
@@ -211,11 +217,11 @@ struct SpecialtyIngredientRow: View {
                     .foregroundStyle(Color.primary)
                 Text(SpecialtyFormat.recipeCount(ingredient.recipeCount))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if let optionName = SpecialtyFormat.choiceOptionName(ingredient) {
                     Text(optionName)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if let status = SpecialtyFormat.batchStatus(ingredient) {
                     Label(status, systemImage: "house")
@@ -237,9 +243,9 @@ struct SpecialtyIngredientRow: View {
 
     private var batchColor: Color {
         switch ingredient.batch?.status {
-        case .low: .orange
-        case .out: .red
-        default: .secondary
+        case .low: DS.Colors.warningText
+        case .out: DS.Colors.errorText
+        default: DS.Colors.secondaryText
         }
     }
 }
@@ -258,8 +264,8 @@ struct SpecialtyChoiceBadge: View {
     }
 
     private var color: Color {
-        guard let type = ingredient.choice?.type else { return .orange }
-        if type == .asIs { return .gray }
+        guard let type = ingredient.choice?.type else { return DS.Colors.warningText }
+        if type == .asIs { return DS.Colors.secondaryText }
         if type == .houseMadeBatch { return DS.Colors.success }
         return DS.Colors.badge
     }

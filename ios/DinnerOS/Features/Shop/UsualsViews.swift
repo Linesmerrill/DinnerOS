@@ -51,7 +51,7 @@ struct AddItemSheet: View {
                     }
                 }
                 if !quickAdds.isEmpty {
-                    Section("Your Usuals") {
+                    Section {
                         ForEach(quickAdds) { usual in
                             Button {
                                 add(NewGroceryItem(name: usual.name, count: usual.count))
@@ -69,6 +69,8 @@ struct AddItemSheet: View {
                             .accessibilityHint("Adds it to this week’s list.")
                             .disabled(isAdding)
                         }
+                    } header: {
+                        DSSectionHeader { Text("Your Usuals") }
                     }
                 }
             }
@@ -149,14 +151,16 @@ struct UsualsPromptSheet: View {
                             HStack(spacing: DS.Space.m) {
                                 Image(systemName: unchecked.contains(usual.id) ? "circle" : "checkmark.circle.fill")
                                     .font(.title3)
-                                    .foregroundStyle(unchecked.contains(usual.id) ? Color.secondary : Color.accentColor)
+                                    .foregroundStyle(
+                                        unchecked.contains(usual.id) ? DS.Colors.secondaryText : Color.accentColor
+                                    )
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
                                     Text(UsualsText.nameAndCount(usual.name, count: usual.count))
                                         .foregroundStyle(Color.primary)
                                     Text(UsualsText.why(usual, window: weekUsuals?.countedWeeks ?? 6))
                                         .font(.footnote)
-                                        .foregroundStyle(Color.secondary)
+                                        .foregroundStyle(DS.Colors.secondaryText)
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -245,18 +249,20 @@ struct YourUsualsView: View {
                 Section {
                     if weekUsuals.items.isEmpty {
                         Text("Nothing yet. Items you add to your list most weeks show up here.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     ForEach(weekUsuals.items) { usual in
                         row(usual, window: weekUsuals.countedWeeks)
                     }
                 } footer: {
-                    Text(
-                        "Items on your list \(weekUsuals.minWeeks) of the last \(weekUsuals.window) weeks, plus ones you pin."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "Items on your list \(weekUsuals.minWeeks) of the last \(weekUsuals.window) weeks, plus ones you pin."
+                        )
+                    }
                 }
                 if canEdit {
-                    Section("Pin an Item") {
+                    Section {
                         HStack {
                             TextField("Item", text: $newPin, prompt: Text("Coffee"))
                                 .textInputAutocapitalization(.words)
@@ -265,6 +271,8 @@ struct YourUsualsView: View {
                             Button("Pin", action: pinNew)
                                 .disabled(NewGroceryItem(name: newPin).cleanName.isEmpty || working.contains("new"))
                         }
+                    } header: {
+                        DSSectionHeader { Text("Pin an Item") }
                     }
                 }
                 if !weekUsuals.notUsual.isEmpty {
@@ -285,9 +293,13 @@ struct YourUsualsView: View {
                             }
                         }
                     } header: {
-                        Text("Not Usuals")
+                        DSSectionHeader {
+                            Text("Not Usuals")
+                        }
                     } footer: {
-                        Text("These aren’t offered, however often you add them.")
+                        DSSectionFooter {
+                            Text("These aren’t offered, however often you add them.")
+                        }
                     }
                 }
             } else {
@@ -308,17 +320,17 @@ struct YourUsualsView: View {
                 Text(UsualsText.nameAndCount(usual.name, count: usual.count))
                 Text(UsualsText.why(usual, window: window))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Spacer(minLength: DS.Space.s)
             if usual.onList {
                 Text("On List")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if usual.pinned {
                 Image(systemName: "pin.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .accessibilityHidden(true)
             }
         }

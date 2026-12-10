@@ -153,7 +153,9 @@ struct IngredientEditorSheet: View {
                         UnitMenu(unit: $fields.unit, units: units)
                     }
                 } header: {
-                    Text("Quantity")
+                    DSSectionHeader {
+                        Text("Quantity")
+                    }
                 }
                 Section {
                     TextField("Item", text: $fields.name)
@@ -178,7 +180,9 @@ struct IngredientEditorSheet: View {
                         .accessibilityHint("Fills in the item")
                     }
                 } header: {
-                    Text("Item")
+                    DSSectionHeader {
+                        Text("Item")
+                    }
                 }
                 Section {
                     TextField("Minced, diced, softened", text: $fields.note)
@@ -187,10 +191,14 @@ struct IngredientEditorSheet: View {
                         .frame(minHeight: DS.Size.tapTarget)
                         .onSubmit { mode == .new ? addAnother() : done() }
                 } header: {
-                    Text("Note")
+                    DSSectionHeader {
+                        Text("Note")
+                    }
                 } footer: {
-                    if added > 0 {
-                        Text(added == 1 ? "1 ingredient added." : "\(added) ingredients added.")
+                    DSSectionFooter {
+                        if added > 0 {
+                            Text(added == 1 ? "1 ingredient added." : "\(added) ingredients added.")
+                        }
                     }
                 }
             }
@@ -262,7 +270,7 @@ struct RecipeListRow: View {
                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
                     Group {
                         if title.isEmpty {
-                            Text(placeholder).foregroundStyle(.secondary)
+                            Text(placeholder).foregroundStyle(DS.Colors.secondaryText)
                         } else {
                             Text(title).foregroundStyle(.primary)
                         }
@@ -271,12 +279,12 @@ struct RecipeListRow: View {
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     if let caption {
                         Text(caption)
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(DS.Colors.quietText)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: DS.Size.tapTarget, alignment: .leading)
@@ -294,7 +302,7 @@ struct RecipeListRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
@@ -342,7 +350,7 @@ struct ReorderDeleteSheet: View {
                         if !item.detail.isEmpty {
                             Text(item.detail)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                     .lineLimit(2)

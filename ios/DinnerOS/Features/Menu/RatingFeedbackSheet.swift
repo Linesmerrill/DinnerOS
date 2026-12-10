@@ -71,10 +71,10 @@ struct RatingFeedbackSheet: View {
             .font(.title3.weight(.semibold))
             Text("\(recipeName) · \(String(repeating: "★", count: score))\(String(repeating: "☆", count: 5 - score))")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Text("Pick anything that fits. It helps Autopilot choose better next time.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
     }
 
@@ -136,11 +136,11 @@ struct RatingFeedbackSheet: View {
         if questions.ingredients.isEmpty {
             Text("No ingredients to ask about.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         Text("Which one?")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
         FlowLayout(spacing: DS.Space.s) {
             ForEach(questions.ingredients) { ingredient in
                 let answered = feedback?.misses(for: ingredient).isEmpty == false
@@ -163,7 +163,7 @@ struct RatingFeedbackSheet: View {
         let part = feedback?.part(for: ingredient) ?? ""
         Text("What was wrong with the \(ingredient.name)? Pick all that fit.")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
         FlowLayout(spacing: DS.Space.s) {
             ForEach(questions.reasons) { reason in
                 Button {
@@ -178,12 +178,12 @@ struct RatingFeedbackSheet: View {
         ForEach(questions.reasons.filter { picked.contains($0.reason) && !$0.detail.isEmpty }) { reason in
             Label(reason.detail, systemImage: "info.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         if !ingredient.parts.isEmpty {
             Text("Was it one part?")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             FlowLayout(spacing: DS.Space.s) {
                 ForEach(ingredient.parts, id: \.self) { item in
                     Button {
@@ -210,7 +210,7 @@ struct RatingFeedbackSheet: View {
             .keyboardDoneButton()
             Text("Something else? Pick another ingredient above.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
     }
 
@@ -227,7 +227,7 @@ struct RatingFeedbackSheet: View {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text("You said")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 ForEach(feedback.tags.sorted().compactMap { titles[$0] }, id: \.self) { line in
                     Text(line).font(.subheadline)
                 }
@@ -240,7 +240,7 @@ struct RatingFeedbackSheet: View {
                             withAnimation(.snappy) { self.feedback?.clear(ingredient) }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Remove what you said about \(ingredient.name)")

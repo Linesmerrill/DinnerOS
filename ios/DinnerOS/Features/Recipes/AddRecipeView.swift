@@ -159,9 +159,13 @@ struct AddRecipeForm: View {
                         .frame(minHeight: 200)
                         .accessibilityLabel("Recipe text")
                 } header: {
-                    Text("Paste the Recipe")
+                    DSSectionHeader {
+                        Text("Paste the Recipe")
+                    }
                 } footer: {
-                    Text("Headings like \"Ingredients\" and \"Steps\" help us split it up. You’ll review it next.")
+                    DSSectionFooter {
+                        Text("Headings like \"Ingredients\" and \"Steps\" help us split it up. You’ll review it next.")
+                    }
                 }
             case .link:
                 Section {
@@ -181,16 +185,18 @@ struct AddRecipeForm: View {
                 } header: {
                     Text("Paste a Link")
                 } footer: {
-                    Text(
-                        "Any recipe site works. We save the ingredients and a link back to the page, and you check them before saving."
-                    )
+                    DSSectionFooter {
+                        Text(
+                            "Any recipe site works. We save the ingredients and a link back to the page, and you check them before saving."
+                        )
+                    }
                 }
             }
             if let message = store.errorMessage {
                 Section {
                     Label(message, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .accessibilityIdentifier("ImportError")
                 }
             }
@@ -207,7 +213,9 @@ struct AddRecipeForm: View {
                     }
                     .accessibilityIdentifier("ImportFailedPasteText")
                 } footer: {
-                    Text("Type the recipe in and we’ll keep the link with it, or paste the recipe’s text.")
+                    DSSectionFooter {
+                        Text("Type the recipe in and we’ll keep the link with it, or paste the recipe’s text.")
+                    }
                 }
             } else if !fromChooser {
                 Section {
@@ -340,7 +348,9 @@ struct RecipeDraftReviewForm: View {
                         store.draft.sourceURL = nil
                     }
                 } footer: {
-                    Text("We’ll save this link with your recipe.")
+                    DSSectionFooter {
+                        Text("We’ll save this link with your recipe.")
+                    }
                 }
             }
             if !warnings.isEmpty {
@@ -350,11 +360,13 @@ struct RecipeDraftReviewForm: View {
                             .font(.footnote)
                     }
                 } header: {
-                    Text("Check These")
+                    DSSectionHeader {
+                        Text("Check These")
+                    }
                 }
             }
             RecipePhotoSection(model: photo, imageURL: $store.draft.imageURL)
-            Section("Recipe") {
+            Section {
                 TextField("Recipe Name", text: $store.draft.name)
                     .font(.title3.weight(.semibold))
                     .textInputAutocapitalization(.words)
@@ -371,6 +383,8 @@ struct RecipeDraftReviewForm: View {
                     .focused($focus, equals: .headline)
                     .frame(minHeight: DS.Size.tapTarget)
                 }
+            } header: {
+                DSSectionHeader { Text("Recipe") }
             }
             detailsSection
             ingredientsSection
@@ -401,10 +415,14 @@ struct RecipeDraftReviewForm: View {
                 await store.guessCuisine(using: library.guessCuisine)
             }
         } header: {
-            Text("Details")
+            DSSectionHeader {
+                Text("Details")
+            }
         } footer: {
-            if !store.draft.fromURL, store.draft.totalTime > 0 {
-                Text("Total: \(RecipeFormat.minutes(store.draft.totalTime))")
+            DSSectionFooter {
+                if !store.draft.fromURL, store.draft.totalTime > 0 {
+                    Text("Total: \(RecipeFormat.minutes(store.draft.totalTime))")
+                }
             }
         }
     }
@@ -429,7 +447,7 @@ struct RecipeDraftReviewForm: View {
                     if let group = line.group, !group.isEmpty, startsGroup(at: index) {
                         Text(group)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .padding(.top, DS.Space.xxs)
                     }
                     RecipeListRow(
@@ -584,7 +602,9 @@ struct IngredientLinesSheet: View {
                         .accessibilityLabel("Ingredients, one per line")
                         .accessibilityIdentifier("IngredientLines")
                 } footer: {
-                    Text("One per line, like “2 Tbsp garlic, minced”. You can check each one after.")
+                    DSSectionFooter {
+                        Text("One per line, like “2 Tbsp garlic, minced”. You can check each one after.")
+                    }
                 }
             }
             .dsReadableForm()
@@ -688,7 +708,7 @@ struct StepEntryRow<Field: Hashable>: View {
         HStack(alignment: .top, spacing: DS.Space.sm) {
             Text("\(index + 1)")
                 .font(.headline.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .frame(minWidth: 22, minHeight: 32, alignment: .leading)
                 .accessibilityHidden(true)
             TextField("What to do", text: $text, axis: .vertical)
@@ -706,7 +726,7 @@ struct StepEntryRow<Field: Hashable>: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }

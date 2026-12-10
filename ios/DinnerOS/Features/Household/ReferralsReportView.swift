@@ -16,19 +16,23 @@ struct ReferralsReportView: View {
                     LabeledContent("Expired", value: expired.formatted())
                 }
             } footer: {
-                Text(summary.footerText ?? "Codes used counts households whose code someone used.")
+                DSSectionFooter {
+                    Text(summary.footerText ?? "Codes used counts households whose code someone used.")
+                }
             }
             Section {
                 if summary.topReferrers.isEmpty {
                     Text("No one has used a code yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 } else {
                     ForEach(Array(summary.topReferrers.enumerated()), id: \.offset) { _, referrer in
                         LabeledContent(referrer.name, value: referrer.count.formatted())
                     }
                 }
             } header: {
-                Text("Most Shared")
+                DSSectionHeader {
+                    Text("Most Shared")
+                }
             }
         }
         .navigationTitle("Referrals")

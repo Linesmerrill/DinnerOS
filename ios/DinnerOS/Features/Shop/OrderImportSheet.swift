@@ -70,7 +70,7 @@ struct OrderImportSheet: View {
                     HStack(spacing: DS.Space.s) {
                         ProgressView()
                         Text("Reading screenshots…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     .accessibilityElement(children: .combine)
                 } else {
@@ -84,9 +84,11 @@ struct OrderImportSheet: View {
                     FormErrorLabel(message: errorMessage)
                 }
             } footer: {
-                Text(
-                    "Screenshots are read on this iPhone and never uploaded. Only the prices you save leave your phone."
-                )
+                DSSectionFooter {
+                    Text(
+                        "Screenshots are read on this iPhone and never uploaded. Only the prices you save leave your phone."
+                    )
+                }
             }
         }
     }
@@ -168,7 +170,9 @@ private struct OrderImportReview: View {
                         LabeledContent("Order Total", value: MoneyText.format(total))
                     }
                 } footer: {
-                    Text("Order total (with fees, tax, and tip), saved for the week.")
+                    DSSectionFooter {
+                        Text("Order total (with fees, tax, and tip), saved for the week.")
+                    }
                 }
             }
             let matched = draft.matchedRows
@@ -178,9 +182,13 @@ private struct OrderImportReview: View {
                         ImportRow(row: row, lines: draft.lines, draft: $draft, onView: viewAction(row))
                     }
                 } header: {
-                    Text("Matched")
+                    DSSectionHeader {
+                        Text("Matched")
+                    }
                 } footer: {
-                    Text("Each price is what the whole line came to, all packages together.")
+                    DSSectionFooter {
+                        Text("Each price is what the whole line came to, all packages together.")
+                    }
                 }
             }
             let unmatched = draft.unmatchedRows
@@ -190,9 +198,13 @@ private struct OrderImportReview: View {
                         ImportRow(row: row, lines: draft.lines, draft: $draft, onView: viewAction(row))
                     }
                 } header: {
-                    Text("Not Matched")
+                    DSSectionHeader {
+                        Text("Not Matched")
+                    }
                 } footer: {
-                    Text("Pick the item each one is for, or leave it as Don’t Use.")
+                    DSSectionFooter {
+                        Text("Pick the item each one is for, or leave it as Don’t Use.")
+                    }
                 }
             }
             let unpriced = draft.linesWithoutPrice
@@ -203,21 +215,25 @@ private struct OrderImportReview: View {
                             Text(priced.line.name)
                             Text(priced.line.product.displayName)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         .accessibilityElement(children: .combine)
                     }
                 } header: {
-                    Text("Still Without a Price")
+                    DSSectionHeader {
+                        Text("Still Without a Price")
+                    }
                 }
             }
             Section {
             } footer: {
-                VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    if usedModel {
-                        Text("Apple Intelligence helped read these screenshots on this iPhone.")
+                DSSectionFooter {
+                    VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                        if usedModel {
+                            Text("Apple Intelligence helped read these screenshots on this iPhone.")
+                        }
+                        Text("Nothing leaves your phone except the prices and total you save.")
                     }
-                    Text("Nothing leaves your phone except the prices and total you save.")
                 }
             }
         }
@@ -267,23 +283,23 @@ private struct OrderItemSourceView: View {
                             .frame(maxWidth: .infinity, minHeight: 120)
                     } else {
                         Text("This part of the screenshot couldn’t be shown.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     VStack(alignment: .leading, spacing: DS.Space.xxs) {
                         Text("Read as")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                         Text(item.name)
                             .textSelection(.enabled)
                         Text(MoneyText.format(item.priceCents))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .monospacedDigit()
                     }
                     .accessibilityElement(children: .combine)
                     Text("Shown only while you review. It isn’t saved or uploaded.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .padding(DS.Space.l)
             }
@@ -350,7 +366,7 @@ private struct ImportRow: View {
                     if let detail {
                         Text(detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     if let onView {
                         Button(action: onView) {
@@ -365,7 +381,7 @@ private struct ImportRow: View {
                 Spacer(minLength: DS.Space.s)
                 HStack(spacing: DS.Space.hairline) {
                     Text(verbatim: "$")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .accessibilityHidden(true)
                     TextField("Price", text: priceBinding, prompt: Text("Price"))
                         .keyboardType(.decimalPad)
@@ -389,7 +405,9 @@ private struct ImportRow: View {
                 if let confidence = row.confidence {
                     Label(confidence.text, systemImage: confidence == .low ? "questionmark.circle" : "checkmark.circle")
                         .font(.caption)
-                        .foregroundStyle(confidence == .low ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(
+                            confidence == .low
+                                ? AnyShapeStyle(DS.Colors.warningText) : AnyShapeStyle(DS.Colors.secondaryText))
                 }
                 if let error = row.priceError {
                     FormErrorLabel(message: error)

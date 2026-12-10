@@ -25,7 +25,9 @@ struct CreateHouseholdForm: View {
                     .focused($isNameFocused)
                     .onSubmit { Task { await create() } }
             } footer: {
-                Text("For example, “The Lovelace Kitchen.” You can change it later.")
+                DSSectionFooter {
+                    Text("For example, “The Lovelace Kitchen.” You can change it later.")
+                }
             }
             Section {
                 NavigationLink {
@@ -34,7 +36,9 @@ struct CreateHouseholdForm: View {
                     LabeledContent("Time Zone", value: TimeZonePicker.summary(for: timeZone))
                 }
             } footer: {
-                Text("Weekly plans follow this time zone.")
+                DSSectionFooter {
+                    Text("Weekly plans follow this time zone.")
+                }
             }
             if let errorMessage {
                 Section {

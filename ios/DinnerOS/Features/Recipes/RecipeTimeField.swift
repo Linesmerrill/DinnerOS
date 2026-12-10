@@ -17,7 +17,7 @@ struct RecipeTimeField: View {
                         .foregroundStyle(.primary)
                     Spacer()
                     Text(minutes == 0 ? String(localized: "Not set") : RecipeFormat.minutes(minutes))
-                        .foregroundStyle(isOpen ? Color.accentColor : .secondary)
+                        .foregroundStyle(isOpen ? Color.accentColor : DS.Colors.secondaryText)
                         .monospacedDigit()
                 }
                 .frame(minHeight: DS.Size.tapTarget)

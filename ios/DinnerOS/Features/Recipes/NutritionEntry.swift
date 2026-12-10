@@ -171,12 +171,16 @@ struct NutritionSection: View {
             if let problem = values.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } header: {
-            Text("Nutrition per Serving")
+            DSSectionHeader {
+                Text("Nutrition per Serving")
+            }
         } footer: {
-            Text("Optional. Fill in what you know.")
+            DSSectionFooter {
+                Text("Optional. Fill in what you know.")
+            }
         }
     }
 }
@@ -196,7 +200,7 @@ private struct NutritionRow: View {
                 .frame(maxWidth: 110, minHeight: 40)
                 .accessibilityLabel(Text(field.label))
             Text(field.displayUnit)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .frame(minWidth: 34, alignment: .leading)
                 .accessibilityHidden(true)
         }
@@ -227,7 +231,7 @@ struct NutritionEditorSheet: View {
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .keyboardDismissal()

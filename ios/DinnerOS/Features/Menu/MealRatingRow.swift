@@ -37,7 +37,7 @@ struct MealRatingRow: View {
             HStack(spacing: DS.Space.s) {
                 Text(Self.title(score: score, asks: asks))
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if isSaving {
                     ProgressView()
                         .controlSize(.small)
@@ -62,7 +62,7 @@ struct MealRatingRow: View {
             if failed {
                 Text("Couldn’t save that rating. Tap a star to try again.")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
         .sensoryFeedback(.success, trigger: savedCount)

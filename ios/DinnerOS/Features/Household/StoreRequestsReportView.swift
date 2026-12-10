@@ -16,10 +16,12 @@ struct StoreRequestsReportView: View {
                 LabeledContent("Stores", value: summary.items.count.formatted())
                 LabeledContent("Typed, Not Matched", value: summary.custom.formatted())
             } footer: {
-                if let errorMessage {
-                    Text(errorMessage)
-                } else {
-                    Text("Only people who run DinnerOS see this.")
+                DSSectionFooter {
+                    if let errorMessage {
+                        Text(errorMessage)
+                    } else {
+                        Text("Only people who run DinnerOS see this.")
+                    }
                 }
             }
             ForEach(summary.items) { tally in
@@ -56,12 +58,12 @@ private struct StoreTallyRow: View {
                 Spacer()
                 Text(tally.households == 1 ? "1 household" : "\(tally.households) households")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .monospacedDigit()
             }
             HStack(spacing: DS.Space.xs) {
                 if tally.custom {
-                    tag("Typed, not matched", color: .orange)
+                    tag("Typed, not matched", color: DS.Colors.warningText)
                 } else if tally.status == .researched {
                     tag("Looking into it", color: DS.Colors.badge)
                 } else if tally.status == .available {
@@ -70,7 +72,7 @@ private struct StoreTallyRow: View {
                 if !tally.sourceSummary.isEmpty {
                     Text(tally.sourceSummary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             ForEach(tally.places, id: \.self) { place in
@@ -80,7 +82,7 @@ private struct StoreTallyRow: View {
                     Image(systemName: "mappin.and.ellipse")
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
             ForEach(tally.notes, id: \.self) { note in
                 Text("“\(note)”")
@@ -89,7 +91,7 @@ private struct StoreTallyRow: View {
             }
             Text("Last asked \(tally.lastRequestedAt.formatted(.relative(presentation: .named)))")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(DS.Colors.quietText)
         }
         .padding(.vertical, DS.Space.hairline)
         .accessibilityElement(children: .combine)

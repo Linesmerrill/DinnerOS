@@ -109,7 +109,7 @@ struct MealOutcomeRow: View {
     private func undoRow(_ outcome: EventReporter.EntryOutcome) -> some View {
         HStack(spacing: DS.Space.s) {
             Label(title, systemImage: outcome == .cooked ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Spacer(minLength: 0)
             Button("Undo") {
                 send?.cancel()
@@ -168,11 +168,13 @@ struct DidntMakeItMenu<MenuLabel: View>: View {
                     MoveToWeekMenu(entry: entry)
                 }
             }
-            Section("Didn’t Make It") {
+            Section {
                 ForEach(SkipReason.allCases) { reason in
                     Button(reason.title) { didntMakeIt(reason) }
                 }
                 Button("No Reason") { didntMakeIt(nil) }
+            } header: {
+                DSSectionHeader { Text("Didn’t Make It") }
             }
         } label: {
             label()

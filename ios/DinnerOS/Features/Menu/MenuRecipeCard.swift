@@ -95,7 +95,7 @@ struct MenuRecipeCard: View {
                             }
                         }
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

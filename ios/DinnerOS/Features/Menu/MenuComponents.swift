@@ -444,7 +444,7 @@ struct MenuChip: View {
         .font(.caption2.weight(.semibold))
         .padding(.horizontal, DS.Space.s)
         .padding(.vertical, DS.Space.xxs)
-        .foregroundStyle(isProminent ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(Color.secondary))
+        .foregroundStyle(isProminent ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(DS.Colors.secondaryText))
         .background(
             isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary), in: .capsule)
     }
@@ -645,7 +645,7 @@ struct MenuSectionHeader<Trailing: View>: View {
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             Spacer(minLength: 8)

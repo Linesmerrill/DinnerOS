@@ -87,10 +87,14 @@ struct CompanionEditorView: View {
                     .textInputAutocapitalization(.sentences)
                     .accessibilityIdentifier("CompanionName")
             } header: {
-                Text("Name")
+                DSSectionHeader {
+                    Text("Name")
+                }
             } footer: {
-                if let recipe = draft.linkedRecipe {
-                    Text("Made from your \(recipe.name) recipe. Adding it plans that recipe with the meal.")
+                DSSectionFooter {
+                    if let recipe = draft.linkedRecipe {
+                        Text("Made from your \(recipe.name) recipe. Adding it plans that recipe with the meal.")
+                    }
                 }
             }
             if draft.linkedRecipe == nil {
@@ -106,13 +110,17 @@ struct CompanionEditorView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: {
-                Text("How Often")
+                DSSectionHeader {
+                    Text("How Often")
+                }
             } footer: {
-                if draft.frequency == Companion.onlyWithMeals, !draft.goesWithSomething {
-                    Text("Pick what it goes with, or how often you buy it.")
+                DSSectionFooter {
+                    if draft.frequency == Companion.onlyWithMeals, !draft.goesWithSomething {
+                        Text("Pick what it goes with, or how often you buy it.")
+                    }
                 }
             }
-            Section("When It’s Due") {
+            Section {
                 Picker("When It’s Due", selection: $draft.mode) {
                     ForEach(modes) { option in
                         Text(option.label).tag(option.value)
@@ -120,6 +128,8 @@ struct CompanionEditorView: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+            } header: {
+                DSSectionHeader { Text("When It’s Due") }
             }
             if let errorMessage {
                 Section {
@@ -210,9 +220,13 @@ struct CompanionEditorView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         } header: {
-            Text("At the Store")
+            DSSectionHeader {
+                Text("At the Store")
+            }
         } footer: {
-            Text("All optional. It goes on the list under its name unless you say what to buy.")
+            DSSectionFooter {
+                Text("All optional. It goes on the list under its name unless you say what to buy.")
+            }
         }
     }
 
@@ -227,9 +241,13 @@ struct CompanionEditorView: View {
             }
             .accessibilityIdentifier("CompanionRecipes")
         } header: {
-            Text("Goes With")
+            DSSectionHeader {
+                Text("Goes With")
+            }
         } footer: {
-            Text("Pick cuisines or recipes. It’s suggested when one of them is on the menu.")
+            DSSectionFooter {
+                Text("Pick cuisines or recipes. It’s suggested when one of them is on the menu.")
+            }
         }
     }
 

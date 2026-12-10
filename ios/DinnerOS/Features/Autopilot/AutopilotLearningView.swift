@@ -62,16 +62,18 @@ struct AutopilotLearningView: View {
                     Text(
                         "Nothing yet. As you swap, skip, and cook suggested meals, what Autopilot notices shows up here."
                     )
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 } else {
                     ForEach(learning.adjustments) { adjustment in
                         LearnedAdjustmentRow(adjustment: adjustment)
                     }
                 }
             } footer: {
-                Text(
-                    "What Autopilot learns only nudges its picks. Your preferences come first, and it never ignores allergies or foods you excluded."
-                )
+                DSSectionFooter {
+                    Text(
+                        "What Autopilot learns only nudges its picks. Your preferences come first, and it never ignores allergies or foods you excluded."
+                    )
+                }
             }
             if canEdit {
                 Section {
@@ -80,8 +82,10 @@ struct AutopilotLearningView: View {
                     }
                     .disabled(isResetting)
                 } footer: {
-                    if let resetAt = learning.resetAt {
-                        Text("Last reset \(resetAt.formatted(date: .abbreviated, time: .omitted)).")
+                    DSSectionFooter {
+                        if let resetAt = learning.resetAt {
+                            Text("Last reset \(resetAt.formatted(date: .abbreviated, time: .omitted)).")
+                        }
                     }
                 }
             }
@@ -124,7 +128,7 @@ private struct LearnedAdjustmentRow: View {
                 Text(adjustment.label)
                 Text(adjustment.text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } icon: {
             Image(systemName: adjustment.isAway ? "arrow.down.circle" : "arrow.up.circle")

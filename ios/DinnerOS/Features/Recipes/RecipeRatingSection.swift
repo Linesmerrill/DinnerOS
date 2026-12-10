@@ -172,7 +172,9 @@ struct StarRatingControl: View {
                 } label: {
                     Image(systemName: value <= score ? "star.fill" : "star")
                         .font(.title2)
-                        .foregroundStyle(value <= score ? AnyShapeStyle(.orange) : AnyShapeStyle(DS.Colors.emptyStar))
+                        .foregroundStyle(
+                            value <= score ? AnyShapeStyle(DS.Colors.rating) : AnyShapeStyle(DS.Colors.emptyStar)
+                        )
                         .frame(minWidth: DS.Size.tapTarget, minHeight: DS.Size.tapTarget)
                         .contentShape(.rect)
                 }
@@ -203,7 +205,7 @@ struct StarsLabel: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.orange)
+        .foregroundStyle(DS.Colors.rating)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(score) of 5 stars")
     }

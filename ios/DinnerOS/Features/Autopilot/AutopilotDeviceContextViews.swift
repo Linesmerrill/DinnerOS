@@ -21,7 +21,7 @@ struct AutopilotContextExplainerView: View {
                         Text(
                             "Autopilot can suggest quicker dinners on busy evenings and cozier ones on cold or rainy days."
                         )
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     }
                     point(
                         systemImage: "calendar", title: String(localized: "Your calendar"),
@@ -67,7 +67,7 @@ struct AutopilotContextExplainerView: View {
                 Text(title)
                     .font(.headline)
                 Text(detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)
@@ -100,11 +100,15 @@ struct AutopilotDeviceContextSection: View {
                 }
             }
         } header: {
-            Text("Calendar & Weather")
+            DSSectionHeader {
+                Text("Calendar & Weather")
+            }
         } footer: {
-            Text(
-                "Worked out on this iPhone. We only get how busy each evening is and whether it’s cold, mild, or hot, with rain or snow. Never your events or location."
-            )
+            DSSectionFooter {
+                Text(
+                    "Worked out on this iPhone. We only get how busy each evening is and whether it’s cold, mild, or hot, with rain or snow. Never your events or location."
+                )
+            }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { context.refreshAuthorization() }
@@ -123,7 +127,7 @@ struct AutopilotDeviceContextSection: View {
                 Text(title)
                 Text(status)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } icon: {
             Image(systemName: systemImage)
@@ -151,7 +155,7 @@ struct WeatherAttributionView: View {
         VStack(alignment: .leading, spacing: DS.Space.xxs) {
             Text("Suggestions use the forecast for your area.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             HStack(spacing: DS.Space.s) {
                 if let url = colorScheme == .dark ? attribution.darkMarkURL : attribution.lightMarkURL {
                     AsyncImage(url: url) { image in

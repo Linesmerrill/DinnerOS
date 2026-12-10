@@ -145,7 +145,7 @@ struct YourMealsSection: View {
             } else if autopilot.isGenerating, autopilot.week == plans.week {
                 Label("Autopilot is picking meals for the open nights…", systemImage: "sparkles")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .padding(.horizontal, DS.Space.l)
             }
         }
@@ -227,7 +227,7 @@ struct YourMealsSection: View {
             if isEditable {
                 Text(MenuFormat.addMealsHint(libraryIsEmpty: menu.allMeals.isLibraryEmpty))
                     .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
@@ -243,7 +243,7 @@ struct YourMealsSection: View {
             if isEditable {
                 Text("Let Autopilot suggest this week’s dinners, or pick meals yourself.")
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Button {
                     flow.plan(autopilot: autopilot, plans: plans)
                 } label: {
@@ -253,11 +253,11 @@ struct YourMealsSection: View {
                 .disabled(autopilot.isGenerating)
                 Text(MenuFormat.addMealsHint(libraryIsEmpty: menu.allMeals.isLibraryEmpty))
                     .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             } else if menu.selectedTiming != .past, !plans.isDraft {
                 Text("This week is finalized.")
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -417,7 +417,7 @@ struct MealCard: View {
             if let withText = MealCardAddOns.text(pairings.groceryLines(forEntry: entry.id).map(\.name)) {
                 Text(withText)
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .lineLimit(2)
                     .accessibilityIdentifier(Self.addOnsRowID)
             }

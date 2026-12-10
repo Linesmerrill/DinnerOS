@@ -95,10 +95,12 @@ struct HouseholdView: View {
                         plusRow(plus)
                     }
                 } footer: {
-                    if plus?.isEnabled == true {
-                        Text(
-                            "Members share this household. Give a Free Month is for a different household: once they set up, you both get a month of Plus."
-                        )
+                    DSSectionFooter {
+                        if plus?.isEnabled == true {
+                            Text(
+                                "Members share this household. Give a Free Month is for a different household: once they set up, you both get a month of Plus."
+                            )
+                        }
                     }
                 }
                 Section {
@@ -122,7 +124,9 @@ struct HouseholdView: View {
                                     }
                                 }
                             } footer: {
-                                Text("What your household likes, your schedule, and recipes we weren’t sure about.")
+                                DSSectionFooter {
+                                    Text("What your household likes, your schedule, and recipes we weren’t sure about.")
+                                }
                             }
                             if let settings = households.settings {
                                 HouseholdSettingsSections(settings: settings, role: detail.role)
@@ -169,11 +173,17 @@ struct HouseholdView: View {
                         Section {
                             DeleteAccountButton()
                         } footer: {
-                            Text("Deletes your account and any household where you’re the only member.")
+                            DSSectionFooter {
+                                Text("Deletes your account and any household where you’re the only member.")
+                            }
                         }
                     }
                 } label: {
                     DSIconRow(systemImage: "person.crop.circle") { Text("Account") }
+                }
+                // Light, dark or the device's own setting, for this phone (issue 3).
+                AppearancePicker {
+                    DSIconRow(systemImage: "circle.lefthalf.filled") { Text("Appearance") }
                 }
             }
             if storeRequests != nil || referrals != nil {
@@ -348,16 +358,20 @@ struct HouseholdView: View {
                 }
             }
         } header: {
-            Text("Running DinnerOS")
+            DSSectionHeader {
+                Text("Running DinnerOS")
+            }
         } footer: {
-            Text("What households asked us to add, and who joined with a code. Only you can see this.")
+            DSSectionFooter {
+                Text("What households asked us to add, and who joined with a code. Only you can see this.")
+            }
         }
     }
 
     // MARK: - Sections
 
     private func switcherSection(_ detail: HouseholdDetail) -> some View {
-        Section("Your Households") {
+        Section {
             ForEach(households.households) { item in
                 let isSelected = item.id == detail.household.id
                 Button {
@@ -382,6 +396,8 @@ struct HouseholdView: View {
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+        } header: {
+            DSSectionHeader { Text("Your Households") }
         }
     }
 
@@ -399,7 +415,7 @@ struct HouseholdView: View {
                 }
             } else {
                 Text("Your role can’t see the member list.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
     }
@@ -439,18 +455,22 @@ struct HouseholdView: View {
                 }
             }
         } header: {
-            Text("Invitations to Join")
+            DSSectionHeader {
+                Text("Invitations to Join")
+            }
         } footer: {
-            Text(
-                households.invitations.isEmpty
-                    ? "No pending invitations. People you add here join this household and share its plans and lists."
-                    : "People you add here join this household and share its plans and lists."
-            )
+            DSSectionFooter {
+                Text(
+                    households.invitations.isEmpty
+                        ? "No pending invitations. People you add here join this household and share its plans and lists."
+                        : "People you add here join this household and share its plans and lists."
+                )
+            }
         }
     }
 
     private var moreHouseholdsSection: some View {
-        Section("Other Households") {
+        Section {
             Button {
                 sheet = .createHousehold
             } label: {
@@ -461,6 +481,8 @@ struct HouseholdView: View {
             } label: {
                 DSIconRow(systemImage: "envelope.open") { Text("Join with a Code") }
             }
+        } header: {
+            DSSectionHeader { Text("Other Households") }
         }
     }
 
@@ -480,8 +502,10 @@ struct HouseholdView: View {
                 Text("You’ll lose access to its plans and lists, and you’ll need a new invitation to rejoin.")
             }
         } footer: {
-            if households.isOnlyAdmin == true {
-                Text("You’re this household’s only admin. Make another member an admin before you leave.")
+            DSSectionFooter {
+                if households.isOnlyAdmin == true {
+                    Text("You’re this household’s only admin. Make another member an admin before you leave.")
+                }
             }
         }
     }

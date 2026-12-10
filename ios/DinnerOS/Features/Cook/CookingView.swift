@@ -46,6 +46,8 @@ struct CookingView: View {
     @AppStorage(CookStepsView.storageKey) private var savedStepsView = ""
     @AppStorage(RecipeCardTextSize.storageKey) private var cardTextSize: RecipeCardTextSize = .standard
     @AppStorage("cook.cardShowsPhotos") private var cardShowsPhotos = true
+    /// The app's Appearance, picked here from the card's Aa menu as well as in Household.
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.device.rawValue
     /// The recipe card's pinch zoom: 1 fits the screen.
     @State private var cardZoom: CGFloat = 1
     /// The screen's size, which picks the view on an iPad until the person picks one.
@@ -394,7 +396,7 @@ struct CookingView: View {
         .fixedSize()
     }
 
-    /// Text size, photos, and a way back from a zoom.
+    /// Text size, photos, light or dark, and a way back from a zoom.
     private var cardSettings: some View {
         Menu {
             Picker("Text Size", selection: $cardTextSize) {
@@ -403,6 +405,24 @@ struct CookingView: View {
                 Text("Larger").tag(RecipeCardTextSize.larger)
             }
             Toggle("Show Photos", isOn: $cardShowsPhotos)
+            // The whole app's setting, as in Household: a card on the counter at night may want
+            // dark, and in the day its paper (issue 3).
+            // Three buttons, not a Picker: in this menu a Picker's last choice, Dark, did nothing
+            // when tapped (build 145's QA). Each writes the app's one Appearance setting.
+            Section("Appearance") {
+                ForEach(AppAppearance.allCases) { choice in
+                    Button {
+                        appearance = choice.rawValue
+                    } label: {
+                        if AppAppearance(stored: appearance) == choice {
+                            Label(choice.title, systemImage: "checkmark")
+                        } else {
+                            Text(choice.title)
+                        }
+                    }
+                    .accessibilityAddTraits(AppAppearance(stored: appearance) == choice ? .isSelected : [])
+                }
+            }
             if cardZoom != 1 {
                 Button("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
                     withAnimation(.snappy) { cardZoom = 1 }
@@ -436,7 +456,7 @@ struct CookingView: View {
                 timerRequest = nil
             }
         )
-        .background(DS.Colors.background)
+        .background(DS.Colors.cardPaper)
         .overlay(alignment: .bottomTrailing) {
             CookTimerDock(timers: timers, stacked: true)
         }
@@ -596,6 +616,7 @@ struct CookHeader: View {
     let dish: CookDish
     /// The iPad's ingredient column names the dish here; a phone names it above the tabs.
     var showsName = true
+    @Environment(\.cookPalette) private var palette
 
     @ScaledMetric(relativeTo: .body) private var photoSize: CGFloat = 88
 
@@ -623,7 +644,7 @@ struct CookHeader: View {
                     if let minutes = dish.recipe.displayMinutes {
                         Text(RecipeFormat.minutes(minutes))
                             .font(DS.Typography.subheadline)
-                            .foregroundStyle(DS.Colors.secondaryText)
+                            .foregroundStyle(palette.secondaryText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -642,6 +663,7 @@ struct CookHeader: View {
 /// Every row has the same columns, in both layouts: the check, the amount right-aligned in a
 /// fixed column in one quiet style, then the name. Headings and rows share one leading edge.
 struct CookIngredientList: View {
+    @Environment(\.cookPalette) private var palette
     let dish: CookDish
     let session: CookSession
     var layout: CookIngredientLayout = .all
@@ -760,13 +782,13 @@ struct CookIngredientList: View {
                 Text(name)
                     .font(DS.Typography.caption.weight(.semibold))
                     .strikethrough(quiet)
-                    .foregroundStyle(quiet ? DS.Colors.secondaryText : Color.primary)
+                    .foregroundStyle(quiet ? palette.secondaryText : palette.text)
                     .lineLimit(1)
                     .fixedSize()
             }
             .padding(.vertical, DS.Space.xxs)
             .padding(.horizontal, DS.Space.xs)
-            .background(Capsule().strokeBorder(DS.Colors.cardStroke.opacity(0.5), lineWidth: 1))
+            .background(Capsule().strokeBorder(palette.hairline, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -790,7 +812,7 @@ struct CookIngredientList: View {
             line =
                 line
                 + Text(verbatim: RecipeFormat.unbrokenAmount(amount) + "\u{00A0}")
-                .foregroundStyle(DS.Colors.secondaryText)
+                .foregroundStyle(palette.secondaryText)
         }
         line = line + Text(RecipeFormat.displayName(name)).fontWeight(.semibold)
         return VStack(alignment: .leading, spacing: DS.Space.xxs) {
@@ -804,7 +826,7 @@ struct CookIngredientList: View {
                             line
                                 .font(DS.Typography.subheadline)
                                 .strikethrough(quiet)
-                                .foregroundStyle(quiet ? DS.Colors.secondaryText : Color.primary)
+                                .foregroundStyle(quiet ? palette.secondaryText : palette.text)
                                 .fixedSize(horizontal: false, vertical: true)
                             CookFlagBadge(ingredientKey: item.ingredientKey)
                         }
@@ -812,7 +834,7 @@ struct CookIngredientList: View {
                             Text(verbatim: RecipeFormat.unbroken(note))
                                 .font(DS.Typography.caption)
                                 .italic()
-                                .foregroundStyle(DS.Colors.secondaryText)
+                                .foregroundStyle(palette.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if let save, !item.isLeftOut {
@@ -853,7 +875,7 @@ struct CookIngredientList: View {
                 Text(part)
                     .font(DS.Typography.caption)
                     .strikethrough(isChecked)
-                    .foregroundStyle(isChecked ? DS.Colors.secondaryText : Color.primary)
+                    .foregroundStyle(isChecked ? palette.secondaryText : palette.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -868,7 +890,7 @@ struct CookIngredientList: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Ingredients")
                 .font(DS.Typography.sectionTitle)
-                .foregroundStyle(DS.Colors.accent)
+                .foregroundStyle(palette.accent)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, DS.Space.s)
                 .dsFadesAtBarEdge(heading: true)
@@ -958,7 +980,7 @@ struct CookIngredientList: View {
                     Text(verbatim: word)
                         .font(DS.Typography.subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(DS.Colors.secondaryText)
+                        .foregroundStyle(palette.secondaryText)
                         .strikethrough(isQuiet)
                         .lineLimit(1)
                         .fixedSize()
@@ -971,7 +993,7 @@ struct CookIngredientList: View {
                         // Wraps in a narrow column instead of being cut short.
                         .fixedSize(horizontal: false, vertical: true)
                         .strikethrough(isQuiet)
-                        .foregroundStyle(isQuiet ? DS.Colors.secondaryText : Color.primary)
+                        .foregroundStyle(isQuiet ? palette.secondaryText : palette.text)
                     CookFlagBadge(ingredientKey: ingredientKey)
                 }
                 details()
@@ -1001,7 +1023,7 @@ struct CookIngredientList: View {
                     Text(verbatim: RecipeFormat.unbroken(prep))
                         .font(DS.Typography.subheadline)
                         .italic()
-                        .foregroundStyle(DS.Colors.secondaryText)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 if let save, !item.isLeftOut {
                     CookSaveBadge(text: save.short)
@@ -1033,7 +1055,7 @@ struct CookIngredientList: View {
             text
                 .font(DS.Typography.subheadline)
                 .strikethrough(isChecked)
-                .foregroundStyle(isChecked ? DS.Colors.secondaryText : Color.primary)
+                .foregroundStyle(isChecked ? palette.secondaryText : palette.text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -1068,12 +1090,12 @@ struct CookIngredientList: View {
                     Text(verbatim: other)
                         .font(DS.Typography.subheadline)
                         .italic()
-                        .foregroundStyle(DS.Colors.secondaryText)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 if ingredient.isLeftOut {
                     Text("You skip this")
                         .font(DS.Typography.caption)
-                        .foregroundStyle(DS.Colors.secondaryText)
+                        .foregroundStyle(palette.secondaryText)
                 } else if let save {
                     CookSaveBadge(text: save.short)
                 }
@@ -1185,13 +1207,14 @@ enum CookStepGroupTitle {
 /// What to keep for the week's later meals, at the top of the checklist: the mushrooms bought
 /// for two dinners shouldn't all go into the first.
 struct CookSaveForLaterCard: View {
+    @Environment(\.cookPalette) private var palette
     let notes: [InstructionSaveForLater]
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Label("Save Some for Later", systemImage: "refrigerator")
                 .font(.headline)
-                .foregroundStyle(DS.Colors.warningText)
+                .foregroundStyle(palette.leftovers)
                 .accessibilityAddTraits(.isHeader)
             ForEach(notes) { note in
                 (Text(RecipeFormat.displayName(note.name)).fontWeight(.semibold) + Text(": ") + Text(note.text))
@@ -1209,12 +1232,13 @@ struct CookSaveForLaterCard: View {
 
 /// "Save 4 oz for Beef Stir Fry" under a checklist row.
 private struct CookSaveBadge: View {
+    @Environment(\.cookPalette) private var palette
     let text: String
 
     var body: some View {
         Label(text, systemImage: "refrigerator")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(DS.Colors.warningText)
+            .foregroundStyle(palette.leftovers)
             .labelStyle(.titleAndIcon)
     }
 }
@@ -1222,6 +1246,7 @@ private struct CookSaveBadge: View {
 /// The tree line from an ingredient to its parts: down the side, then across to the part. The
 /// last part's line stops at its row.
 private struct CookBranch: View {
+    @Environment(\.cookPalette) private var palette
     let isLast: Bool
 
     var body: some View {
@@ -1233,7 +1258,7 @@ private struct CookBranch: View {
                 path.move(to: CGPoint(x: x, y: mid))
                 path.addLine(to: CGPoint(x: geometry.size.width, y: mid))
             }
-            .stroke(Color.accentColor.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            .stroke(palette.accent.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
         .accessibilityHidden(true)
     }
@@ -1279,6 +1304,7 @@ private struct CookFlagMenu: ViewModifier {
 
 /// A small flag beside an ingredient whose product was flagged.
 private struct CookFlagBadge: View {
+    @Environment(\.cookPalette) private var palette
     let ingredientKey: String?
     @Environment(ShoppingStore.self) private var shopping
 
@@ -1286,7 +1312,7 @@ private struct CookFlagBadge: View {
         if let key = ingredientKey, shopping.isChangeRequested(ingredientKey: key) {
             Image(systemName: "flag.fill")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(palette.leftovers)
                 .accessibilityLabel("Flagged to change next time")
         }
     }
@@ -1294,6 +1320,7 @@ private struct CookFlagBadge: View {
 
 /// A rounded square check, filled with the accent when done: one style for every row.
 private struct CookCircle: View {
+    @Environment(\.cookPalette) private var palette
     static let size: CGFloat = 26
     static let smallSize: CGFloat = 20
 
@@ -1304,9 +1331,9 @@ private struct CookCircle: View {
         let size = small ? Self.smallSize : Self.size
         let shape = RoundedRectangle(cornerRadius: DS.Radius.small * size / Self.size, style: .continuous)
         ZStack {
-            shape.strokeBorder(isChecked ? DS.Colors.accent : DS.Colors.secondaryText, lineWidth: 1.5)
+            shape.strokeBorder(isChecked ? palette.accent : palette.secondaryText, lineWidth: 1.5)
             if isChecked {
-                shape.fill(DS.Colors.accent)
+                shape.fill(palette.accent)
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.45, weight: .bold))
                     .foregroundStyle(DS.Colors.onAccent)
@@ -1486,7 +1513,7 @@ struct CookNotesEditor: View {
             ZStack(alignment: .topLeading) {
                 if text.isEmpty {
                     Text("What you changed, or what to try next time")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(DS.Colors.quietText)
                         .padding(.horizontal, 5)
                         .padding(.vertical, DS.Space.s)
                         .accessibilityHidden(true)
@@ -1501,7 +1528,7 @@ struct CookNotesEditor: View {
             .background(DS.Colors.subtleFill, in: RoundedRectangle(cornerRadius: DS.Radius.medium))
             Text(failed ? "Couldn’t save your note. It’ll try again as you type." : "Only you see this.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .task(id: recipeID) {
             loaded = false
@@ -1545,7 +1572,7 @@ private struct CookSwitcher: View {
 
     var body: some View {
         List {
-            Section("This Week") {
+            Section {
                 ForEach(meals) { meal in
                     Button {
                         pick(meal)
@@ -1562,7 +1589,7 @@ private struct CookSwitcher: View {
                                 if let day = meal.dayText {
                                     Text(day)
                                         .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(DS.Colors.secondaryText)
                                 }
                             }
                             Spacer(minLength: 0)
@@ -1574,6 +1601,8 @@ private struct CookSwitcher: View {
                         }
                     }
                 }
+            } header: {
+                DSSectionHeader { Text("This Week") }
             }
         }
         .listStyle(.insetGrouped)

@@ -49,7 +49,7 @@ struct RecipePhotoChooser: View {
             if let libraryError {
                 Label(libraryError, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .padding(DS.Space.s)
             }
             PhotosPicker(selection: $libraryItem, matching: .images, photoLibrary: .shared()) {

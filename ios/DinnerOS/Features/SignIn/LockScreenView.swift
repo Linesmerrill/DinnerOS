@@ -27,7 +27,7 @@ struct LockScreenView: View {
                             .accessibilityAddTraits(.isHeader)
                         Text("Welcome back.")
                             .font(.title3)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     Spacer(minLength: DS.Space.l)
                     VStack(spacing: DS.Space.m) {

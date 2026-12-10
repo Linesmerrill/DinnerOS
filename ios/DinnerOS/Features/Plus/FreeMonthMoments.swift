@@ -167,11 +167,11 @@ struct StepDoneCard: View {
                     StepDots(done: moment.done, total: moment.total)
                     Text(moment.countText)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 Text(moment.message)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -314,7 +314,7 @@ struct FreeMonthUnlockedCard: View {
                 .accessibilityAddTraits(.isHeader)
             if let month {
                 Text(month.message)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if month.isReady {
@@ -329,7 +329,7 @@ struct FreeMonthUnlockedCard: View {
             } else {
                 if let until = plus.status?.freeUntil {
                     Text("Plus is free until \(PlusText.day(until)).")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .multilineTextAlignment(.center)
                 }
                 doneButton

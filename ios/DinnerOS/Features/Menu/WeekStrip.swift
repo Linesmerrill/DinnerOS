@@ -251,7 +251,7 @@ struct WeekStrip: View {
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, DS.Space.l)
@@ -563,7 +563,7 @@ struct WeekPill: View {
         Text(text)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(
-                isSelected ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(Color.secondary))
+                isSelected ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(DS.Colors.secondaryText))
     }
 
     private var dates: some View {
@@ -585,7 +585,7 @@ struct WeekPill: View {
             Text(MenuFormat.weekPillDetail(item.summary, timing: item.timing) ?? " ")
                 .font(.caption2)
                 .foregroundStyle(
-                    isSelected ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(Color.secondary))
+                    isSelected ? AnyShapeStyle(Color.onAccent.opacity(0.9)) : AnyShapeStyle(DS.Colors.secondaryText))
         }
     }
 

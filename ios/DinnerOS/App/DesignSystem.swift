@@ -26,14 +26,26 @@ nonisolated enum DS {
         static let raisedSurface = Color(.tertiarySystemBackground)
         static let fill = Color(.secondarySystemFill)
         static let subtleFill = Color(.tertiarySystemFill)
-        static let secondaryText = Color.secondary
+        /// Gray text under a title, in a row's detail, or in a footer: an opaque gray, 4.5:1 or
+        /// better on the screen, a card and a grouped list in light and dark. The system's
+        /// secondary gray is see-through and came out about 3.5:1 on white in light mode
+        /// (issue 3); dark keeps the gray it showed before.
+        static let secondaryText = Color(light: 0x6C6C70, dark: 0x98989F)
         static let destructive = Color(.systemRed)
         static let warning = Color(.systemOrange)
         /// Orange text and icons on a plain or orange-washed background: a darker orange
         /// (WarningText in the asset catalog) in light mode, where system orange was about 2.2:1
         /// on white, and system orange in dark mode. 4.5:1 or better in both (build 122).
         static let warningText = Color("WarningText")
+        /// A filled star in a rating: a deeper amber in light mode, 3:1 or better on white and on
+        /// a grouped list as an icon needs (system orange was about 2.2:1), and system orange in
+        /// dark (issue 3).
+        static let rating = Color(light: 0xC96A00, dark: 0xFF9230)
         static let link = Color(.systemBlue)
+        /// Red text: an error line, "Not Saved", an Expired or Out pill. A deeper red than system
+        /// red in light mode, where system red was about 3.6:1 on white, and a lighter one in dark;
+        /// 4.5:1 or better on the screen, a card and a red wash in both (issue 3).
+        static let errorText = Color(light: 0xB3261E, dark: 0xFF6961)
         /// The tint behind a light message, like the sign-in screen's notes.
         static let noticeFill = Color.secondary.opacity(0.12)
         static let errorFill = Color.red.opacity(0.12)
@@ -86,6 +98,42 @@ nonisolated enum DS {
         /// the screen's own color, strong enough that their glyphs reach 4.5:1 on any photo, and
         /// one status bar style over the whole hero (build 122).
         static let heroScrim = Color(.systemBackground).opacity(0.86)
+
+        // MARK: Recipe card paper
+
+        // The Recipe card (Cook > card view) printed on warm paper in light mode, like the back of
+        // a meal-kit card, and as it looks today in dark mode (issue 3). Every text color here is
+        // 4.5:1 or better on both `cardPaper` and `cardBox` in light and dark
+        // (`AppearanceContrastTests`). The hairline is a decorative edge, not text: a box reads by
+        // its fill, so it isn't held to a ratio.
+
+        /// The sheet behind the card's boxes. Light: warm off-white. Dark: the screen's black.
+        static let cardPaper = Color(light: 0xF7F2E8, dark: 0x000000)
+        /// A step's box and the card's other panels. Light: a lighter cream. Dark: the system card
+        /// gray (`surface`).
+        static let cardBox = Color(light: 0xFFFCF6, dark: 0x1C1C1E)
+        /// The thin line around a box. Light: a warm tan. Dark: the separator at 40% on a box.
+        static let cardHairline = Color(light: 0xE2D8C6, dark: 0x2E2E31)
+        /// Step text, ingredient names and headings. Light: warm near-black. Dark: white.
+        static let cardText = Color(light: 0x2B2620, dark: 0xFFFFFF)
+        /// Amounts, serves and time, and other quiet lines. Light: warm gray. Dark: the system
+        /// secondary gray on a box.
+        static let cardSecondaryText = Color(light: 0x6B6155, dark: 0x98989F)
+        /// A step's number disc and its "Have Ready" headings. Light: a deep green, with white
+        /// (`onAccent`) on it at 6:1. Dark: the app's green.
+        static let cardStepNumber = Color(light: 0x2F6E3F, dark: 0x6BC084)
+        /// A spice or a heat warning in a step. Light: brick red. Dark: system red.
+        static let cardSpice = Color(light: 0xB3261E, dark: 0xFF4245)
+        /// A step's time and its timer. Light: a bottle green. Dark: the app's green.
+        static let cardTimer = Color(light: 0x1F6B47, dark: 0x6BC084)
+        /// Save Some for Later and leftovers. Light: burnt orange. Dark: system orange.
+        static let cardLeftovers = Color(light: 0x9A4A00, dark: 0xFF9230)
+        /// The step you're on. Light: a pale sage, solid, so quiet text on it stays 4.5:1 or
+        /// better. Dark: the green wash (`accentFill`) on black, as today.
+        static let cardCurrent = Color(light: 0xE4ECDD, dark: 0x101D14)
+        /// Cook To, a step's swap note and My Notes, in light: a deeper cream than the paper.
+        /// Dark keeps today's gray fill (`CookPalette.panel`).
+        static let cardPanel = Color(light: 0xF0E9DC, dark: 0x1C1C1E)
     }
 
     // MARK: Spacing
@@ -272,6 +320,26 @@ struct DSIconRow<Title: View>: View {
             title()
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// A list section's footer text in the readable gray (`DS.Colors.secondaryText`). The system's
+/// footer gray is see-through and came out about 3.5:1 in light mode (issue 3).
+struct DSSectionFooter<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().foregroundStyle(DS.Colors.secondaryText)
+    }
+}
+
+/// A list section's header text in the readable gray (`DS.Colors.sectionHeaderText`), 4.5:1 or
+/// better in light and dark, where the system's header gray read about 3:1 (issue 3).
+struct DSSectionHeader<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().foregroundStyle(DS.Colors.sectionHeaderText)
     }
 }
 
@@ -1141,5 +1209,24 @@ private struct DSPinnedNavigationBar: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+extension Color {
+    /// One color for light mode and another for dark, from 0xRRGGBB values.
+    nonisolated init(light: UInt32, dark: UInt32) {
+        self.init(
+            uiColor: UIColor { traits in
+                UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
+            })
+    }
+}
+
+extension UIColor {
+    /// An opaque color from 0xRRGGBB.
+    nonisolated convenience init(rgb: UInt32) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
     }
 }

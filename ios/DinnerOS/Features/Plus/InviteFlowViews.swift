@@ -107,7 +107,7 @@ struct InviteCodeScreen: View {
                         .accessibilityAddTraits(.isHeader)
                     Text(preview.message)
                         .font(.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .multilineTextAlignment(.center)
                 codeBox
@@ -136,7 +136,7 @@ struct InviteCodeScreen: View {
         VStack(spacing: DS.Space.xxs) {
             Text("Your Invite Code")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             Text(invite.code)
                 .font(.title2.monospaced().bold())
                 .textSelection(.enabled)
@@ -184,7 +184,7 @@ struct InviteCodeScreen: View {
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
                 Text(message)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.center)
@@ -285,11 +285,15 @@ struct InviteCodeSetupSection: View {
                 }
             }
         } header: {
-            Text("Your Free Month")
+            DSSectionHeader {
+                Text("Your Free Month")
+            }
         } footer: {
-            // Once a code is saved, the row above already says this.
-            if plus.savedInvite?.accepted != true {
-                Text("Optional. If a friend sent you a DinnerOS link, you both get a free month of Plus.")
+            DSSectionFooter {
+                // Once a code is saved, the row above already says this.
+                if plus.savedInvite?.accepted != true {
+                    Text("Optional. If a friend sent you a DinnerOS link, you both get a free month of Plus.")
+                }
             }
         }
         .onAppear {
@@ -331,16 +335,16 @@ struct ReferralChecklist: View {
         ForEach(progress.steps) { step in
             HStack(spacing: DS.Space.m) {
                 Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(step.done ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(step.done ? Color.accentColor : DS.Colors.secondaryText)
                     .imageScale(.large)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: DS.Space.hairline) {
                     Text(step.title)
-                        .foregroundStyle(step.done ? Color.secondary : Color.primary)
+                        .foregroundStyle(step.done ? DS.Colors.secondaryText : Color.primary)
                     if let count = step.count, let target = step.target, target > 1, !step.done {
                         Text("\(count) of \(target)")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 Spacer(minLength: DS.Space.s)
@@ -403,12 +407,12 @@ struct ReferralChecklistHeader: View {
                 .font(.headline)
             Text(progress.message)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if let timeLeft = progress.timeLeft {
                 Label(timeLeft, systemImage: "clock")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(DS.Colors.warningText)
                     .accessibilityIdentifier("ChecklistTimeLeft")
             }
         }
@@ -481,15 +485,19 @@ struct ReferralChecklistSection: View {
             Section {
                 PlusExplainer(progress: progress)
             } header: {
-                Text("Your Free Month")
+                DSSectionHeader {
+                    Text("Your Free Month")
+                }
             }
         }
         Section {
             ReferralChecklistHeader(progress: progress)
             ReferralChecklist(progress: progress)
         } header: {
-            if !progress.isPending {
-                Text("Your Free Month")
+            DSSectionHeader {
+                if !progress.isPending {
+                    Text("Your Free Month")
+                }
             }
         }
         .accessibilityIdentifier("ReferralProgress")
@@ -550,7 +558,7 @@ struct ReferralMenuCard: View {
                         .foregroundStyle(.tint)
                     Image(systemName: "chevron.forward")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(DS.Colors.quietText)
                         .accessibilityHidden(true)
                 }
                 .contentShape(.rect)
@@ -584,13 +592,13 @@ struct ReferralMenuCard: View {
                         if let timeLeft = progress.timeLeft {
                             Text(timeLeft)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                     Spacer(minLength: DS.Space.xxs)
                     Image(systemName: "chevron.forward")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(DS.Colors.quietText)
                         .accessibilityHidden(true)
                 }
                 .contentShape(.rect)

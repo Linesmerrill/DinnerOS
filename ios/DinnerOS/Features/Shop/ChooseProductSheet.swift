@@ -135,10 +135,10 @@ struct ChooseProductSheet: View {
                 if let reason = choice.rechooseReason {
                     Section {
                         Label(reason, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                         Text("Find it on Walmart and paste the new link.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 if choice.packageSizeFix != nil {
@@ -220,21 +220,25 @@ struct ChooseProductSheet: View {
             if !choice.searchTerms.why.isEmpty {
                 Text(choice.searchTerms.why)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if !choice.searchTerms.avoid.isEmpty {
                 // The app can't filter these out — there's no product search API — so the
                 // member is told what to skip.
                 Text("Skip the \(avoidHint) versions.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } header: {
-            Text(choice.amountText.map { "\(choice.ingredientName), \($0)" } ?? choice.ingredientName)
+            DSSectionHeader {
+                Text(choice.amountText.map { "\(choice.ingredientName), \($0)" } ?? choice.ingredientName)
+            }
         } footer: {
-            VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                Text("Opens the Walmart app or Safari.")
-                Text("\(configuration.displayName) checks your saved products on Walmart before you shop.")
+            DSSectionFooter {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                    Text("Opens the Walmart app or Safari.")
+                    Text("\(configuration.displayName) checks your saved products on Walmart before you shop.")
+                }
             }
         }
     }
@@ -279,12 +283,14 @@ struct ChooseProductSheet: View {
                 FormErrorLabel(message: error)
             } else if let itemID = draft.itemID {
                 Label("Walmart item \(itemID)", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } header: {
             Text("Product Link")
         } footer: {
-            Text("Pasting the whole shared message works too.")
+            DSSectionFooter {
+                Text("Pasting the whole shared message works too.")
+            }
         }
     }
 
@@ -298,11 +304,15 @@ struct ChooseProductSheet: View {
                 FormErrorLabel(message: error)
             }
         } header: {
-            Text("Product Name")
+            DSSectionHeader {
+                Text("Product Name")
+            }
         } footer: {
-            Text(
-                "Filled in for you. Change it to note the brand or size; everyone in your household sees this name."
-            )
+            DSSectionFooter {
+                Text(
+                    "Filled in for you. Change it to note the brand or size; everyone in your household sees this name."
+                )
+            }
         }
     }
 
@@ -324,14 +334,18 @@ struct ChooseProductSheet: View {
                 }
             }
         } header: {
-            // First in the form when fixing a size, so it names what's being fixed.
-            if choice.packageSizeFix != nil {
-                Text(choice.amountText.map { "\(choice.ingredientName), \($0)" } ?? choice.ingredientName)
+            DSSectionHeader {
+                // First in the form when fixing a size, so it names what's being fixed.
+                if choice.packageSizeFix != nil {
+                    Text(choice.amountText.map { "\(choice.ingredientName), \($0)" } ?? choice.ingredientName)
+                }
             }
         } footer: {
-            Text(
-                "How much one package holds, from the product page, so we know how many to buy. Fresh food works without it: we buy 1 for the week."
-            )
+            DSSectionFooter {
+                Text(
+                    "How much one package holds, from the product page, so we know how many to buy. Fresh food works without it: we buy 1 for the week."
+                )
+            }
         }
     }
 
@@ -345,9 +359,13 @@ struct ChooseProductSheet: View {
                 FormErrorLabel(message: error)
             }
         } header: {
-            Text("Price per Package")
+            DSSectionHeader {
+                Text("Price per Package")
+            }
         } footer: {
-            Text("What one package costs at Walmart. It’s used to work out your cost per meal.")
+            DSSectionFooter {
+                Text("What one package costs at Walmart. It’s used to work out your cost per meal.")
+            }
         }
     }
 

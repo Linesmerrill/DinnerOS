@@ -31,7 +31,7 @@ struct RecipeAutopilotSection: View {
                     Label(AutopilotFormat.cookTime(attributes.cookMinutes), systemImage: "clock")
                     TimeBandBadge(band: attributes.timeBand)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .accessibilityElement(children: .combine)
                 // On a recipe's page, read whole above its bottom bar's fade (`DSRestText`).
                 .dsRestText(.whole)
@@ -41,7 +41,7 @@ struct RecipeAutopilotSection: View {
                 if shownMethods.isEmpty {
                     Text("Add equipment in Autopilot Preferences to mark recipes for it.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .dsRestText(.lines, font: .subheadline)
                 }
                 if let saveError {
@@ -90,12 +90,12 @@ struct RecipeAutopilotSection: View {
                     .pickerStyle(.menu)
                 } else {
                     Text(method.suits ? "Yes" : "No")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             Text(explanation(method))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .dsRestText(.lines, font: .footnote)
         }
         .accessibilityElement(children: .contain)

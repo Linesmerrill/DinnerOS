@@ -108,9 +108,13 @@ struct RequestStoreSheet: View {
                             row(item)
                         }
                     } header: {
-                        Text("Most Requested")
+                        DSSectionHeader {
+                            Text("Most Requested")
+                        }
                     } footer: {
-                        Text("The stores other households asked for most.")
+                        DSSectionFooter {
+                            Text("The stores other households asked for most.")
+                        }
                     }
                 }
             } else {
@@ -139,7 +143,7 @@ struct RequestStoreSheet: View {
                         .frame(maxWidth: .infinity)
                 case .failed where nearby.isEmpty:
                     Text("Couldn’t load stores near \(zip). Check your connection.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 default:
                     if nearby.isEmpty {
                         Text(
@@ -147,7 +151,7 @@ struct RequestStoreSheet: View {
                                 ? "No grocery stores found near \(zip)."
                                 : "No stores near \(zip) match “\(typedName)”."
                         )
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     }
                     ForEach(nearby) { store in
                         nearbyRow(store)
@@ -165,7 +169,9 @@ struct RequestStoreSheet: View {
                     .textCase(nil)
                 }
             } footer: {
-                Text("Pick your store and we’ll ask to add it. Closest first.")
+                DSSectionFooter {
+                    Text("Pick your store and we’ll ask to add it. Closest first.")
+                }
             }
         } else if shopping.canRequestStore {
             Section {
@@ -174,9 +180,13 @@ struct RequestStoreSheet: View {
                     finder: zipFinder, isEditable: true, findTitle: "Show Stores",
                     find: saveZIP, locate: locateZIP)
             } header: {
-                Text("Stores Near You")
+                DSSectionHeader {
+                    Text("Stores Near You")
+                }
             } footer: {
-                Text("Enter your ZIP code to see grocery stores nearby.")
+                DSSectionFooter {
+                    Text("Enter your ZIP code to see grocery stores nearby.")
+                }
             }
         }
     }
@@ -285,7 +295,9 @@ struct RequestStoreSheet: View {
                     }
                 }
         } footer: {
-            Text("Only if your store isn’t listed above.")
+            DSSectionFooter {
+                Text("Only if your store isn’t listed above.")
+            }
         }
     }
 
@@ -373,7 +385,7 @@ private struct NearbyStoreRow: View {
                         if !store.address.isEmpty {
                             Text(store.address)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         if status == .available {
                             StatusChip(text: "Available now", color: DS.Colors.success)
@@ -384,7 +396,7 @@ private struct NearbyStoreRow: View {
                     if !isRequested, !isWorking, let distance = store.distanceText {
                         Text(distance)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .monospacedDigit()
                     }
                 }
@@ -478,7 +490,7 @@ private struct CatalogRow: View {
             Button(action: choose) {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
                     Image(systemName: item.kind.systemImage)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .frame(width: 22)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
@@ -487,12 +499,12 @@ private struct CatalogRow: View {
                         if let note = item.note {
                             Text(note)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         if let proof = item.socialProof {
                             Text(proof)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                     .foregroundStyle(Color.primary)
@@ -527,7 +539,7 @@ private struct CatalogRow: View {
         } else if item.status == .available {
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(DS.Colors.quietText)
                 .accessibilityHidden(true)
         }
     }
@@ -540,7 +552,7 @@ private struct CatalogRow: View {
         case .available:
             chip(text: "Available now", color: DS.Colors.success)
         case .researched:
-            chip(text: "Looking into it", color: .orange)
+            chip(text: "Looking into it", color: DS.Colors.warningText)
         default:
             EmptyView()
         }

@@ -59,24 +59,30 @@ struct RecipeEditView: View {
                             }
                             .pickerStyle(.segmented)
                         } footer: {
-                            Text("Change an amount here and the other sizes change to match.")
+                            DSSectionFooter {
+                                Text("Change an amount here and the other sizes change to match.")
+                            }
                         }
                     }
                     if let problem = draft.problem, draft.hasChanges {
                         Section {
                             Label(problem, systemImage: "exclamationmark.circle")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         } footer: {
-                            Text("Save turns on once that’s fixed.")
+                            DSSectionFooter {
+                                Text("Save turns on once that’s fixed.")
+                            }
                         }
                     }
                     if draft.canChangePhoto {
-                        Section("Name") {
+                        Section {
                             TextField("Recipe Name", text: $draft.name)
                                 .font(.title3.weight(.semibold))
                                 .textInputAutocapitalization(.words)
                                 .submitLabel(.done)
                                 .frame(minHeight: DS.Size.tapTarget)
+                        } header: {
+                            DSSectionHeader { Text("Name") }
                         }
                         RecipePhotoSection(model: photo, imageURL: $draft.imageURL)
                         timesSection
@@ -93,9 +99,11 @@ struct RecipeEditView: View {
                     }
                     Section {
                     } footer: {
-                        Text(
-                            "Your changes are just for your household. If the recipe is imported again, your version stays."
-                        )
+                        DSSectionFooter {
+                            Text(
+                                "Your changes are just for your household. If the recipe is imported again, your version stays."
+                            )
+                        }
                     }
                 }
                 .onChange(of: focusedStep) { _, index in
@@ -154,10 +162,14 @@ struct RecipeEditView: View {
             RecipeTimeField(title: "Prep time", minutes: $draft.prepTime, isOpen: isOpen(.prep))
             RecipeTimeField(title: "Cook time", minutes: $draft.cookTime, isOpen: isOpen(.cook))
         } header: {
-            Text("Time")
+            DSSectionHeader {
+                Text("Time")
+            }
         } footer: {
-            if draft.totalTime > 0 {
-                Text("Total: \(RecipeFormat.minutes(draft.totalTime))")
+            DSSectionFooter {
+                if draft.totalTime > 0 {
+                    Text("Total: \(RecipeFormat.minutes(draft.totalTime))")
+                }
             }
         }
     }
@@ -201,7 +213,9 @@ struct RecipeEditView: View {
                 .disabled(draft.lines.isEmpty)
             }
         } footer: {
-            Text("Rename an ingredient to swap it. We’ll offer to change the steps too.")
+            DSSectionFooter {
+                Text("Rename an ingredient to swap it. We’ll offer to change the steps too.")
+            }
         }
     }
 
@@ -306,7 +320,7 @@ struct RecipeEditView: View {
             if let time = swap.preview.times.first {
                 Text("Step \(time.step + 1) says \(time.text). How long should it be?")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Picker("Minutes", selection: Binding(get: { swap.minutes }, set: { self.swap?.minutes = $0 })) {
                     ForEach(1...60, id: \.self) { minutes in
                         Text(minutes == 1 ? "1 minute" : "\(minutes) minutes").tag(minutes)
@@ -327,7 +341,7 @@ struct RecipeEditView: View {
             } else if swap.preview.cookTime != nil {
                 Text("No step gives it a time. You can add one to a step below.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             HStack {
                 Button("Undo Step Changes", role: .destructive) { undoSwap() }
@@ -338,7 +352,9 @@ struct RecipeEditView: View {
             }
             .buttonStyle(.borderless)
         } header: {
-            Text("Swapped for \(swap.newName)")
+            DSSectionHeader {
+                Text("Swapped for \(swap.newName)")
+            }
         }
     }
 

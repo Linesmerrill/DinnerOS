@@ -27,11 +27,11 @@ struct RecipeSharingRow: View {
                     : "Only your household can see this recipe."
             )
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             if let failure {
                 Text(failure)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
         .padding(DS.Space.ml)

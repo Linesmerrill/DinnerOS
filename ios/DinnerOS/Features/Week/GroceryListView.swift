@@ -307,15 +307,17 @@ struct GroceryListContent: View {
                     if !list.isEmpty {
                         Text("\(model.remainingCount) of \(list.allItems.count) left to check off")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 if !list.skipped.isEmpty {
                     SkippedEntriesNotice(skipped: list.skipped)
                 }
             } footer: {
-                if !list.isEmpty {
-                    Text("Checks are saved on this device only.")
+                DSSectionFooter {
+                    if !list.isEmpty {
+                        Text("Checks are saved on this device only.")
+                    }
                 }
             }
             if list.isEmpty {
@@ -345,20 +347,26 @@ struct GroceryListContent: View {
                         itemRow(item)
                     }
                 } header: {
-                    if index == 0 {
-                        Text("Make This Week")
+                    DSSectionHeader {
+                        if index == 0 {
+                            Text("Make This Week")
+                        }
                     }
                 } footer: {
-                    if !group.ingredients.isEmpty {
-                        Text("The items above are only for making \(group.batch.specialtyName).")
+                    DSSectionFooter {
+                        if !group.ingredients.isEmpty {
+                            Text("The items above are only for making \(group.batch.specialtyName).")
+                        }
                     }
                 }
             }
             if !layout.alreadyMade.isEmpty {
-                Section("Already Made") {
+                Section {
                     ForEach(layout.alreadyMade) { batch in
                         GroceryMadeBatchRow(batch: batch)
                     }
+                } header: {
+                    DSSectionHeader { Text("Already Made") }
                 }
             }
             if !pendingItems.isEmpty {
@@ -374,9 +382,13 @@ struct GroceryListContent: View {
                             }
                     }
                 } header: {
-                    Text("Added Offline")
+                    DSSectionHeader {
+                        Text("Added Offline")
+                    }
                 } footer: {
-                    Text("These go on the list when you’re back online.")
+                    DSSectionFooter {
+                        Text("These go on the list when you’re back online.")
+                    }
                 }
             }
             ForEach(layout.categories) { category in
@@ -414,16 +426,20 @@ struct GroceryListContent: View {
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
                                 .font(.footnote)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(DS.Colors.quietText)
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 } header: {
-                    Text("Skipped")
+                    DSSectionHeader {
+                        Text("Skipped")
+                    }
                 } footer: {
-                    Text("The recipes still call for these. You’re just not buying them.")
+                    DSSectionFooter {
+                        Text("The recipes still call for these. You’re just not buying them.")
+                    }
                 }
             }
         }
@@ -565,39 +581,40 @@ private struct GroceryItemRow: View {
                 Button(action: toggle) {
                     HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
                         Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(isChecked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(isChecked ? AnyShapeStyle(.tint) : AnyShapeStyle(DS.Colors.secondaryText))
                             .font(.title3)
                         VStack(alignment: .leading, spacing: DS.Space.hairline) {
                             Text(item.name)
                                 .strikethrough(isChecked)
-                                .foregroundStyle(isChecked || item.status != .toBuy ? .secondary : .primary)
+                                .foregroundStyle(
+                                    isChecked || item.status != .toBuy ? DS.Colors.secondaryText : .primary)
                             if let amount {
                                 Text(amount)
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             if let alsoCalled = item.alsoCalledText {
                                 Text(alsoCalled)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             // Some at home, not enough: the amount above is the rest.
                             if let onHand = item.onHandText {
                                 Label(onHand, systemImage: "house")
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             ForEach(Array(item.via.enumerated()), id: \.offset) { _, via in
                                 Text(via.text)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             // What put the line on the list besides a recipe, such as an
                             // accepted pairing. Read the same way as `via`.
                             ForEach(item.extras) { extra in
                                 Text(extra.text)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             statusLabel
                         }
@@ -618,7 +635,7 @@ private struct GroceryItemRow: View {
                     } label: {
                         Image(systemName: "chevron.down")
                             .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.borderless)
@@ -635,7 +652,7 @@ private struct GroceryItemRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .padding(.leading, 36)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Used in \(item.recipes.map(\.name).formatted(.list(type: .and)))")
@@ -647,14 +664,14 @@ private struct GroceryItemRow: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             Label(specialty.text, systemImage: "sparkles")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             if canChooseSpecialty {
                 if isChangingSpecialty {
                     HStack(spacing: DS.Space.xs) {
                         ProgressView()
                         Text("Saving your choice…")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     .accessibilityElement(children: .combine)
                 } else {
@@ -673,7 +690,7 @@ private struct GroceryItemRow: View {
         case .pantryHint:
             Text("Pantry staple, check before buying")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         case .inPantry where item.isHouseMade:
             Label("In pantry (house-made)", systemImage: "house.fill")
                 .font(.caption)
@@ -728,28 +745,28 @@ struct LeftOutItemRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
             Image(systemName: "minus.circle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .font(.title3)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 Text(item.name)
                     .strikethrough()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if let amount = GroceryListText.amountText(for: item) {
                     Text(amount)
                         .font(.subheadline)
                         .strikethrough()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if let alsoCalled = item.alsoCalledText {
                     Text(alsoCalled)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if let text = item.skipText {
                     Text(text)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -784,7 +801,7 @@ private struct SkippedEntriesNotice: View {
             ForEach(skipped) { entry in
                 Text("\(entry.recipeName): \(entry.reason.explanation)")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)

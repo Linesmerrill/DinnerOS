@@ -23,13 +23,13 @@ struct SharedRecipesEntry: View {
                         .foregroundStyle(Color.primary)
                     Text(SharedRecipes.subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .accessibilityHidden(true)
             }
             .padding(DS.Space.l)

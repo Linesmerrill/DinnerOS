@@ -16,6 +16,8 @@ enum RecipeCardIDs {
     /// On a phone on its side: the top bar, and what it opens to show.
     static let topBar = "cook.recipeCard.topBar"
     static let details = "cook.recipeCard.details"
+    /// For the UI tests: whether the card's paper is light or dark ("Appearance: Light").
+    static let paper = "cook.recipeCard.paper"
 }
 
 /// Every step on one screen, like the back of a meal-kit recipe card, with the ingredients beside
@@ -52,6 +54,7 @@ struct RecipeCardView: View {
     var startTimer: (CookTimerRequest, Int) -> Void = { _, _ in }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
 
     /// The card's scale to the screen: laid out `1 / scale` times the screen's size, then drawn
     /// at `scale`, so the grid fills the screen and the longest step's text just fits its box.
@@ -105,6 +108,12 @@ struct RecipeCardView: View {
             // Closed again once the phone is upright, so it isn't open the next time it turns.
             .onChange(of: slim) { _, now in if !now { showsDetails = false } }
         }
+        // Warm paper in light, as it always was in dark (issue 3): the shared cooking pieces
+        // read their colors from the palette, and plain text is the card's ink.
+        .environment(\.cookPalette, .card)
+        .qaMarker(RecipeCardIDs.paper, label: AppAppearance.appliedLabel(colorScheme), isShown: true, behind: true)
+        .foregroundStyle(DS.Colors.cardText)
+        .tint(DS.Colors.cardTimer)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(RecipeCardIDs.card)
         // Shown anyway after a moment, should a fit never settle.
@@ -266,8 +275,8 @@ struct RecipeCardView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(max(detailsHeight, 1), geometry.size.height))
-            .background(DS.Colors.surface)
-            .overlay(alignment: .bottom) { Divider() }
+            .background(DS.Colors.cardBox)
+            .overlay(alignment: .bottom) { CardRule() }
             .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         }
         .accessibilityElement(children: .contain)
@@ -282,7 +291,7 @@ struct RecipeCardView: View {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(CookStepGroupTitle.text(0))
                     .font(DS.Typography.sectionTitle)
-                    .foregroundStyle(DS.Colors.accent)
+                    .foregroundStyle(DS.Colors.cardStepNumber)
                     .accessibilityAddTraits(.isHeader)
                 CookIngredientList(dish: dish, session: session, layout: .byStep, cardStep: 0)
             }
@@ -671,14 +680,16 @@ struct RecipeCardView: View {
         )
         .background {
             RoundedRectangle(cornerRadius: DS.Radius.large)
-                .fill(isCurrent ? DS.Colors.accentFill : DS.Colors.surface)
+                .fill(isCurrent ? DS.Colors.cardCurrent : DS.Colors.cardBox)
         }
         .overlay {
             RoundedRectangle(cornerRadius: DS.Radius.large)
                 .strokeBorder(
-                    isCurrent ? DS.Colors.accent : DS.Colors.cardStroke.opacity(0.4), lineWidth: isCurrent ? 2 : 1)
+                    isCurrent ? DS.Colors.cardStepNumber : DS.Colors.cardHairline, lineWidth: isCurrent ? 2 : 1)
         }
-        .opacity(current == nil || isCurrent ? 1 : 0.6)
+        // The other steps fade back. Less on the light paper, where 60% left their text gray
+        // at under 4:1; dark keeps its 60%, still 6:1 on black.
+        .opacity(current == nil || isCurrent ? 1 : (colorScheme == .light ? 0.75 : 0.6))
         .modifier(StepBoxElement(split: split, id: RecipeCardIDs.step(cell.index)))
     }
 
@@ -717,7 +728,7 @@ struct RecipeCardView: View {
                     .monospacedDigit()
                     .foregroundStyle(DS.Colors.onAccent)
                     .frame(minWidth: 28, minHeight: 28)
-                    .background(Circle().fill(DS.Colors.accent))
+                    .background(Circle().fill(DS.Colors.cardStepNumber))
                     .accessibilityLabel(Text("Step \(cell.index)"))
                 stepText(cell)
             }
@@ -832,6 +843,8 @@ struct RecipeCardNotes: View {
     let recipeID: String
 
     @Environment(RecipeLibrary.self) private var library
+    @Environment(\.cookPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @State private var text = ""
     @State private var edits = false
 
@@ -844,11 +857,16 @@ struct RecipeCardNotes: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text("My Notes")
                             .font(DS.Typography.sectionTitle)
-                            .foregroundStyle(DS.Colors.accent)
+                            .foregroundStyle(palette.accent)
                             .accessibilityAddTraits(.isHeader)
                         Spacer(minLength: DS.Space.s)
+                        // The link style's own green, in the card's deeper green on its paper.
                         Button("Edit") { edits = true }
-                            .buttonStyle(.dsTextLink)
+                            .buttonStyle(.plain)
+                            .font(DS.Typography.link)
+                            .foregroundStyle(palette.accent)
+                            .frame(minHeight: DS.Size.tapTarget)
+                            .contentShape(Rectangle())
                             .accessibilityLabel("Edit My Notes")
                     }
                     Text(text)
@@ -857,7 +875,7 @@ struct RecipeCardNotes: View {
                 }
                 .padding(DS.Space.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DS.Colors.subtleFill, in: RoundedRectangle(cornerRadius: DS.Radius.medium))
+                .background(palette.notes(colorScheme), in: RoundedRectangle(cornerRadius: DS.Radius.medium))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier(RecipeCardIDs.notes)
             }
@@ -916,8 +934,8 @@ struct RecipeCardTopBar: View {
         .padding(.vertical, DS.Space.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            DS.Colors.surface
-                .overlay(alignment: .bottom) { Divider() }
+            DS.Colors.cardBox
+                .overlay(alignment: .bottom) { CardRule() }
                 .ignoresSafeArea(edges: [.horizontal, .top])
         }
     }
@@ -929,12 +947,12 @@ struct RecipeCardTopBar: View {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
                 Text(dish.recipe.name)
                     .font(DS.Typography.headline)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(DS.Colors.cardText)
                     .lineLimit(1)
                 if !facts.isEmpty {
                     Text(facts)
                         .font(DS.Typography.subheadline)
-                        .foregroundStyle(DS.Colors.secondaryText)
+                        .foregroundStyle(DS.Colors.cardSecondaryText)
                         .lineLimit(1)
                         .layoutPriority(-1)
                 }
@@ -942,7 +960,7 @@ struct RecipeCardTopBar: View {
                 Label(isOpen ? "Less" : "More", systemImage: isOpen ? "chevron.up" : "chevron.down")
                     .labelStyle(.titleAndIcon)
                     .font(DS.Typography.subheadline.weight(.semibold))
-                    .foregroundStyle(DS.Colors.accent)
+                    .foregroundStyle(DS.Colors.cardStepNumber)
                     .fixedSize()
             }
             .padding(.vertical, DS.Space.s)
@@ -962,5 +980,15 @@ struct RecipeCardTopBar: View {
         if let servings = dish.servings { parts.append(MenuFormat.servings(servings)) }
         if let minutes = dish.recipe.displayMinutes { parts.append(RecipeFormat.minutes(minutes)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A thin rule under the card's top bar and its details: warm tan on the paper in light, the
+/// system's divider in dark, as it was.
+private struct CardRule: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Divider().overlay(colorScheme == .light ? DS.Colors.cardHairline : .clear)
     }
 }

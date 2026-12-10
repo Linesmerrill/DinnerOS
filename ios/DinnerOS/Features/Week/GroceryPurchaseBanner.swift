@@ -46,7 +46,7 @@ struct GroceryPurchaseBanner: View {
                             .font(.subheadline.weight(.semibold))
                         Text(failure.message)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -174,12 +174,14 @@ private struct GroceryPurchasePromptCard: View {
     private var optionsMenu: some View {
         Menu {
             if prompt.item.amounts.count > 1 {
-                Section("Use Amount") {
+                Section {
                     ForEach(Array(prompt.item.amounts.enumerated()), id: \.offset) { _, amount in
                         Button(amount.text) {
                             model.purchaseDraft.use(amount)
                         }
                     }
+                } header: {
+                    DSSectionHeader { Text("Use Amount") }
                 }
             }
             Button("Don’t Ask During This Trip", systemImage: "bell.slash") {

@@ -15,9 +15,13 @@ struct FeedbackView: View {
                 step(2, "Tap the screenshot in the corner, then tap Done.")
                 step(3, "Choose Share Beta Feedback, add a note, and send.")
             } header: {
-                Text("Send Feedback or Report a Bug")
+                DSSectionHeader {
+                    Text("Send Feedback or Report a Bug")
+                }
             } footer: {
-                Text("Your screenshot, note, and device details go straight to us.")
+                DSSectionFooter {
+                    Text("Your screenshot, note, and device details go straight to us.")
+                }
             }
             Section {
                 if let testFlight = Self.testFlightURL {
@@ -30,7 +34,9 @@ struct FeedbackView: View {
                     .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } header: {
-                Text("No Screenshot Needed")
+                DSSectionHeader {
+                    Text("No Screenshot Needed")
+                }
             }
             Section {
                 Text(
@@ -38,7 +44,9 @@ struct FeedbackView: View {
                 )
                 .fixedSize(horizontal: false, vertical: true)
             } header: {
-                Text("If It Crashes")
+                DSSectionHeader {
+                    Text("If It Crashes")
+                }
             }
             Section {
                 LabeledContent("Version", value: Self.versionText)
@@ -49,7 +57,9 @@ struct FeedbackView: View {
                     .accessibilityIdentifier("feedback.emailUs")
                 }
             } footer: {
-                Text("Email Us adds your app version, iOS version, and phone model.")
+                DSSectionFooter {
+                    Text("Email Us adds your app version, iOS version, and phone model.")
+                }
             }
         }
         .navigationTitle("Feedback & Bugs")

@@ -128,7 +128,7 @@ struct PrepSessionSheet: View {
         VStack(spacing: DS.Space.xxs) {
             Text("Item \(index + 1) of \(cards.count)")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             ProgressView(value: Double(index + 1), total: Double(max(cards.count, 1)))
                 .progressViewStyle(.linear)
         }
@@ -264,7 +264,7 @@ struct PrepCardContent: View {
                 // Nothing to bag: the one line of guidance is the whole answer.
                 Text(card.instruction)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .modifier(block(4))
             }
             if !card.suggestions.isEmpty {
@@ -274,7 +274,7 @@ struct PrepCardContent: View {
             if !card.reminderText.isEmpty, presentation.hasBags {
                 Text(card.reminderText)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .modifier(block(6))
             }
         }
@@ -287,7 +287,7 @@ struct PrepCardContent: View {
             if let pack = presentation.packText {
                 Text(pack)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             // Under the pack size, so "32 oz pack" adds up on screen with the week's amount and
             // the bags, on every device, above the bar (Hark's build 123 review, round 12: 10 oz
@@ -295,7 +295,7 @@ struct PrepCardContent: View {
             if let leftover = presentation.leftoverLine {
                 Text(leftover)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(Text(presentation.leftoverAccessibilityLabel ?? leftover))
             }
@@ -366,7 +366,7 @@ private struct PrepThisWeekCard: View {
                     .minimumScaleFactor(0.7)
                 Text(presentation.keepCaption)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -504,7 +504,7 @@ private struct PrepBagCard: View {
                     .minimumScaleFactor(0.7)
                 Text(presentation.thawText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -559,11 +559,11 @@ struct PrepSaveNotice: View {
     var body: some View {
         HStack(spacing: DS.Space.sm) {
             Image(systemName: "exclamationmark.arrow.circlepath")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .accessibilityHidden(true)
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DS.Space.xs)
             Button("Try Again", action: retry)
@@ -618,7 +618,7 @@ private struct PrepSuggestionLabel: View {
                 if let detail {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             Spacer(minLength: 0)
@@ -720,7 +720,7 @@ struct PrepBagLabel: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             Label("Write on Each Bag", systemImage: "pencil.and.scribble")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                     Text(line)
@@ -784,7 +784,7 @@ struct PrepSessionBanner: View {
                 if let more = presentation.moreText {
                     Text(more)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .padding(.vertical, DS.Space.xxs)
@@ -850,7 +850,7 @@ struct PrepSessionBanner: View {
             if let amount = presentation.amountText {
                 Text(presentation.card?.name ?? "")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Text(amount)
                     .font(PrepStyle.readout(.headline))
                 if let detail = presentation.detailText {

@@ -30,12 +30,12 @@ struct PlanEntryRow: View {
                     }
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 if !entry.note.isEmpty {
                     Text(entry.note)
                         .font(.subheadline)
                         .italic()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .lineLimit(3)
                         .accessibilityLabel("Note: \(entry.note)")
                 }
@@ -59,7 +59,7 @@ struct PlanEntryRow: View {
                 title: reason.map { String(localized: "Not made: \($0.title)") } ?? String(localized: "Not made"),
                 systemImage: "xmark.circle.fill"
             )
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
         case nil:
             EmptyView()
         }

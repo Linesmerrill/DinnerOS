@@ -12,7 +12,7 @@ struct ImportedRecipeBanner: View {
             if showsNote {
                 Label(ImportedRecipeText.note, systemImage: "checklist")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Link(destination: url) {
                 Label("View Recipe", systemImage: "safari")

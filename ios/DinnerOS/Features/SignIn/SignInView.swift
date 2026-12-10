@@ -72,7 +72,7 @@ private struct SignInScreen: View {
                 .accessibilityAddTraits(.isHeader)
             Text("Plan the week’s dinners together, shop once, and cook with less guesswork.")
                 .font(compact ? DS.Typography.callout : DS.Typography.subtitle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -117,7 +117,7 @@ private struct SignInScreen: View {
 
             Text("Only the people you invite can see your household’s plans.")
                 .font(DS.Typography.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, DS.Space.xxs)

@@ -42,7 +42,7 @@ struct OrderConfirmationSheet: View {
                     Text(
                         "\(shopping.providerName) doesn’t tell \(configuration.displayName) what you ordered. Uncheck anything you didn’t buy, and the rest goes in your pantry. Prices are optional; add them now or later from Shop."
                     )
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     if let errorMessage {
                         FormErrorLabel(message: errorMessage)
                     }
@@ -53,7 +53,9 @@ struct OrderConfirmationSheet: View {
                             row(shared.line, detail: String(localized: "For \(shared.mealNames.formatted())"))
                         }
                     } header: {
-                        Text("For Several Meals")
+                        DSSectionHeader {
+                            Text("For Several Meals")
+                        }
                     }
                 }
                 ForEach(groups.meals) { meal in
@@ -65,7 +67,9 @@ struct OrderConfirmationSheet: View {
                             row(line, detail: nil)
                         }
                     } header: {
-                        Text("Extras")
+                        DSSectionHeader {
+                            Text("Extras")
+                        }
                     }
                 }
             }
@@ -197,9 +201,9 @@ struct OrderMealHeader: View {
                 HStack(spacing: DS.Space.xxs) {
                     if let day = meal.day {
                         Text(day.name())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                         Text(verbatim: "·")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .accessibilityHidden(true)
                     }
                     if isComplete {
@@ -211,7 +215,7 @@ struct OrderMealHeader: View {
                         .foregroundStyle(.tint)
                     } else {
                         Text(OrderMealHeaderText.count(checked: checked, of: meal.lines.count))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 .font(.subheadline)
@@ -220,7 +224,7 @@ struct OrderMealHeader: View {
             if isComplete {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DS.Colors.quietText)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .accessibilityHidden(true)
             }
@@ -254,7 +258,7 @@ private struct OrderLineRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(DS.Colors.secondaryText))
                     VStack(alignment: .leading, spacing: DS.Space.hairline) {
                         Text(line.name)
                         if let product = ShoppingProductLine.text(
@@ -262,17 +266,17 @@ private struct OrderLineRow: View {
                         {
                             Text(product)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         if let detail {
                             Text(detail)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         if line.confirmation?.status == .skipped {
                             Text("Marked not ordered")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     }
                     Spacer(minLength: 0)

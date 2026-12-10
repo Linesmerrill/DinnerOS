@@ -164,7 +164,7 @@ struct DiscoverView: View {
     private var searchField: some View {
         HStack(spacing: DS.Space.s) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .accessibilityHidden(true)
             TextField(
                 discover.home?.searchPrompt ?? String(localized: "Search shared recipes"), text: $searchText
@@ -178,7 +178,7 @@ struct DiscoverView: View {
                     searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear Search")
@@ -383,13 +383,13 @@ struct DiscoverSectionRow: View {
                     if let subtitle = section.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     // A paid row always says so, in the server's words.
                     if let sponsor = section.sponsorLabel, !sponsor.isEmpty {
                         Text(sponsor)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .padding(.horizontal, DS.Space.s)
                             .padding(.vertical, DS.Space.hairline)
                             .background(DS.Colors.subtleFill, in: .capsule)
@@ -519,7 +519,7 @@ struct DiscoverCard: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(DS.Colors.secondaryText)
         .imageScale(.small)
     }
 
@@ -630,7 +630,7 @@ struct DiscoverNotice: View {
     var body: some View {
         Label(message, systemImage: "exclamationmark.triangle")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .listRowSeparator(.hidden)
     }
 }
@@ -644,7 +644,7 @@ struct DiscoverErrorRow: View {
         VStack(spacing: DS.Space.s) {
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
                 .multilineTextAlignment(.center)
             Button("Try Again", action: retry)
                 .buttonStyle(.dsSecondary(.small))

@@ -55,8 +55,10 @@ struct PlanEntryEditor: View {
                         }
                     }
                 } footer: {
-                    if let optionsError {
-                        Text(optionsError)
+                    DSSectionFooter {
+                        if let optionsError {
+                            Text(optionsError)
+                        }
                     }
                 }
                 NoteSection(note: $note)
@@ -166,7 +168,7 @@ struct NoteSection: View {
         } footer: {
             if note.count > PlanLimits.maxNoteLength {
                 Text("Notes can be up to \(PlanLimits.maxNoteLength) characters.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
     }

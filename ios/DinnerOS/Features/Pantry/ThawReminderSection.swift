@@ -22,7 +22,9 @@ struct ThawReminderSection: View {
             } header: {
                 Label("Take Out to Thaw", systemImage: "snowflake")
             } footer: {
-                Text("Swipe a reminder away once it’s in the fridge.")
+                DSSectionFooter {
+                    Text("Swipe a reminder away once it’s in the fridge.")
+                }
             }
         }
     }
@@ -38,11 +40,11 @@ private struct ThawReminderRow: View {
             if !item.recipes.isEmpty {
                 Text(recipesText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Label(timingText, systemImage: item.overnight ? "exclamationmark.circle" : "clock")
                 .font(.footnote)
-                .foregroundStyle(item.overnight ? .orange : .secondary)
+                .foregroundStyle(item.overnight ? DS.Colors.warningText : DS.Colors.secondaryText)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(item.summary))

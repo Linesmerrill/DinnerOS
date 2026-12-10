@@ -96,12 +96,14 @@ struct ShopSetupView: View {
                 Section {
                     RequestStoreRow { isRequestingStore = true }
                 } footer: {
-                    Text(
-                        shopping.kroger == nil && shopping.instacart == nil
-                            ? "Walmart is the only store we can send a list to today. Tell us where else you shop."
-                            : "Tell us where else you shop."
-                    )
-                    .dsRestText(.lines, font: .footnote)
+                    DSSectionFooter {
+                        Text(
+                            shopping.kroger == nil && shopping.instacart == nil
+                                ? "Walmart is the only store we can send a list to today. Tell us where else you shop."
+                                : "Tell us where else you shop."
+                        )
+                        .dsRestText(.lines, font: .footnote)
+                    }
                 }
             }
         }
@@ -213,15 +215,19 @@ struct ShopStoreFields: View {
                     .foregroundStyle(DS.Colors.secondaryText)
             }
         } header: {
-            Text("Store")
-                .dsRestText(.lines, font: .headline)
+            DSSectionHeader {
+                Text("Store")
+                    .dsRestText(.lines, font: .headline)
+            }
         } footer: {
-            if !choice.isKroger, !choice.isInstacart, shopping.walmart?.affiliateTracked == true {
-                Text(
-                    ShoppingText.affiliateDisclosure(
-                        shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
-                )
-                .dsRestText(.lines, font: .footnote)
+            DSSectionFooter {
+                if !choice.isKroger, !choice.isInstacart, shopping.walmart?.affiliateTracked == true {
+                    Text(
+                        ShoppingText.affiliateDisclosure(
+                            shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                    )
+                    .dsRestText(.lines, font: .footnote)
+                }
             }
         }
         if choice.isKroger {
@@ -290,12 +296,16 @@ struct ShopStoreSettingsSheet: View {
                         }
                     }
                 } header: {
-                    Text("Your Stores")
+                    DSSectionHeader {
+                        Text("Your Stores")
+                    }
                 } footer: {
-                    if shopping.canSwitchStores {
-                        Text(
-                            "Your shopping list goes to your default store. To use another store for one week, change it at the top of Shop."
-                        )
+                    DSSectionFooter {
+                        if shopping.canSwitchStores {
+                            Text(
+                                "Your shopping list goes to your default store. To use another store for one week, change it at the top of Shop."
+                            )
+                        }
                     }
                 }
                 if shopping.canEdit, !addable.isEmpty {
@@ -317,7 +327,9 @@ struct ShopStoreSettingsSheet: View {
                             }
                         }
                     } footer: {
-                        Text("Your other stores and their saved products stay as they are.")
+                        DSSectionFooter {
+                            Text("Your other stores and their saved products stay as they are.")
+                        }
                     }
                 }
             }
@@ -454,7 +466,9 @@ struct ShopStoreEditForm: View {
                 Section {
                     Toggle("Make Default", isOn: $makeDefault)
                 } footer: {
-                    Text("Your shopping list goes to this store unless you choose a different one for a week.")
+                    DSSectionFooter {
+                        Text("Your shopping list goes to this store unless you choose a different one for a week.")
+                    }
                 }
             }
         }
@@ -523,12 +537,14 @@ struct InstacartStoreSection: View {
         Section {
             DSIconRow(systemImage: "storefront") { Text("You pick the store on Instacart each time you shop.") }
         } footer: {
-            VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                Text("Instacart finds a product for each item on your list. You can change any of them there.")
-                if shopping.instacart?.affiliateTracked == true {
-                    Text(
-                        ShoppingText.affiliateDisclosure(
-                            shopping.instacart?.affiliateDisclosure, appName: configuration.displayName))
+            DSSectionFooter {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                    Text("Instacart finds a product for each item on your list. You can change any of them there.")
+                    if shopping.instacart?.affiliateTracked == true {
+                        Text(
+                            ShoppingText.affiliateDisclosure(
+                                shopping.instacart?.affiliateDisclosure, appName: configuration.displayName))
+                    }
                 }
             }
         }
@@ -586,11 +602,15 @@ struct KrogerStoreFields: View {
                 .disabled(shopping.isConnecting)
             }
         } header: {
-            Text("\(name) Account")
+            DSSectionHeader {
+                Text("\(name) Account")
+            }
         } footer: {
-            Text(
-                "Sign in with your \(name) account so \(configuration.displayName) can add your list to your cart. \(configuration.displayName) never sees your password."
-            )
+            DSSectionFooter {
+                Text(
+                    "Sign in with your \(name) account so \(configuration.displayName) can add your list to your cart. \(configuration.displayName) never sees your password."
+                )
+            }
         }
         Section {
             StoreFinderMessage(finder: finder)
@@ -636,12 +656,16 @@ struct KrogerStoreFields: View {
                 }
             }
         } header: {
-            Text("Your \(name)")
+            DSSectionHeader {
+                Text("Your \(name)")
+            }
         } footer: {
-            if finder.isExpanded, selected == nil || finder.hasSearched {
-                Text("Pick the store you shop at. Your list goes to its cart for pickup or delivery.")
-            } else {
-                Text("Your list goes to this store’s cart for pickup or delivery.")
+            DSSectionFooter {
+                if finder.isExpanded, selected == nil || finder.hasSearched {
+                    Text("Pick the store you shop at. Your list goes to its cart for pickup or delivery.")
+                } else {
+                    Text("Your list goes to this store’s cart for pickup or delivery.")
+                }
             }
         }
         .onAppear {
@@ -830,20 +854,24 @@ struct WalmartStoreNumberSection: View {
                 FormErrorLabel(message: error)
             }
         } header: {
-            Text("Store Number")
-                .dsRestText(.lines, font: .headline)
+            DSSectionHeader {
+                Text("Store Number")
+                    .dsRestText(.lines, font: .headline)
+            }
         } footer: {
-            VStack(alignment: .leading, spacing: DS.Space.s) {
-                Text(
-                    "Optional. Your cart uses this store for pickup and delivery. Leave it empty to let Walmart choose."
-                )
-                .dsRestText(.lines, font: .footnote)
-                if showsCommission {
+            DSSectionFooter {
+                VStack(alignment: .leading, spacing: DS.Space.s) {
                     Text(
-                        ShoppingText.affiliateDisclosure(
-                            shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                        "Optional. Your cart uses this store for pickup and delivery. Leave it empty to let Walmart choose."
                     )
                     .dsRestText(.lines, font: .footnote)
+                    if showsCommission {
+                        Text(
+                            ShoppingText.affiliateDisclosure(
+                                shopping.walmart?.affiliateDisclosure, appName: configuration.displayName)
+                        )
+                        .dsRestText(.lines, font: .footnote)
+                    }
                 }
             }
         }
@@ -852,13 +880,17 @@ struct WalmartStoreNumberSection: View {
                 StoreFinderMessage(finder: finder)
                 StoreFinderZIPRow(finder: finder, isEditable: isEditable, find: find, locate: locate)
             } header: {
-                Text("Find Your Store Number")
-                    .dsRestText(.lines, font: .headline)
+                DSSectionHeader {
+                    Text("Find Your Store Number")
+                        .dsRestText(.lines, font: .headline)
+                }
             } footer: {
-                Text(
-                    "Opens Walmart’s store finder. The number is on the store’s page, in its web address (walmart.com/store/1234), and near the top of your receipt (ST# 1234)."
-                )
-                .dsRestText(.lines, font: .footnote)
+                DSSectionFooter {
+                    Text(
+                        "Opens Walmart’s store finder. The number is on the store’s page, in its web address (walmart.com/store/1234), and near the top of your receipt (ST# 1234)."
+                    )
+                    .dsRestText(.lines, font: .footnote)
+                }
             }
             .onAppear {
                 guard !didStart else { return }

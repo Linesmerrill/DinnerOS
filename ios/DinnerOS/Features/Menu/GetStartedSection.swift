@@ -82,7 +82,7 @@ struct GetStartedSection: View {
                     .accessibilityAddTraits(.isHeader)
                 Text("Add recipes to start planning.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: DS.Space.s)

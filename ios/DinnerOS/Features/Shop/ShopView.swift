@@ -295,7 +295,7 @@ private struct ShopWeekList: View {
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
                     Text("Matching this week’s list…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
             case .failed(let message):
@@ -454,13 +454,15 @@ private struct ShopWeekList: View {
                     }
                 }
             } footer: {
-                if !chooseInBar {
-                    Text(
-                        shopping.writesCart
-                            ? "Search \(shopping.providerName) for each item and tap the one to buy."
-                            : "Walmart opens here with each item along the top. Tap a product, then Use This."
-                    )
-                    .dsRestText(.lines, font: .footnote)
+                DSSectionFooter {
+                    if !chooseInBar {
+                        Text(
+                            shopping.writesCart
+                                ? "Search \(shopping.providerName) for each item and tap the one to buy."
+                                : "Walmart opens here with each item along the top. Tap a product, then Use This."
+                        )
+                        .dsRestText(.lines, font: .footnote)
+                    }
                 }
             }
         }
@@ -524,7 +526,7 @@ private struct ShopWeekList: View {
                         Image(systemName: "cart.badge.minus")
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         if !proposal.linesInCart.isEmpty || !proposal.otherInCart.isEmpty {
@@ -546,9 +548,11 @@ private struct ShopWeekList: View {
                         .foregroundStyle(Color.primary)
                 }
             } footer: {
-                Text(
-                    "Items you already have at home, or already checked off on your grocery list, won’t be added to your \(shopping.providerName) cart."
-                )
+                DSSectionFooter {
+                    Text(
+                        "Items you already have at home, or already checked off on your grocery list, won’t be added to your \(shopping.providerName) cart."
+                    )
+                }
             }
         }
     }
@@ -989,7 +993,7 @@ struct NeedsProductRow: View {
             if !line.quantityText.isEmpty {
                 Text(line.quantityText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .dsRestText(.head, font: .body, inCombinedElement: true)
@@ -1006,7 +1010,7 @@ struct NeedsProductRow: View {
                 LineLimitedWidth(maxLines: ShopRowLayout.maxLinesBesideButton) {
                     Text(line.quantityText)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
         }
@@ -1019,12 +1023,12 @@ struct NeedsProductRow: View {
             if let alsoCalled = ShopMealText.alsoCalled(line.alsoCalled) {
                 Text(alsoCalled)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if let mealNote {
                 Text(mealNote)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)
@@ -1072,7 +1076,7 @@ private struct NeedsDecisionRow: View {
                 if let product = line.product {
                     Text(product.displayName)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .strikethrough(line.reason == .productGone)
                 }
                 Label(
@@ -1080,16 +1084,16 @@ private struct NeedsDecisionRow: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(DS.Colors.warningText)
                 if let alsoCalled = ShopMealText.alsoCalled(line.alsoCalled) {
                     Text(alsoCalled)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if let mealNote {
                     Text(mealNote)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             .dsRestText(.head, font: .headline, inCombinedElement: true)
@@ -1250,7 +1254,7 @@ private struct ReadyLineRow: View {
                     VStack(alignment: .leading, spacing: DS.Space.hairline) {
                         Label("You wanted a different one. Tap to change it.", systemImage: "flag.fill")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                         if !line.product.changeNote.isEmpty {
                             Text("Your note: \(line.product.changeNote)")
                                 .font(.footnote)
@@ -1266,11 +1270,11 @@ private struct ReadyLineRow: View {
             if line.mayBeUnavailable {
                 Label(ShoppingText.mayBeUnavailable, systemImage: "exclamationmark.circle")
                     .font(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(DS.Colors.warningText)
             } else if line.sentAnyway {
                 Label(ShoppingText.sentAnyway, systemImage: "questionmark.circle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if listPage {
                 // Instacart picks the size: nothing to count here.
@@ -1317,7 +1321,7 @@ private struct ReadyLineRow: View {
             if !productText.isEmpty {
                 Text(productText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             // This meal's own product: "Just for Tacos".
             if let note = line.productChoices?.note, !listPage {
@@ -1328,17 +1332,17 @@ private struct ReadyLineRow: View {
             if let alsoCalled = ShopMealText.alsoCalled(line.alsoCalled) {
                 Text(alsoCalled)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if let mealNote {
                 Text(mealNote)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if !coverageText.isEmpty {
                 Text(coverageText)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             // Sent before at a lower count: only the difference goes to Walmart.
             if line.sentPackages > 0, !listPage {
@@ -1366,11 +1370,11 @@ private struct SharedLineRow: View {
                 if !row.quantityText.isEmpty {
                     Text(row.quantityText)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 Label(detail, systemImage: "arrow.turn.down.right")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             .dsRestText(.head, font: .body, inCombinedElement: true)
             .accessibilityElement(children: .combine)
@@ -1399,17 +1403,17 @@ private struct LeftOutShopRow: View {
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
                 Text(RecipeFormat.displayName(row.name))
                     .strikethrough()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if !row.quantityText.isEmpty {
                     Text(row.quantityText)
                         .font(.subheadline)
                         .strikethrough()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 if let alsoCalled = ShopMealText.alsoCalled(row.alsoCalled) {
                     Text(alsoCalled)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 // The icon in the name's column, not a list label's own icon column: indented
                 // that way it sat out of line with the name above it (Hark's build 124 review).
@@ -1418,7 +1422,7 @@ private struct LeftOutShopRow: View {
                     Text(text)
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .dsRestText(.head, font: .body, inCombinedElement: true)
@@ -1477,16 +1481,17 @@ private struct ShopComponentHeader: View {
                     Text(component.name)
                         .font(.subheadline.weight(.semibold))
                         .strikethrough(isNotMade)
-                        .foregroundStyle(isNotMade ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
+                        .foregroundStyle(
+                            isNotMade ? AnyShapeStyle(DS.Colors.secondaryText) : AnyShapeStyle(Color.primary))
                     Text(status)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 .dsRestText(.head, font: .subheadline.weight(.semibold), inCombinedElement: true)
             } icon: {
                 Image(systemName: "square.stack.3d.up")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isNotMade ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
+                    .foregroundStyle(isNotMade ? AnyShapeStyle(DS.Colors.secondaryText) : AnyShapeStyle(Color.primary))
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("shop.component.\(component.name)")
@@ -1499,9 +1504,11 @@ private struct ShopComponentHeader: View {
                     .accessibilityLabel("Make \(component.name) Again")
             } else if canEdit {
                 Menu {
-                    Section("Don’t Make \(component.name)") {
+                    Section {
                         // A taste preference about this dish, so that's the first choice.
                         Button("This Dish, Always", systemImage: "fork.knife") { leaveOut(.recipe) }
+                    } header: {
+                        DSSectionHeader { Text("Don’t Make \(component.name)") }
                     }
                     Section {
                         Button("Never Make It", systemImage: "nosign", role: .destructive) { leaveOut(.always) }
@@ -1693,11 +1700,13 @@ private struct ShopRemoveMenuItems: View {
             }
         }
         // Off the list only: the recipe still calls for it, with its amount.
-        Section("Already Have It") {
+        Section {
             Button("Have It This Week", systemImage: "checkmark.circle", action: options.thisWeek)
             if let alwaysHave = options.alwaysHave {
                 Button("Always Have It", systemImage: "cabinet", action: alwaysHave)
             }
+        } header: {
+            DSSectionHeader { Text("Already Have It") }
         }
         // Out of the dish itself: crossed out in its steps too.
         Section {
@@ -1775,13 +1784,17 @@ private struct InWalmartCartSection: View {
                 }
             }
         } header: {
-            Text(shopping.opensListPage ? "Sent to \(shopping.providerName)" : "In \(shopping.providerName) Cart")
+            DSSectionHeader {
+                Text(shopping.opensListPage ? "Sent to \(shopping.providerName)" : "In \(shopping.providerName) Cart")
+            }
         } footer: {
-            Text(
-                shopping.opensListPage
-                    ? "Already sent to \(shopping.providerName), so sending again only adds what’s new. Once you mark the week ordered, the next list starts fresh."
-                    : "Already in your \(shopping.providerName) cart, so sending again won’t add them twice. Once you mark the week ordered, the next list starts fresh."
-            )
+            DSSectionFooter {
+                Text(
+                    shopping.opensListPage
+                        ? "Already sent to \(shopping.providerName), so sending again only adds what’s new. Once you mark the week ordered, the next list starts fresh."
+                        : "Already in your \(shopping.providerName) cart, so sending again won’t add them twice. Once you mark the week ordered, the next list starts fresh."
+                )
+            }
         }
     }
 
@@ -1822,7 +1835,7 @@ private struct InCartLineRow: View {
                     {
                         Text(detail)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     Label(
                         listPage
@@ -1832,7 +1845,7 @@ private struct InCartLineRow: View {
                     )
                     .font(.footnote)
                     .foregroundStyle(
-                        packages < line.sentPackages ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tint))
+                        packages < line.sentPackages ? AnyShapeStyle(DS.Colors.warningText) : AnyShapeStyle(.tint))
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
@@ -1876,11 +1889,13 @@ private struct OtherInCartRow: View {
             if let product = ShoppingProductLine.text(product: line.product.displayName, itemName: name) {
                 Text(product)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             Label(line.text, systemImage: line.removePackages > 0 ? "minus.circle" : "cart.fill")
                 .font(.footnote)
-                .foregroundStyle(line.removePackages > 0 ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+                .foregroundStyle(
+                    line.removePackages > 0
+                        ? AnyShapeStyle(DS.Colors.warningText) : AnyShapeStyle(DS.Colors.secondaryText))
         }
         .accessibilityElement(children: .combine)
     }
@@ -1897,12 +1912,12 @@ private struct CheckAmountBadge: View {
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, DS.Space.s)
                 .padding(.vertical, 3)
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(DS.Colors.warningText)
                 .background(Color.orange.opacity(0.15), in: .capsule)
             if let text {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if let action {
                 Label(action, systemImage: "chevron.right")
@@ -1936,7 +1951,7 @@ private struct ExcludedLineRow: View {
             Text(line.name.isEmpty ? line.ingredientKey : RecipeFormat.displayName(line.name))
             Text(line.text)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .foregroundStyle(Color.primary)
         .accessibilityElement(children: .combine)
@@ -1965,10 +1980,11 @@ private struct OrderReminderBanner: View {
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 Label(title, systemImage: reminder.ordered ? "checkmark.circle.fill" : "calendar.badge.clock")
                     .font(.headline)
-                    .foregroundStyle(reminder.ordered ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
+                    .foregroundStyle(
+                        reminder.ordered ? AnyShapeStyle(DS.Colors.secondaryText) : AnyShapeStyle(Color.primary))
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if let errorMessage {
                     FormErrorLabel(message: errorMessage)
                         .font(.footnote)
@@ -2057,7 +2073,7 @@ private struct OpenHandoffBanner: View {
                     .font(.headline)
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Button("Review Order", action: review)
                     .buttonStyle(.dsPrimary(.small))
             }
@@ -2110,7 +2126,7 @@ private struct ShopHandoffBar: View {
             if !shopping.canEdit {
                 Text("Your role can see this list but can’t send it to \(store).")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             } else if shopping.writesCart, !shopping.isSignedIn {
                 // Fry's fills the cart itself, so it needs the household's sign-in first.
                 Button(action: signIn) {
@@ -2130,7 +2146,7 @@ private struct ShopHandoffBar: View {
                         : "Sign in once so \(configuration.displayName) can fill your \(store) cart."
                 )
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             } else if let progress = shopping.weekLinkProgress, progress.openedCount > 0,
                 let next = progress.nextIndex
             {
@@ -2142,7 +2158,7 @@ private struct ShopHandoffBar: View {
                 .buttonStyle(.dsPrimary(fullWidth: true))
                 Text("Each link adds more items to the same \(store) cart.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             } else if let progress = shopping.weekLinkProgress, progress.isFinished, shopping.canConfirm,
                 shopping.handoffToReview?.id == progress.handoff.id
             {
@@ -2166,7 +2182,7 @@ private struct ShopHandoffBar: View {
                     }
                     Text(summary)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             } else if Self.showsNothingNew(shopping: shopping, proposal: proposal) {
                 // "Nothing to add": every line with a product was left out, or Walmart's link
@@ -2190,11 +2206,11 @@ private struct ShopHandoffBar: View {
                 }
                 Text(summary)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if !proposal.needsDecision.isEmpty {
                     Label(decisionNote(proposal.needsDecision.count), systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 }
             }
             if proposal.affiliateTracked {
@@ -2203,7 +2219,7 @@ private struct ShopHandoffBar: View {
                         proposal.affiliateDisclosure, appName: configuration.displayName)
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
             }
         }
         .multilineTextAlignment(.center)
@@ -2256,7 +2272,7 @@ private struct ShopHandoffBar: View {
             systemImage: "checkmark.circle"
         )
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(DS.Colors.secondaryText)
         .frame(maxWidth: .infinity)
     }
 
@@ -2349,7 +2365,7 @@ private struct ShopWeekSwitcher: View {
                     .font(.headline)
                 if let relative = relativeName(week) {
                     Text(relative)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 } else {
                     Button("This Week") {
                         Task { await shopping.showCurrentWeek() }
@@ -2423,12 +2439,12 @@ private struct ShopTripStorePicker: View {
             if shopping.tripPickIsPending {
                 Text("Saves when you’re back online.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
             if let errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
                     .multilineTextAlignment(.center)
             }
         }
@@ -2533,14 +2549,16 @@ private struct SameItemSheet: View {
                                 Text(choice.detail)
                                     .font(.footnote)
                                     // Not `.secondary`: inside a button that takes the tint.
-                                    .foregroundStyle(Color.secondary)
+                                    .foregroundStyle(DS.Colors.secondaryText)
                             }
                             .contentShape(.rect)
                         }
                         .accessibilityHint(choice.hint(for: target.name))
                     }
                 } footer: {
-                    Text(SameItemChoice.footer(for: target.name))
+                    DSSectionFooter {
+                        Text(SameItemChoice.footer(for: target.name))
+                    }
                 }
             }
             .overlay {

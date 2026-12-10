@@ -28,7 +28,7 @@ struct MenuSectionView: View {
             if section.items.isEmpty {
                 Text("Nothing here yet.")
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .padding(.horizontal, DS.Space.l)
             } else {
                 // Read outside the row builder, which can run on SwiftUI's render thread

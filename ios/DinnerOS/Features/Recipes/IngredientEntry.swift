@@ -206,7 +206,7 @@ struct AmountKeypad: View {
                                 .font(.headline)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DS.Colors.onAccent)
                         .background(Color.accentColor, in: .rect(cornerRadius: DS.Radius.small))
                         .contentShape(.rect)
                     }
@@ -265,7 +265,7 @@ struct AmountKeypad: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, DS.Space.ml)
                 .frame(minHeight: 40)
-                .foregroundStyle(selected ? Color.white : Color.primary)
+                .foregroundStyle(selected ? DS.Colors.onAccent : Color.primary)
                 .background(selected ? Color.accentColor : DS.Colors.background, in: .capsule)
                 .contentShape(.capsule)
         }

@@ -22,19 +22,19 @@ struct RecipeRow: View {
                 if let headline = summary.headline, !headline.isEmpty {
                     Text(headline)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .lineLimit(2)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
                     if let average = summary.householdRating.average, summary.householdRating.count > 0 {
                         Text("\(Image(systemName: "star.fill")) \(RatingFormat.average(average))")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                             .accessibilityLabel(RatingFormat.accessibilitySummary(summary.householdRating))
                     }
                     Text(Self.details(for: summary))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
         }

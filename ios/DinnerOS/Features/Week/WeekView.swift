@@ -160,10 +160,12 @@ struct WeekView: View {
                     row(entry)
                 }
             } header: {
-                // A heading above its meals, like the days' (Hark's item 9: as a caption under
-                // the card it read as part of the next day).
-                Text("Planned for this week without a day")
-                    .accessibilityIdentifier(QAMarkers.byDayUnscheduledHeader)
+                DSSectionHeader {
+                    // A heading above its meals, like the days' (Hark's item 9: as a caption under
+                    // the card it read as part of the next day).
+                    Text("Planned for this week without a day")
+                        .accessibilityIdentifier(QAMarkers.byDayUnscheduledHeader)
+                }
             }
         }
     }
@@ -359,6 +361,7 @@ private struct DayHeader: View {
     var body: some View {
         HStack(spacing: DS.Space.xs) {
             Text(title)
+                .foregroundStyle(DS.Colors.sectionHeaderText)
             if isToday {
                 Text("Today")
                     .foregroundStyle(.tint)
@@ -382,7 +385,7 @@ private struct FinalizedNotice: View {
                     : "Its recipes are locked so the grocery list stays put."
             )
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             if canReopen {
                 Button("Reopen Week", action: reopen)
                     .buttonStyle(.dsSecondary(.small))

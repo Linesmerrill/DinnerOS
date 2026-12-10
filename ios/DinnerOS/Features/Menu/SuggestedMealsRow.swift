@@ -32,12 +32,12 @@ struct SuggestedMealsRow: View {
                             : "From what you like and what’s in your pantry."
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     if let summary = picks.summary {
                         Label(summary, systemImage: "carrot")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, DS.Space.xxs)
                             .accessibilityIdentifier("UseIngredients.summary")
@@ -287,11 +287,11 @@ struct SuggestedMealCard: View {
                 if isSkipped {
                     Text("Left open")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 } else if !slot.reasonText.isEmpty {
                     Text(slot.reasonText)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
@@ -397,7 +397,7 @@ struct SuggestedMealPreview: View {
             Text(MenuFormat.servings(slot.servings))
         }
         .font(.subheadline)
-        .foregroundStyle(Color.secondary)
+        .foregroundStyle(DS.Colors.secondaryText)
         .lineLimit(1)
     }
 }

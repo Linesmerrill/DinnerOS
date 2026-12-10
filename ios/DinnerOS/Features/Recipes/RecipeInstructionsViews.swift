@@ -17,6 +17,8 @@ struct InstructionStepText: View {
     /// On the cooking screen, times in the step ("8-10 minutes") are tappable timers.
     var showsTimers = false
 
+    @Environment(\.cookPalette) private var palette
+
     var body: some View {
         // A step that is really several ("Heat the oil. • Stir in the garlic.") reads as separate
         // paragraphs, and a sentence that adds several things at once as a list under its verb.
@@ -33,7 +35,7 @@ struct InstructionStepText: View {
                 case .list(let lead, let items):
                     StepIngredientGroup(
                         lead: composed(lead, timersBefore: run.timersBefore),
-                        items: items.map(Self.itemText))
+                        items: items.map { Self.itemText($0, palette: palette) })
                 }
             }
         }
@@ -64,14 +66,15 @@ struct InstructionStepText: View {
 
     /// One thing a list adds: its amount quiet, its name bold ("½ cup" rice), with any words
     /// before it ("a pinch of") as written.
-    static func itemText(_ segments: [InstructionSegment]) -> Text {
+    static func itemText(_ segments: [InstructionSegment], palette: CookPalette = .app) -> Text {
         segments.reduce(Text(verbatim: "")) { text, segment in
             guard segment.isIngredient, !segment.leftOut, !segment.spicy,
                 let amount = segment.amount?.text ?? leadingAmount(segment.text),
                 segment.text.hasPrefix(amount + " ")
-            else { return text + Self.text(for: segment) }
+            else { return text + Self.text(for: segment, palette: palette) }
             return text
-                + Text(verbatim: RecipeFormat.unbrokenAmount(amount) + "\u{00A0}").foregroundStyle(Color.secondary)
+                + Text(verbatim: RecipeFormat.unbrokenAmount(amount) + "\u{00A0}").foregroundStyle(
+                    palette.secondaryText)
                 + Text(verbatim: String(segment.text.dropFirst(amount.count + 1))).fontWeight(.semibold)
         }
     }
@@ -97,10 +100,10 @@ struct InstructionStepText: View {
                 // A time the card didn't write (a pan heating): a timer to tap on the cooking
                 // screen, never words in the step.
                 if showsTimers, let timer = segment.timer {
-                    text = text + CookTimerText.chip(timer, step: step.index)
+                    text = text + CookTimerText.chip(timer, step: step.index, color: palette.timer)
                 }
             } else if segment.isIngredient {
-                text = text + Self.text(for: segment)
+                text = text + Self.text(for: segment, palette: palette)
             } else if showsTimers {
                 // A time is named for what the sentence is cooking: "…breaking up meat, until
                 // browned, 4-6 minutes" is a Beef timer, never the salt added along the way.
@@ -119,16 +122,16 @@ struct InstructionStepText: View {
                             guard step.timers.indices.contains(timerIndex), step.timers[timerIndex].text == written
                             else { return nil }
                             return step.timers[timerIndex]
-                        })
+                        }, color: palette.timer)
             } else {
-                text = text + Self.text(for: segment)
+                text = text + Self.text(for: segment, palette: palette)
             }
             soFar += segment.text
         }
         return text
     }
 
-    static func text(for segment: InstructionSegment) -> Text {
+    static func text(for segment: InstructionSegment, palette: CookPalette = .app) -> Text {
         guard segment.isIngredient else { return Text(verbatim: RecipeFormat.unbroken(segment.text)) }
         // Left out: struck through and quiet, never removed, so the step still reads as written
         // and says the recipe calls for it.
@@ -139,14 +142,14 @@ struct InstructionStepText: View {
                 RecipeFormat.unbrokenAmount($0) + String(segment.text.dropFirst($0.count))
             } ?? segment.text)
         if segment.leftOut {
-            return Text(verbatim: written).strikethrough().foregroundStyle(Color.secondary)
+            return Text(verbatim: written).strikethrough().foregroundStyle(palette.secondaryText)
         }
         let named = Text(verbatim: written).fontWeight(.semibold)
         guard segment.spicy else { return named }
         // A flame and the weight carry the meaning; red only reinforces it.
-        return Text(Image(systemName: "flame.fill")).foregroundStyle(Color.spicyIngredient)
+        return Text(Image(systemName: "flame.fill")).foregroundStyle(palette.spice)
             + Text(verbatim: "\u{2009}")
-            + named.foregroundStyle(Color.spicyIngredient)
+            + named.foregroundStyle(palette.spice)
     }
 }
 
@@ -156,6 +159,8 @@ struct InstructionStepText: View {
 struct StepIngredientGroup: View {
     let lead: Text
     let items: [Text]
+
+    @Environment(\.cookPalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
@@ -173,7 +178,7 @@ struct StepIngredientGroup: View {
             .padding(.leading, DS.Space.m)
             .overlay(alignment: .leading) {
                 Capsule()
-                    .fill(DS.Colors.accent)
+                    .fill(palette.accent)
                     .frame(width: DS.Space.hairline)
             }
             .padding(.leading, DS.Space.xxs)
@@ -198,7 +203,7 @@ struct InstructionStepRow: View {
                 if step.leftOut {
                     Label("Nothing to do here. You skip everything in this step.", systemImage: "forward")
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
                 ForEach(step.notes) { note in
                     InstructionNoteLabel(note: note)
@@ -215,6 +220,9 @@ struct InstructionStepRow: View {
 struct SafeTemperaturesFooter: View {
     let instructions: RecipeInstructions
 
+    @Environment(\.cookPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         if !instructions.safeTemperatures.isEmpty {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
@@ -229,13 +237,13 @@ struct SafeTemperaturesFooter: View {
                 if !instructions.safeTemperaturesSource.isEmpty {
                     Text(instructions.safeTemperaturesSource)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(DS.Space.m)
-            .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: DS.Radius.medium))
+            .background(palette.panel(colorScheme), in: .rect(cornerRadius: DS.Radius.medium))
             .accessibilityElement(children: .combine)
         }
     }
@@ -246,6 +254,8 @@ struct InstructionNoteLabel: View {
     let note: InstructionNote
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.cookPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let layout =
@@ -254,16 +264,16 @@ struct InstructionNoteLabel: View {
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: DS.Space.xs))
         layout {
             Image(systemName: note.isLeftOut ? "minus.circle" : "arrow.triangle.swap")
-                .foregroundStyle(.tint)
+                .foregroundStyle(palette.isCard ? AnyShapeStyle(palette.accent) : AnyShapeStyle(.tint))
                 .accessibilityHidden(true)
             Text(note.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline)
-        .foregroundStyle(Color.secondary)
+        .foregroundStyle(palette.secondaryText)
         .padding(DS.Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: DS.Radius.medium))
+        .background(palette.panel(colorScheme), in: .rect(cornerRadius: DS.Radius.medium))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(note.isLeftOut ? "Skipped. \(note.text)" : "Substitution. \(note.text)")
     }
@@ -284,7 +294,7 @@ struct InstructionSubstitutionsFooter: View {
                 ForEach(instructions.substitutions) { substitution in
                     Text(substitution.isDefaultChoice ? "\(substitution.text) (your default)" : substitution.text)
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(instructions.unchosenSpecialties) { specialty in
@@ -299,7 +309,7 @@ struct InstructionSubstitutionsFooter: View {
     private func unchosenRow(_ specialty: InstructionSpecialtyRef) -> some View {
         let text = Text("\(specialty.name): no swap chosen, so the steps match the recipe card.")
             .font(.footnote)
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
         if let chooseSpecialty {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {

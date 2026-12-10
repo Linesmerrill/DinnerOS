@@ -65,7 +65,7 @@ struct ChoiceChip: View {
                 Text(title)
                 if let count, count > 0 {
                     Text(count.formatted())
-                        .foregroundStyle(state == .off ? Color.secondary : foreground.opacity(0.8))
+                        .foregroundStyle(state == .off ? DS.Colors.secondaryText : foreground.opacity(0.8))
                         .monospacedDigit()
                 }
             }
@@ -166,7 +166,7 @@ struct ValueChipGroup: View {
             if let message {
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
         .padding(.vertical, DS.Space.xxs)
@@ -272,8 +272,8 @@ struct TimeBandBadge: View {
         switch band {
         case .quick: DS.Colors.success
         case .medium: DS.Colors.badge
-        case .long: .orange
-        default: .gray
+        case .long: DS.Colors.warningText
+        default: DS.Colors.secondaryText
         }
     }
 }
@@ -283,7 +283,7 @@ struct AutopilotEntryBadge: View {
     var body: some View {
         Image(systemName: "sparkles")
             .font(.caption)
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(DS.Colors.secondaryText)
             .accessibilityLabel("Added by Autopilot")
     }
 }

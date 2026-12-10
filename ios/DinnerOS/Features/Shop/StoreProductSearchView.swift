@@ -45,7 +45,7 @@ struct StoreProductSearchView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Text(chooser.remaining == 1 ? "1 left" : "\(chooser.remaining) left")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .monospacedDigit()
                     }
                 }
@@ -79,17 +79,17 @@ struct StoreProductSearchView: View {
                     if let scope = item.scopeText {
                         Text(scope)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     if !item.amountText.isEmpty {
                         Text("Need \(item.amountText)")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     if !item.note.isEmpty {
                         Text("Your note: \(item.note)")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -108,7 +108,7 @@ struct StoreProductSearchView: View {
                     HStack(spacing: DS.Space.s) {
                         ProgressView()
                         Text("Searching \(shopping.providerName)…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     .accessibilityElement(children: .combine)
                 case .failed(let message):
@@ -116,7 +116,7 @@ struct StoreProductSearchView: View {
                     Button("Try Again") { Task { await search() } }
                 case .done where results.isEmpty:
                     Text("Nothing found. Try other words.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 case .done:
                     ForEach(results) { product in
                         Button {
@@ -128,8 +128,10 @@ struct StoreProductSearchView: View {
                     }
                 }
             } footer: {
-                if phase == .done, !results.isEmpty {
-                    Text("Prices and stock are from your store and can change.")
+                DSSectionFooter {
+                    if phase == .done, !results.isEmpty {
+                        Text("Prices and stock are from your store and can change.")
+                    }
                 }
             }
         }
@@ -210,7 +212,7 @@ struct StoreProductRow: View {
                 IngredientFallbackGlyph(name: product.name, size: 56)
             }
             .frame(width: 56, height: 56)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: DS.Radius.small))
+            .background(DS.Colors.thumbnailFill, in: RoundedRectangle(cornerRadius: DS.Radius.small))
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.small))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
@@ -220,15 +222,15 @@ struct StoreProductRow: View {
                     .multilineTextAlignment(.leading)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 if product.isOutOfStock {
                     Text("Out of stock at your store")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 } else if product.stock == "low" {
                     Text("Low stock")
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                 }
             }
             Spacer(minLength: 0)

@@ -354,7 +354,7 @@ struct MenuChipBar: View {
             if isSearching {
                 HStack(spacing: DS.Space.s) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     TextField("Search meals", text: $searchText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -365,7 +365,7 @@ struct MenuChipBar: View {
                             searchText = ""
                         }
                         .labelStyle(.iconOnly)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     }
                 }
                 .padding(.horizontal, DS.Space.m)
@@ -588,14 +588,16 @@ struct MenuFilterSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Sort By") {
+                Section {
                     Picker("Sort By", selection: $draft.sort) {
                         ForEach(options.sorts) { option in
                             Text(option.label).tag(option.value)
                         }
                     }
+                } header: {
+                    DSSectionHeader { Text("Sort By") }
                 }
-                Section("Filters") {
+                Section {
                     picker(title: "Main Protein", options: options.proteins, selection: $draft.protein)
                     picker(title: "Cuisine", options: options.cuisines, selection: $draft.cuisine)
                     picker(title: "Tag", options: options.tags, selection: $draft.tag)
@@ -610,6 +612,8 @@ struct MenuFilterSheet: View {
                         Text("Mains Only").tag(Bool?.some(false))
                         Text("Add-Ons Only").tag(Bool?.some(true))
                     }
+                } header: {
+                    DSSectionHeader { Text("Filters") }
                 }
             }
             .navigationTitle("Filters")

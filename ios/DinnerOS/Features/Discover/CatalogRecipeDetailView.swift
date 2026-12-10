@@ -323,7 +323,7 @@ struct CatalogRecipeDetailView: View {
         if isInLibrary {
             Label("In Your Library", systemImage: "checkmark.circle.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         } else if canAdd {
             Button {
                 Task { await add() }
@@ -438,7 +438,7 @@ struct CatalogRecipeDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Text("\(step.index).")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     Text(step.text)
                 }
                 .accessibilityElement(children: .combine)

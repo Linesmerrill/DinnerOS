@@ -20,12 +20,14 @@ struct HiddenRecipesView: View {
                         }
                     }
                 } footer: {
-                    Text(
-                        list?.footer
-                            ?? String(
-                                localized:
-                                    "Recipes you hid or reported in Shared Recipes. Everyone in your household stops seeing them."
-                            ))
+                    DSSectionFooter {
+                        Text(
+                            list?.footer
+                                ?? String(
+                                    localized:
+                                        "Recipes you hid or reported in Shared Recipes. Everyone in your household stops seeing them."
+                                ))
+                    }
                 }
             }
         }

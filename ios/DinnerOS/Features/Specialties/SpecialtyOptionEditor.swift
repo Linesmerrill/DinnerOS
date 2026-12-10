@@ -56,19 +56,27 @@ struct SpecialtyOptionEditor: View {
                     TextField("Notes", text: $draft.notes, prompt: Text("Notes (optional)"), axis: .vertical)
                         .lineLimit(2...6)
                 } header: {
-                    Text(draft.type.title)
+                    DSSectionHeader {
+                        Text(draft.type.title)
+                    }
                 } footer: {
-                    if isCustomizing {
-                        Text("Your household’s own copy. It’s chosen when you save, and the original stays.")
+                    DSSectionFooter {
+                        if isCustomizing {
+                            Text("Your household’s own copy. It’s chosen when you save, and the original stays.")
+                        }
                     }
                 }
                 if draft.isStoreAlternative {
                     Section {
                         amountFields(label: "Replaces", quantity: $draft.perQuantityText, unit: $draft.perUnit)
                     } header: {
-                        Text("Replaces")
+                        DSSectionHeader {
+                            Text("Replaces")
+                        }
                     } footer: {
-                        Text("How much \(specialty.name) the ingredients below replace, for example 1 tbsp.")
+                        DSSectionFooter {
+                            Text("How much \(specialty.name) the ingredients below replace, for example 1 tbsp.")
+                        }
                     }
                 } else {
                     Section {
@@ -80,9 +88,13 @@ struct SpecialtyOptionEditor: View {
                                 .multilineTextAlignment(.trailing)
                         }
                     } header: {
-                        Text("Batch")
+                        DSSectionHeader {
+                            Text("Batch")
+                        }
                     } footer: {
-                        Text("How much one batch makes, and how many days a jar keeps.")
+                        DSSectionFooter {
+                            Text("How much one batch makes, and how many days a jar keeps.")
+                        }
                     }
                 }
                 ingredientsSection
@@ -125,12 +137,16 @@ struct SpecialtyOptionEditor: View {
                 }
             }
         } header: {
-            Text("Ingredients")
+            DSSectionHeader {
+                Text("Ingredients")
+            }
         } footer: {
-            if draft.isStoreAlternative {
-                Text("Every ingredient needs an amount. Swipe left to remove one.")
-            } else {
-                Text("Leave an amount empty for “to taste.” Swipe left to remove an ingredient.")
+            DSSectionFooter {
+                if draft.isStoreAlternative {
+                    Text("Every ingredient needs an amount. Swipe left to remove one.")
+                } else {
+                    Text("Leave an amount empty for “to taste.” Swipe left to remove an ingredient.")
+                }
             }
         }
     }
@@ -149,7 +165,9 @@ struct SpecialtyOptionEditor: View {
                 }
             }
         } header: {
-            Text("Steps")
+            DSSectionHeader {
+                Text("Steps")
+            }
         }
     }
 

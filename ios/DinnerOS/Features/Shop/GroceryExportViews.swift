@@ -282,7 +282,7 @@ struct SendListSection: View {
                                 .foregroundStyle(Color.primary)
                             Text("To Reminders, AnyList, or anywhere")
                                 .font(.footnote)
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                     } icon: {
                         Image(systemName: "square.and.arrow.up")
@@ -296,9 +296,11 @@ struct SendListSection: View {
                 button
             }
         } footer: {
-            if let footer {
-                Text(footer)
-                    .dsRestText(.lines, font: .footnote)
+            DSSectionFooter {
+                if let footer {
+                    Text(footer)
+                        .dsRestText(.lines, font: .footnote)
+                }
             }
         }
     }
@@ -357,8 +359,10 @@ struct SendListSheet: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("SendListWeek")
                 } footer: {
-                    Text(summary)
-                        .accessibilityIdentifier("SendListSummary")
+                    DSSectionFooter {
+                        Text(summary)
+                            .accessibilityIdentifier("SendListSummary")
+                    }
                 }
                 if let model {
                     Section {
@@ -514,9 +518,13 @@ private struct RemindersListPickerSheet: View {
                         .accessibilityAddTraits(list == picker.selected ? .isSelected : [])
                     }
                 } header: {
-                    Text("Add to This List")
+                    DSSectionHeader {
+                        Text("Add to This List")
+                    }
                 } footer: {
-                    Text("Items already in the list aren’t added twice.")
+                    DSSectionFooter {
+                        Text("Items already in the list aren’t added twice.")
+                    }
                 }
                 Section {
                     ForEach(Array(picker.preview.enumerated()), id: \.offset) { _, draft in
@@ -526,22 +534,24 @@ private struct RemindersListPickerSheet: View {
                                 if let notes = draft.notes {
                                     Text(notes)
                                         .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(DS.Colors.secondaryText)
                                 }
                             }
                         } icon: {
                             Image(systemName: "circle")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DS.Colors.secondaryText)
                         }
                         .accessibilityElement(children: .combine)
                     }
                     if picker.moreCount > 0 {
                         Text("and \(picker.moreCount) more")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                 } header: {
-                    Text("Preview")
+                    DSSectionHeader {
+                        Text("Preview")
+                    }
                 }
             }
             .navigationTitle("Add to Reminders")
@@ -591,14 +601,14 @@ struct ListAppGuideSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     Text("Your list is pasted in all at once, so every item lands on its own line.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     if app == .anyList {
                         Label(
                             "Don’t use AnyList Recipe Import from the share sheet. It reads your list as a recipe.",
                             systemImage: "exclamationmark.triangle"
                         )
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Colors.secondaryText)
                     }
                     ForEach(Array(app.guide.enumerated()), id: \.offset) { index, step in
                         ListAppGuideStepView(number: index + 1, step: step)
@@ -621,7 +631,7 @@ struct ListAppGuideSheet: View {
                     if handoff.drafts.isEmpty {
                         Text("Nothing to copy yet. Add recipes to this week, or uncheck items you still need.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                             .multilineTextAlignment(.center)
                     }
                     Button {

@@ -32,7 +32,7 @@ struct TimeZonePicker: View {
                             .foregroundStyle(.primary)
                         Text("\(Self.localizedName(for: identifier)) · \(identifier)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                     }
                     Spacer()
                     if identifier == selection {

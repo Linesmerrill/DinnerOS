@@ -64,7 +64,7 @@ struct AutopilotPreferencesView: View {
                         Label("Autopilot Isn’t Set Up Yet", systemImage: "sparkles")
                             .font(.headline)
                         Text("Until it is, Autopilot uses the usual settings below.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DS.Colors.secondaryText)
                         if canEdit {
                             Button("Set Up Autopilot") { isOnboarding = true }
                                 .buttonStyle(.dsPrimary(.small))
@@ -80,18 +80,24 @@ struct AutopilotPreferencesView: View {
                     row(section, profile: profile)
                 }
             } header: {
-                Text("From Setup")
+                DSSectionHeader {
+                    Text("From Setup")
+                }
             }
             Section {
                 ForEach(AutopilotSection.allCases.filter { !$0.isInSetup }) { section in
                     row(section, profile: profile)
                 }
             } header: {
-                Text("Fine-Tune Autopilot")
+                DSSectionHeader {
+                    Text("Fine-Tune Autopilot")
+                }
             } footer: {
-                Text(
-                    "Setup doesn’t ask about these. Autopilot uses the usual settings until you change them, and each change shows who made it."
-                )
+                DSSectionFooter {
+                    Text(
+                        "Setup doesn’t ask about these. Autopilot uses the usual settings until you change them, and each change shows who made it."
+                    )
+                }
             }
             // Per device and per member, so it shows whatever the member's role.
             if let deviceContext {
@@ -113,7 +119,9 @@ struct AutopilotPreferencesView: View {
                 Section {
                     Button("Run Setup Again", systemImage: "wand.and.stars") { isOnboarding = true }
                 } footer: {
-                    Text("Asks the three setup questions again, starting from your current answers.")
+                    DSSectionFooter {
+                        Text("Asks the three setup questions again, starting from your current answers.")
+                    }
                 }
             }
         }
@@ -145,14 +153,14 @@ private struct SectionRow: View {
                 Text(section.title)
                 Text(section.detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                 Text(AutopilotFormat.sectionSummary(section, settings: profile.settings, vocabulary: vocabulary))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
                     .lineLimit(2)
                 SectionAttributionText(change: profile.sections[section])
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Colors.secondaryText)
             }
         } icon: {
             Image(systemName: section.systemImage)
@@ -316,7 +324,7 @@ struct AutopilotHistoryView: View {
             }
             Text("\(who) · \(item.occurredAt.formatted(date: .abbreviated, time: .shortened))")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DS.Colors.secondaryText)
         }
         .padding(.vertical, DS.Space.hairline)
         .accessibilityElement(children: .combine)
