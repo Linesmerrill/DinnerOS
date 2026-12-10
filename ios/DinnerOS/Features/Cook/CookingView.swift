@@ -408,7 +408,7 @@ struct CookingView: View {
             // The whole app's setting, as in Household: a card on the counter at night may want
             // dark, and in the day its paper (issue 3).
             Section("Appearance") {
-                AppearancePicker(stored: $appearance)
+                AppearancePicker(stored: $appearance, inMenu: true)
             }
             if cardZoom != 1 {
                 Button("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left") {

@@ -82,19 +82,29 @@ struct AppearancePicker<Label: View>: View {
     /// the picker's own storage took only the first pick, and a second did nothing (build 145's
     /// QA, the Recipe card's Aa menu).
     var stored: Binding<String>? = nil
+    /// Inside a `Menu`, as its choices: the picker alone. The test marker behind it showed as an
+    /// empty row in the menu, and the last choice, Dark, did nothing (build 145's QA).
+    var inMenu = false
     @ViewBuilder let label: () -> Label
 
+    @ViewBuilder
     var body: some View {
-        Picker(selection: selection) {
+        let picker = Picker(selection: selection) {
             ForEach(AppAppearance.allCases) { appearance in
                 Text(appearance.title).tag(appearance)
             }
         } label: {
             label()
         }
-        .accessibilityIdentifier("appearance.picker")
-        .qaMarker(
-            AppAppearance.appliedMarker, label: AppAppearance.appliedLabel(colorScheme), isShown: true, behind: true)
+        if inMenu {
+            picker
+        } else {
+            picker
+                .accessibilityIdentifier("appearance.picker")
+                .qaMarker(
+                    AppAppearance.appliedMarker, label: AppAppearance.appliedLabel(colorScheme), isShown: true,
+                    behind: true)
+        }
     }
 
     private var selection: Binding<AppAppearance> {
@@ -111,8 +121,8 @@ struct AppearancePicker<Label: View>: View {
 }
 
 extension AppearancePicker where Label == Text {
-    init(stored: Binding<String>? = nil) {
-        self.init(stored: stored) { Text("Appearance") }
+    init(stored: Binding<String>? = nil, inMenu: Bool = false) {
+        self.init(stored: stored, inMenu: inMenu) { Text("Appearance") }
     }
 }
 
