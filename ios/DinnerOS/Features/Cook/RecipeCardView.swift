@@ -687,7 +687,9 @@ struct RecipeCardView: View {
                 .strokeBorder(
                     isCurrent ? DS.Colors.cardStepNumber : DS.Colors.cardHairline, lineWidth: isCurrent ? 2 : 1)
         }
-        .opacity(current == nil || isCurrent ? 1 : 0.6)
+        // The other steps fade back. Less on the light paper, where 60% left their text gray
+        // at under 4:1; dark keeps its 60%, still 6:1 on black.
+        .opacity(current == nil || isCurrent ? 1 : (colorScheme == .light ? 0.75 : 0.6))
         .modifier(StepBoxElement(split: split, id: RecipeCardIDs.step(cell.index)))
     }
 
