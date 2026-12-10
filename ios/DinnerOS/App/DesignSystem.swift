@@ -38,6 +38,10 @@ nonisolated enum DS {
         /// on white, and system orange in dark mode. 4.5:1 or better in both (build 122).
         static let warningText = Color("WarningText")
         static let link = Color(.systemBlue)
+        /// Red text: an error line, "Not Saved", an Expired or Out pill. A deeper red than system
+        /// red in light mode, where system red was about 3.6:1 on white, and a lighter one in dark;
+        /// 4.5:1 or better on the screen, a card and a red wash in both (issue 3).
+        static let errorText = Color(light: 0xB3261E, dark: 0xFF6961)
         /// The tint behind a light message, like the sign-in screen's notes.
         static let noticeFill = Color.secondary.opacity(0.12)
         static let errorFill = Color.red.opacity(0.12)

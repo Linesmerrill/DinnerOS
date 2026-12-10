@@ -174,7 +174,7 @@ struct WeekContextSheet: View {
             } footer: {
                 if noteTooLong {
                     Text("Notes can be up to \(limits.maxNoteLength) characters.")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(DS.Colors.errorText)
                 } else {
                     Text("Kept for your household. Autopilot doesn’t read notes yet.")
                 }

@@ -62,7 +62,7 @@ struct MealRatingRow: View {
             if failed {
                 Text("Couldn’t save that rating. Tap a star to try again.")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
         .sensoryFeedback(.success, trigger: savedCount)

@@ -2428,7 +2428,7 @@ private struct ShopTripStorePicker: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
                     .multilineTextAlignment(.center)
             }
         }

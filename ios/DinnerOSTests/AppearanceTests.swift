@@ -126,6 +126,15 @@ struct AppearanceContrastTests {
             check("quietText on \(name)", DS.Colors.quietText, on: background, atLeast: 4.5)
         }
         check("warningText on background", DS.Colors.warningText, on: DS.Colors.background, atLeast: 4.5)
+        for (name, background) in [("background", DS.Colors.background), ("groupedSurface", DS.Colors.groupedSurface)] {
+            check("errorText on \(name)", DS.Colors.errorText, on: background, atLeast: 4.5)
+            check(
+                "errorText on its wash over \(name)", DS.Colors.errorText, on: DS.Colors.errorText.opacity(0.15),
+                over: background, atLeast: 4.5)
+            check(
+                "warningText on its wash over \(name)", DS.Colors.warningText,
+                on: DS.Colors.warningText.opacity(0.15), over: background, atLeast: 4.5)
+        }
         check("onAccent on accent", DS.Colors.onAccent, on: accent, atLeast: 4.5)
         check(
             "sectionHeaderText on groupedBackground", DS.Colors.sectionHeaderText, on: DS.Colors.groupedBackground,

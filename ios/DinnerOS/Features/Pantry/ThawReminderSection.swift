@@ -42,7 +42,7 @@ private struct ThawReminderRow: View {
             }
             Label(timingText, systemImage: item.overnight ? "exclamationmark.circle" : "clock")
                 .font(.footnote)
-                .foregroundStyle(item.overnight ? .orange : .secondary)
+                .foregroundStyle(item.overnight ? DS.Colors.warningText : DS.Colors.secondaryText)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(item.summary))

@@ -60,8 +60,8 @@ struct PantryItemRow: View {
     }
 
     private func expiryColor(_ expiry: PantryExpiry) -> Color {
-        if expiry.isExpired { return .red }
-        return expiry.isSoon ? .orange : .secondary
+        if expiry.isExpired { return DS.Colors.errorText }
+        return expiry.isSoon ? DS.Colors.warningText : DS.Colors.secondaryText
     }
 }
 
@@ -98,8 +98,8 @@ struct PantryStatusPill: View {
     private var color: Color {
         switch status {
         case .inStock: DS.Colors.success
-        case .low: .orange
-        case .out: .red
+        case .low: DS.Colors.warningText
+        case .out: DS.Colors.errorText
         }
     }
 }
@@ -111,8 +111,8 @@ struct PantryExpiredPill: View {
             .font(.caption.weight(.semibold))
             .padding(.horizontal, DS.Space.s)
             .padding(.vertical, 3)
-            .foregroundStyle(.red)
-            .background(Capsule().fill(Color.red.opacity(0.15)))
+            .foregroundStyle(DS.Colors.errorText)
+            .background(Capsule().fill(DS.Colors.errorText.opacity(0.15)))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(PantryShownStatus.expired.title))
     }

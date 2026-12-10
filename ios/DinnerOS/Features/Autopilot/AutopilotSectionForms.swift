@@ -111,7 +111,7 @@ private struct TasteChipGroup: View {
             if let message {
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
         .padding(.vertical, DS.Space.xxs)

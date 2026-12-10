@@ -31,7 +31,7 @@ struct RecipeSharingRow: View {
             if let failure {
                 Text(failure)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
         .padding(DS.Space.ml)

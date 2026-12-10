@@ -166,7 +166,7 @@ struct NoteSection: View {
         } footer: {
             if note.count > PlanLimits.maxNoteLength {
                 Text("Notes can be up to \(PlanLimits.maxNoteLength) characters.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             }
         }
     }

@@ -366,7 +366,7 @@ private struct AutosaveStatusLabel: View {
                     .labelStyle(.titleAndIcon)
             case .failed:
                 Label("Not Saved", systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DS.Colors.errorText)
             default:
                 EmptyView()
             }
