@@ -179,7 +179,6 @@ struct HouseholdView: View {
                 AppearancePicker {
                     DSIconRow(systemImage: "circle.lefthalf.filled") { Text("Appearance") }
                 }
-                .tint(DS.Colors.secondaryText)
             }
             if storeRequests != nil || referrals != nil {
                 operatorSection
