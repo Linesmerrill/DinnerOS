@@ -199,7 +199,12 @@ final class RecipeCardQATests: XCTestCase {
                     // An upright phone's card is one column that scrolls: on an SE, Have Ready
                     // fills the first screen (build 145's QA).
                     reveal(first, in: app, maxSwipes: 6)
-                    if !(first.exists && first.isHittable) {
+                    sleep(1)
+                    // On the screen, judged by its frame: a step's box holds its parts, and asking
+                    // a container if it's hittable right after a swipe said no while it showed whole
+                    // (build 146's QA, large iPhone).
+                    let top = first.exists ? CGPoint(x: first.frame.midX, y: first.frame.minY + 20) : .zero
+                    if !(first.exists && app.frame.contains(top)) {
                         problems.append("The recipe card on a phone doesn’t show Step 1")
                     }
                     snap(app, "Cooking › Recipe Card on a phone")
