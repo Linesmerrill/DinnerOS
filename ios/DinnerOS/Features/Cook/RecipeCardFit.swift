@@ -151,35 +151,44 @@ nonisolated enum RecipeCardFit {
     /// The next guess at the grid's scale, for boxes `cell` points tall on the screen. The whole
     /// box aims to fit as the card did (`nextScale`), with the text size picked; the step's text
     /// is a ceiling it never passes, so it's never cut. Larger text can leave a step's
-    /// ingredients longer than its box, and they scroll.
+    /// ingredients longer than its box, and they scroll. The guess stays within `least...most`,
+    /// where a text size must be against Default's (`sizeRange`).
     static func nextGridScale(
         _ now: GridMeasure, previous: GridMeasure? = nil, cell: CGFloat, factor: CGFloat = 1,
-        floor: CGFloat = minScale
+        floor: CGFloat = minScale, least: CGFloat = 0, most: CGFloat = .infinity
     ) -> CGFloat {
         let whole = nextScale(
             Measure(scale: now.scale, contentHeight: now.whole),
             previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.whole) }, available: cell,
             factor: factor)
-        guard now.scale > 0, now.text > 0, cell > 0 else { return whole }
+        guard now.scale > 0, now.text > 0, cell > 0 else { return min(max(whole, least), most) }
         // Where the text just fits its box, at any text size: Larger may take a short step's
         // text past the default's largest.
         let text = nextScale(
             Measure(scale: now.scale, contentHeight: now.text),
             previous: previous.map { Measure(scale: $0.scale, contentHeight: $0.text) },
-            target: target(available: cell), lower: floor, upper: maxScale * max(factor, 1))
-        return min(whole, text)
+            target: target(available: cell), lower: textLow(floor: floor, least: least, most: most),
+            upper: maxScale * max(factor, 1))
+        return min(max(min(whole, text), least), most)
     }
 
     /// Whether the grid is done fitting: the text fits (or it's at the smallest readable size,
     /// where the boxes grow and the card scrolls), and either the whole box is settled as the card
-    /// was, or the text is what holds it back, just fitting.
+    /// was, or the text is what holds it back, just fitting. At `least` or `most`, it's done when
+    /// it would only go past them.
     static func isGridSettled(
-        _ now: GridMeasure, cell: CGFloat, factor: CGFloat = 1, floor: CGFloat = minScale
+        _ now: GridMeasure, cell: CGFloat, factor: CGFloat = 1, floor: CGFloat = minScale, least: CGFloat = 0,
+        most: CGFloat = .infinity
     ) -> Bool {
         let textTarget = target(available: cell)
         let textShown = now.scale * now.text
         let textFits = textShown <= textTarget + 0.5
-        let atFloor = now.scale <= floor + 0.0001
+        let wholeFits = now.scale * now.whole <= target(available: cell, factor: factor) + 0.5
+        let atFloor = now.scale <= textLow(floor: floor, least: least, most: most) + 0.0001
+        // Outside its size's range, as when the size was just picked: never done.
+        if now.scale < least - 0.0001 || now.scale > most + 0.0001 { return false }
+        if now.scale <= least + 0.0001, !textFits || !wholeFits { return true }
+        if now.scale >= most - 0.0001, textFits, wholeFits { return true }
         if !textFits { return atFloor }
         // A narrow band, so the card settles at the same size however it got there: Larger kept
         // after the app opened again came out a few points off (build 143's QA, 13-inch iPad).
@@ -189,6 +198,40 @@ nonisolated enum RecipeCardFit {
             return true
         }
         return textShown >= textTarget - gridBand && now.scale * now.whole < target(available: cell, factor: factor)
+    }
+
+    /// The smallest the steps' text may go to fit: the floor, or less where the size must stay
+    /// below it (Smaller, against a Default already at the floor), never under `least`.
+    static func textLow(floor: CGFloat, least: CGFloat, most: CGFloat) -> CGFloat {
+        max(min(floor, most), least)
+    }
+
+    /// How much bigger Larger's text is than Default's at least, and how much smaller Smaller's
+    /// is (a tenth, and a little for the screen's rounding): a long recipe whose text set the size
+    /// came out the same at every size, and only the checkmark moved (Merrill, build 143).
+    static let largerStep: CGFloat = 1.12
+    static let smallerStep: CGFloat = 0.88
+
+    /// The scales a text size may take, given the scale Default fitted at on the same screen.
+    /// Default and Larger never go under the smallest readable size (`floor`); Smaller may, to
+    /// stay a step under a Default already there.
+    static func sizeRange(
+        _ size: RecipeCardTextSize, defaultScale: CGFloat?, floor: CGFloat = 0
+    ) -> (least: CGFloat, most: CGFloat) {
+        guard let defaultScale, defaultScale > 0 else { return (size == .smaller ? 0 : floor, .infinity) }
+        switch size {
+        case .standard: return (floor, .infinity)
+        case .larger:
+            return (
+                max(floor, min(defaultScale * largerStep, maxScale * RecipeCardTextSize.larger.factor)), .infinity
+            )
+        case .smaller: return (0, defaultScale * smallerStep)
+        }
+    }
+
+    /// Whether the tallest step's text, with a row of its ingredients, is taller than its box.
+    static func textOverflows(_ now: GridMeasure, cell: CGFloat) -> Bool {
+        now.scale * now.text > target(available: cell) + 0.5
     }
 
     /// The smallest a step's text may go to fit its box: lower on a phone on its side, whose

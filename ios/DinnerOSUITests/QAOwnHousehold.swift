@@ -658,6 +658,60 @@ struct QARecipeFixture {
                 + "the Parmesan and parsley.",
         ])
 
+    /// A long recipe for the recipe card (build 144): six steps, the fifth long, in paragraphs,
+    /// with a list of what it stirs in and "Taste and season with", like the pork chop recipes
+    /// whose step was cut on Merrill's iPad (build 143). Its fourth step has no photo.
+    static let recipeCardLongPork: QARecipeFixture = {
+        var pork = QARecipeFixture(
+            name: "Pork Chops with Pan Gravy",
+            imageURL: "https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_1200/hellofresh_s3/image/"
+                + "6267fa613f1203a0fa0c0004-bcdc9530.jpg",
+            ingredients: [
+                .init(name: "Potatoes", quantity: 12, unit: "ounce"),
+                .init(name: "Shallot", quantity: 1, unit: "unit"),
+                .init(name: "Garlic", quantity: 2, unit: "clove"),
+                .init(name: "Green Beans", quantity: 6, unit: "ounce"),
+                .init(name: "Butter", quantity: 3, unit: "tablespoon"),
+                .init(name: "Sour Cream", quantity: 4, unit: "tablespoon"),
+                .init(name: "Pork Chops", quantity: 12, unit: "ounce"),
+                .init(name: "Chicken Stock Concentrate", quantity: 1, unit: "unit"),
+                .init(name: "Cream Cheese", quantity: 2, unit: "tablespoon"),
+                .init(name: "Dijon Mustard", quantity: 1, unit: "teaspoon"),
+                .init(name: "Salt", quantity: nil, unit: ""),
+                .init(name: "Pepper", quantity: nil, unit: ""),
+                .init(name: "Cooking Oil", quantity: 2, unit: "teaspoon"),
+            ],
+            steps: [
+                "Bring a large pot of salted water to a boil. Peel and dice 12 oz potatoes into ½-inch pieces. "
+                    + "Halve, peel, and finely chop 1 shallot. Mince 2 cloves garlic. Trim 6 oz green beans.",
+                "Add potatoes to the boiling water and cook until tender, 12 to 15 minutes. Drain and return "
+                    + "to pot. Mash with 2 Tbsp butter and 4 Tbsp sour cream until smooth. Taste and season "
+                    + "with salt and pepper. Keep covered.",
+                "Pat 12 oz pork chops dry and season all over with salt and pepper. Heat a drizzle of oil in "
+                    + "a large pan over medium-high heat. Add pork and cook until browned and cooked through, "
+                    + "4 to 6 minutes per side. Move to a plate.",
+                "Heat a drizzle of oil in a second pan over medium-high heat. Add green beans and cook, "
+                    + "stirring, until browned and tender, 5 to 7 minutes. Add half the garlic and cook until "
+                    + "fragrant, 1 minute. Season with salt and pepper.",
+                "Heat a drizzle of oil in pan used for pork over medium-low heat. Add shallot and remaining "
+                    + "garlic and cook, stirring, until lightly browned, 1 to 2 minutes.\nStir in ¼ cup water, "
+                    + "1 chicken stock concentrate, 2 Tbsp cream cheese, and 1 tsp Dijon mustard. Cook, "
+                    + "whisking constantly, until gravy is smooth and has slightly thickened, 2 to 3 minutes."
+                    + "\nStir in 1 Tbsp butter and any resting juices from the plate. Taste and season with "
+                    + "salt and pepper.",
+                "Divide pork, mashed potatoes, and green beans between plates. Spoon gravy over pork and serve.",
+            ])
+        pork.stepImageURLs = [
+            photos + "6267fa613f1203a0fa0c0004-bcdc9530.jpg",
+            photos + "61b0ce0f809c10443510ca79-4a350b59-b64de001.jpg",
+            photos + "5fa06a5f20b9661c0d5e342f-9d881539-9859fadd.jpg",
+            nil,
+            photos + "63853599929fb724f40ed140-e3d4003e.jpg",
+            photos + "6267fa613f1203a0fa0c0004-bcdc9530.jpg",
+        ]
+        return pork
+    }()
+
     /// The recipe card (build 139): Chicken Penne al Limone's six steps, each with a photo of its
     /// own but the fourth, so a step without one is laid out beside the rest.
     static let recipeCardPenne: QARecipeFixture = {
