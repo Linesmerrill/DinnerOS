@@ -212,6 +212,16 @@ struct RecipeCardView: View {
             // past the screen on a 13-inch iPad).
             .task(id: FitTrigger(measure: measure, fittingDefault: fittingDefault, roomy: roomy, folded: folded)) {
                 refit(plan, measure: measure, place: place)
+                // And again a little later, from the card as it's laid out by then: a change
+                // whose new measurements came in the same turn as the step that made it was
+                // never seen, and the fit stood still part way (Larger came back at Default's
+                // size after reopening on an 11-inch iPad, build 144's QA).
+                for _ in 0..<10 {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if Task.isCancelled { return }
+                    let now = self.plan(screen: screen, slim: slim)
+                    refit(now, measure: gridMeasure(now, listed: listedSteps), place: place)
+                }
             }
             .onChange(of: screen) { restartFit(plan, measure: measure, place: place) }
             .onChange(of: textSize) { restartFit(plan, measure: measure, place: place) }
