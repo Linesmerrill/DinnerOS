@@ -196,7 +196,15 @@ final class RecipeCardQATests: XCTestCase {
                 if card.waitForExistence(timeout: 5) {
                     sleep(2)
                     let first = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
-                    if !(first.exists && first.isHittable) {
+                    // An upright phone's card is one column that scrolls: on an SE, Have Ready
+                    // fills the first screen (build 145's QA).
+                    reveal(first, in: app, maxSwipes: 6)
+                    sleep(1)
+                    // On the screen, judged by its frame: a step's box holds its parts, and asking
+                    // a container if it's hittable right after a swipe said no while it showed whole
+                    // (build 146's QA, large iPhone).
+                    let top = first.exists ? CGPoint(x: first.frame.midX, y: first.frame.minY + 20) : .zero
+                    if !(first.exists && app.frame.contains(top)) {
                         problems.append("The recipe card on a phone doesn’t show Step 1")
                     }
                     snap(app, "Cooking › Recipe Card on a phone")
@@ -706,7 +714,11 @@ final class RecipeCardQATests: XCTestCase {
                     bar.tap()
                     if details.waitForExistence(timeout: 3) {
                         sleep(1)
-                        snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on light paper")
+                        // On a light device the turned-card test's own "top bar open" shot is
+                        // already on light paper, and this one would repeat it (build 146's QA, SE).
+                        if device != "Appearance: Light" {
+                            snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on light paper")
+                        }
                         bar.tap()
                         _ = waitGone(details, timeout: 3)
                     } else {

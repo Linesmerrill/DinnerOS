@@ -73,6 +73,10 @@ struct RecipeCardView: View {
     /// Steps whose text needs more room still: their ingredients fold to one line of names to
     /// tick (`CookIngredientList.chips`), and the fold's height, in the card's points.
     @State private var folded: Set<Int> = []
+    /// Steps whose text is too tall even then: the things a sentence adds run on in it ("Add
+    /// penne, garlic and zucchini") instead of a list under it. A phone on its side needs it for
+    /// a long step (build 145's QA, iPhone SE).
+    @State private var inlined: Set<Int> = []
     @State private var chipHeights: [Int: CGFloat] = [:]
     /// The grid's last measurement, to aim the next guess.
     @State private var lastMeasure: RecipeCardFit.GridMeasure?
@@ -219,7 +223,8 @@ struct RecipeCardView: View {
             // drops, and the fit stopped after one to three guesses wherever it was (build 143's
             // QA: Larger came out smaller after reopening, and All Together's side column ran
             // past the screen on a 13-inch iPad).
-            .task(id: FitTrigger(measure: measure, fittingDefault: fittingDefault, roomy: roomy, folded: folded)) {
+            .task(id: FitTrigger(
+                    measure: measure, fittingDefault: fittingDefault, roomy: roomy, folded: folded, inlined: inlined)) {
                 refit(plan, measure: measure, place: place)
                 // And again a little later, from the card as it's laid out by then: a change
                 // whose new measurements came in the same turn as the step that made it was
@@ -334,12 +339,14 @@ struct RecipeCardView: View {
         var fittingDefault: Bool
         var roomy: Bool
         var folded: Set<Int>
+        var inlined: Set<Int>
     }
 
     /// For the tests: where the fit is, read with the line of step text.
     private var fitState: String {
         "Step text line: scale \(scale), Default \(defaultScale ?? 0), size \(textSize.rawValue), "
-            + "fitting Default \(fittingDefault), no photos \(roomy), folded \(folded.sorted()), shown \(hasFit)"
+            + "fitting Default \(fittingDefault), no photos \(roomy), folded \(folded.sorted()), "
+            + "lists in the text \(inlined.sorted()), shown \(hasFit)"
     }
 
     /// A step box's padding and the gap between its text and its ingredients, in the card's points.
@@ -386,10 +393,11 @@ struct RecipeCardView: View {
             fittingDefault = true
             passes = 0
             lastMeasure = nil
-            if roomy || !folded.isEmpty {
+            if roomy || !folded.isEmpty || !inlined.isEmpty {
                 // The photos and lists come back, so the steps are measured again first.
                 roomy = false
                 folded = []
+                inlined = []
                 return
             }
         }
@@ -455,6 +463,19 @@ struct RecipeCardView: View {
                 lastMeasure = nil
                 return
             }
+            // Last, before the boxes grow and the card scrolls: the lists in the steps still too
+            // tall run on in their sentences.
+            let still = Set(
+                stepCells.filter { cell in
+                    !inlined.contains(cell.index) && hasLists(cell)
+                        && textNeed(cell, listed: listedSteps) * scale > target + 0.5
+                }.map(\.index))
+            if !still.isEmpty {
+                inlined.formUnion(still)
+                passes = 0
+                lastMeasure = nil
+                return
+            }
         }
         if size == .standard {
             defaultScale = scale
@@ -476,9 +497,10 @@ struct RecipeCardView: View {
         lastMeasure = nil
         fittingDefault = false
         // With the photos and lists back, the steps are measured again before the fit goes on.
-        if roomy || !folded.isEmpty {
+        if roomy || !folded.isEmpty || !inlined.isEmpty {
             roomy = false
             folded = []
+            inlined = []
             return
         }
         refit(plan, measure: measure, place: place)
@@ -646,6 +668,12 @@ struct RecipeCardView: View {
         }
     }
 
+    /// Whether the step's text has a list under a sentence, which can run on in it instead.
+    private func hasLists(_ cell: StepCell) -> Bool {
+        guard let step = cell.instruction else { return false }
+        return InstructionStepText.hasLists(step)
+    }
+
     /// Whether the step's text already says every amount its list has, so the list shows names.
     private func namesOnly(_ cell: StepCell) -> Bool {
         guard let step = cell.instruction, let group = groups.first(where: { $0.index == cell.index }) else {
@@ -803,7 +831,7 @@ struct RecipeCardView: View {
     private func stepText(_ cell: StepCell) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             if let step = cell.instruction {
-                InstructionStepText(step: step, showsTimers: true)
+                InstructionStepText(step: step, showsTimers: true, listsInline: inlined.contains(cell.index))
                     .font(DS.Typography.body)
                     .opacity(step.leftOut ? 0.6 : 1)
                 ForEach(step.notes) { note in

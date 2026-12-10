@@ -27,6 +27,26 @@ struct StepBlocksTests {
         #expect(joined(rest) == "Bring to a boil, then cover. Cook until rice is tender, 15-18 minutes.")
     }
 
+    @Test func whereRoomIsShortAListRunsOnInItsSentence() throws {
+        let step = [
+            text("In a small pot, combine "), ing("½ cup rice"), text(", "), ing("¾ cup water"),
+            text(", and a pinch of "), ing("salt"), text(". Bring to a boil. • Fluff with a fork."),
+        ]
+        #expect(StepBlocks.hasList(step))
+        let inline = StepBlocks.steps(step, listsInline: true)
+        // As written, but each "•" step still starts its own line.
+        #expect(inline.count == 2)
+        guard case .prose(let first) = inline[0], case .prose(let second) = inline[1] else {
+            Issue.record("blocks = \(inline)")
+            return
+        }
+        #expect(joined(first) == "In a small pot, combine ½ cup rice, ¾ cup water, and a pinch of salt. Bring to a boil.")
+        #expect(joined(second) == "Fluff with a fork.")
+        // Otherwise the list is pulled out as before.
+        #expect(StepBlocks.steps(step).contains { if case .list = $0 { return true } else { return false } })
+        #expect(!StepBlocks.hasList([text("Bring a pot of water to a boil.")]))
+    }
+
     @Test func theRestOfTheSentenceJoinsTheLead() throws {
         let step = [
             text("Stir "), ing("⅔ cup coconut milk"), text(", "), ing("1 oz Sweet Thai Chili Sauce"), text(", "),
