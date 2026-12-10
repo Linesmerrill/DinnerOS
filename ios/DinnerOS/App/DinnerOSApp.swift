@@ -18,11 +18,17 @@ struct DinnerOSApp: App {
                 UserDefaults.standard.set(pick, forKey: CookStepsView.storageKey)
             }
         }
+        // And the Appearance they start in (`QA_APPEARANCE`): Match device unless a test asks.
+        if let appearance = AppAppearance.launchOverride(environment: ProcessInfo.processInfo.environment) {
+            UserDefaults.standard.set(appearance.rawValue, forKey: AppAppearance.storageKey)
+        }
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                // Light, dark or the device's, for every screen and sheet (Household > Appearance).
+                .appAppearance()
                 // Every copy in the app shows the same Copied HUD, above sheets too.
                 .copiedHUD()
                 // Where fades and pinned bars cover the content, for the UI tests (`QACovers`).

@@ -175,6 +175,11 @@ struct HouseholdView: View {
                 } label: {
                     DSIconRow(systemImage: "person.crop.circle") { Text("Account") }
                 }
+                // Light, dark or the device's own setting, for this phone (issue 3).
+                AppearancePicker {
+                    DSIconRow(systemImage: "circle.lefthalf.filled") { Text("Appearance") }
+                }
+                .tint(DS.Colors.secondaryText)
             }
             if storeRequests != nil || referrals != nil {
                 operatorSection

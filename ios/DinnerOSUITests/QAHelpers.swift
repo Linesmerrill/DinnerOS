@@ -359,7 +359,7 @@ struct QAShot {
 /// named screenshot of every screen for the checklist.
 extension XCTestCase {
     @MainActor
-    func launchSignedIn(dark: Bool = false) -> XCUIApplication {
+    func launchSignedIn(dark: Bool = false, environment: [String: String] = [:]) -> XCUIApplication {
         // Light or dark comes from the simulator: run `xcrun simctl ui <device> appearance dark`
         // before a dark run. Neither a launch argument nor XCUIDevice.appearance took effect on
         // iOS 26.2, and the device setting could stick until a reboot.
@@ -371,6 +371,8 @@ extension XCTestCase {
         }
         // Lets the tests see a photo showing its no-photo art (`QAMarkers`, build 123).
         app.launchEnvironment["QA_MARKERS"] = "1"
+        // A test's own settings, like QA_APPEARANCE=keep to keep the Appearance it picked.
+        for (key, value) in environment { app.launchEnvironment[key] = value }
         app.launch()
         assertFullScreen(app)
         let devSignIn = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Developer sign-in'")).firstMatch
