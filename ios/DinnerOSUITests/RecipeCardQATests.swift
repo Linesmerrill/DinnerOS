@@ -640,14 +640,19 @@ final class RecipeCardQATests: XCTestCase {
         let device = paper.label
         print("QA-NOTE: the card opens on \(device)")
 
-        // The step you're on, so its green shows in both shots.
-        let second = app.descendants(matching: .any)[Self.stepTextID(2)].firstMatch
-        if second.waitForExistence(timeout: 3) && second.isHittable {
-            second.tap()
+        // The step you're on and a ticked box, so their greens show in both shots (step 3, as
+        // the even-grid test shoots step 2 marked).
+        let third = app.descendants(matching: .any)[Self.stepTextID(3)].firstMatch
+        if third.waitForExistence(timeout: 3) && third.isHittable {
+            third.tap()
             sleep(1)
         } else {
-            problems.append("Step 2’s text can’t be tapped to mark it")
+            problems.append("Step 3’s text can’t be tapped to mark it")
         }
+        let ticked = app.descendants(matching: .any)
+            .matching(identifier: Self.ingredientID).allElementsBoundByIndex.first { $0.isHittable }
+        ticked?.tap()
+        sleep(1)
         let place = isPhone ? "iPhone on its side, " : ""
         for (choice, light) in [("Light", true), ("Dark", false)] {
             guard pickInCardSettings(choice, in: app) else {
@@ -689,7 +694,8 @@ final class RecipeCardQATests: XCTestCase {
         } else {
             problems.append("The card’s Aa menu has no Match device")
         }
-        if second.exists && second.isHittable { second.tap() }
+        ticked?.tap()
+        if third.exists && third.isHittable { third.tap() }
         if isPhone {
             XCUIDevice.shared.orientation = .portrait
             sleep(2)

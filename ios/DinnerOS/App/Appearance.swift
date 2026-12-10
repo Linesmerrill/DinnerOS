@@ -76,8 +76,12 @@ nonisolated enum AppAppearance: String, CaseIterable, Identifiable, Sendable {
 /// The Appearance choice as a picker: a menu row in a list, or a section of choices inside a
 /// `Menu` (the Recipe card's Aa menu can reuse it).
 struct AppearancePicker<Label: View>: View {
-    @AppStorage(AppAppearance.storageKey) private var stored = AppAppearance.device.rawValue
+    @AppStorage(AppAppearance.storageKey) private var ownStored = AppAppearance.device.rawValue
     @Environment(\.colorScheme) private var colorScheme
+    /// The setting as the view showing the picker keeps it, for a picker inside a `Menu`: there
+    /// the picker's own storage took only the first pick, and a second did nothing (build 145's
+    /// QA, the Recipe card's Aa menu).
+    var stored: Binding<String>? = nil
     @ViewBuilder let label: () -> Label
 
     var body: some View {
@@ -95,14 +99,20 @@ struct AppearancePicker<Label: View>: View {
 
     private var selection: Binding<AppAppearance> {
         Binding(
-            get: { AppAppearance(stored: stored) },
-            set: { stored = $0.rawValue })
+            get: { AppAppearance(stored: stored?.wrappedValue ?? ownStored) },
+            set: { picked in
+                if let stored {
+                    stored.wrappedValue = picked.rawValue
+                } else {
+                    ownStored = picked.rawValue
+                }
+            })
     }
 }
 
 extension AppearancePicker where Label == Text {
-    init() {
-        self.init { Text("Appearance") }
+    init(stored: Binding<String>? = nil) {
+        self.init(stored: stored) { Text("Appearance") }
     }
 }
 

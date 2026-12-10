@@ -46,6 +46,8 @@ struct CookingView: View {
     @AppStorage(CookStepsView.storageKey) private var savedStepsView = ""
     @AppStorage(RecipeCardTextSize.storageKey) private var cardTextSize: RecipeCardTextSize = .standard
     @AppStorage("cook.cardShowsPhotos") private var cardShowsPhotos = true
+    /// The app's Appearance, picked here from the card's Aa menu as well as in Household.
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.device.rawValue
     /// The recipe card's pinch zoom: 1 fits the screen.
     @State private var cardZoom: CGFloat = 1
     /// The screen's size, which picks the view on an iPad until the person picks one.
@@ -406,7 +408,7 @@ struct CookingView: View {
             // The whole app's setting, as in Household: a card on the counter at night may want
             // dark, and in the day its paper (issue 3).
             Section("Appearance") {
-                AppearancePicker()
+                AppearancePicker(stored: $appearance)
             }
             if cardZoom != 1 {
                 Button("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
