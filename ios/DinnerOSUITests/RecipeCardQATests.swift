@@ -1031,7 +1031,12 @@ final class RecipeCardQATests: XCTestCase {
             dismissPopover(app)
             return false
         }
-        pick.tap()
+        // The menu's own row: the one on the screen, as another element may share its name (the
+        // card's Dark, the menu's last row, was missed by a tap on the first match in build 145).
+        let matches = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+        print("QA-NOTE: \(name) in the Aa menu: \(matches.map { "\($0.frame) hittable \($0.isHittable)" })")
+        let row = matches.last { $0.isHittable } ?? pick
+        row.tap()
         sleep(1)
         if pick.exists { dismissPopover(app) }
         return true
