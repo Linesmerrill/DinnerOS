@@ -211,7 +211,7 @@ private struct CookWelcomeDrawing: View {
         VStack(alignment: .trailing, spacing: DS.Space.sm) {
             timerPill("5:30", name: "Zucchini", total: "6 min", progress: 0.1, tint: .accentColor)
             timerPill("0:42", name: "Pasta", total: "10 min", progress: 0.93, tint: .orange)
-            timerPill("Done", name: "Tortillas", total: "4 min", progress: 1, tint: .white, finished: true)
+            timerPill("Done", name: "Tortillas", total: "4 min", progress: 1, tint: DS.Colors.onAccent, finished: true)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -246,7 +246,7 @@ private struct CookWelcomeDrawing: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(checked ? Color.accentColor : .clear))
                 .overlay {
                     if checked {
-                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(DS.Colors.onAccent)
                     }
                 }
                 .frame(width: 22, height: 22)
@@ -255,7 +255,7 @@ private struct CookWelcomeDrawing: View {
                 HStack(spacing: DS.Space.xs) {
                     Text(name).fontWeight(.semibold).strikethrough(checked)
                     if flagged {
-                        Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange)
+                        Image(systemName: "flag.fill").font(.caption).foregroundStyle(DS.Colors.warningText)
                     }
                 }
                 if let prep {
@@ -289,10 +289,11 @@ private struct CookWelcomeDrawing: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(time)
                     .font(.system(.headline, design: .rounded, weight: .heavy).monospacedDigit())
-                    .foregroundStyle(finished ? Color.white : tint == .orange ? Color.orange : Color.primary)
+                    .foregroundStyle(
+                        finished ? DS.Colors.onAccent : tint == .orange ? DS.Colors.warningText : Color.primary)
                 (Text(name).fontWeight(.semibold) + Text("  \(total) timer"))
                     .font(.caption2)
-                    .foregroundStyle(finished ? Color.white.opacity(0.9) : Color.secondary)
+                    .foregroundStyle(finished ? DS.Colors.onAccent.opacity(0.9) : DS.Colors.secondaryText)
             }
         }
         .padding(.leading, DS.Space.xs)

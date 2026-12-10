@@ -1286,7 +1286,7 @@ private struct CookFlagBadge: View {
         if let key = ingredientKey, shopping.isChangeRequested(ingredientKey: key) {
             Image(systemName: "flag.fill")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(DS.Colors.warningText)
                 .accessibilityLabel("Flagged to change next time")
         }
     }

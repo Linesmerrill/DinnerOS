@@ -408,7 +408,7 @@ struct ReferralChecklistHeader: View {
             if let timeLeft = progress.timeLeft {
                 Label(timeLeft, systemImage: "clock")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(DS.Colors.warningText)
                     .accessibilityIdentifier("ChecklistTimeLeft")
             }
         }

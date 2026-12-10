@@ -29,7 +29,7 @@ struct RecipeRow: View {
                     if let average = summary.householdRating.average, summary.householdRating.count > 0 {
                         Text("\(Image(systemName: "star.fill")) \(RatingFormat.average(average))")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                             .accessibilityLabel(RatingFormat.accessibilitySummary(summary.householdRating))
                     }
                     Text(Self.details(for: summary))

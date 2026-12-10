@@ -1080,7 +1080,7 @@ private struct NeedsDecisionRow: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(DS.Colors.warningText)
                 if let alsoCalled = ShopMealText.alsoCalled(line.alsoCalled) {
                     Text(alsoCalled)
                         .font(.footnote)
@@ -1250,7 +1250,7 @@ private struct ReadyLineRow: View {
                     VStack(alignment: .leading, spacing: DS.Space.hairline) {
                         Label("You wanted a different one. Tap to change it.", systemImage: "flag.fill")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                         if !line.product.changeNote.isEmpty {
                             Text("Your note: \(line.product.changeNote)")
                                 .font(.footnote)
@@ -1266,7 +1266,7 @@ private struct ReadyLineRow: View {
             if line.mayBeUnavailable {
                 Label(ShoppingText.mayBeUnavailable, systemImage: "exclamationmark.circle")
                     .font(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(DS.Colors.warningText)
             } else if line.sentAnyway {
                 Label(ShoppingText.sentAnyway, systemImage: "questionmark.circle")
                     .font(.footnote)
@@ -1897,7 +1897,7 @@ private struct CheckAmountBadge: View {
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, DS.Space.s)
                 .padding(.vertical, 3)
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(DS.Colors.warningText)
                 .background(Color.orange.opacity(0.15), in: .capsule)
             if let text {
                 Text(text)
@@ -2194,7 +2194,7 @@ private struct ShopHandoffBar: View {
                 if !proposal.needsDecision.isEmpty {
                     Label(decisionNote(proposal.needsDecision.count), systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 }
             }
             if proposal.affiliateTracked {

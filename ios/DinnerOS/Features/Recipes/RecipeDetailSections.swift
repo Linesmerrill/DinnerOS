@@ -34,7 +34,7 @@ struct RecipeNotesForNextTime: View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             Label("Your Notes for Next Time", systemImage: "note.text")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(DS.Colors.warningText)
                 .accessibilityAddTraits(.isHeader)
             ForEach(notes, id: \.self) { note in
                 (Text(note.name).fontWeight(.semibold) + Text(": ") + Text(note.note))

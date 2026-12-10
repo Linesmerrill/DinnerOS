@@ -183,7 +183,7 @@ private struct SavedProductRow: View {
                 if preference.needsRechoosing {
                     Label("No longer on Walmart", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 } else if let size = preference.packageSize {
                     Text(preference.priceCents.map { "\(size.text) · \(MoneyText.format($0))" } ?? size.text)
                         .font(.footnote)
@@ -191,7 +191,7 @@ private struct SavedProductRow: View {
                 } else {
                     Label("No package size", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 }
             }
             Spacer(minLength: 0)

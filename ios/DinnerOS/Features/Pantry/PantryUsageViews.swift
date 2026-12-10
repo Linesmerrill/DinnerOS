@@ -74,7 +74,7 @@ struct PantryEstimateLabel: View {
                 Text(PantryUsageFormat.remainingShort(estimate, besides: shownAmount))
                 if PantryUsageFormat.skippedRecipesShort(estimate) != nil {
                     Image(systemName: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 }
             }
         }
@@ -154,7 +154,7 @@ struct PantryUsageSections: View {
                 }
                 if let skipped = PantryUsageFormat.skippedRecipes(estimate) {
                     Label(skipped, systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 }
                 // The way out of "couldn't be counted": say what was used, and the estimate
                 // takes it off. Also for anything used outside a recipe.

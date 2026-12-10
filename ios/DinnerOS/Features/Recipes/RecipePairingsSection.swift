@@ -177,7 +177,7 @@ struct RecipePairingsSection: View {
                         .font(.title3)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(
-                            isChecked ? Color.white : Color.primary, isChecked ? Color.accentColor : Color.clear)
+                            isChecked ? DS.Colors.onAccent : Color.primary, isChecked ? Color.accentColor : Color.clear)
                 }
             }
             .padding(DS.Space.xs)

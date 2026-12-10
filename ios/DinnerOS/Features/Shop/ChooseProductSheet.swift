@@ -135,7 +135,7 @@ struct ChooseProductSheet: View {
                 if let reason = choice.rechooseReason {
                     Section {
                         Label(reason, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                         Text("Find it on Walmart and paste the new link.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)

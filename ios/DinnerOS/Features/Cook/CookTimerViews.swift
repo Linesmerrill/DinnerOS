@@ -69,7 +69,7 @@ struct CookTimerChip: View {
                                 + Text(verbatim: "  ")
                                 + Text("\(CookDuration.words(Int(timer.total))) timer"))
                                 .font(.caption)
-                                .foregroundStyle(isFinished ? Color.white.opacity(0.9) : Color.secondary)
+                                .foregroundStyle(isFinished ? DS.Colors.onAccent.opacity(0.9) : DS.Colors.secondaryText)
                                 .lineLimit(1)
                         }
                         .frame(minWidth: 86, alignment: .leading)
@@ -115,14 +115,15 @@ struct CookTimerChip: View {
     }
 
     private func clockColor(urgent: Bool) -> Color {
-        if isFinished { return .white }
+        if isFinished { return DS.Colors.onAccent }
         if isPaused { return .secondary }
         return urgent ? CookTimerStyle.urgent : .primary
     }
 
     /// The stove dial: a track, the time left draining clockwise, and a glyph for the state.
     private func ring(progress: Double, urgent: Bool) -> some View {
-        let tint: Color = isFinished ? .white : isPaused ? .secondary : urgent ? CookTimerStyle.urgent : .accentColor
+        let tint: Color =
+            isFinished ? DS.Colors.onAccent : isPaused ? .secondary : urgent ? CookTimerStyle.urgent : .accentColor
         return ZStack {
             Circle()
                 .stroke(tint.opacity(0.22), lineWidth: 4)
@@ -192,8 +193,8 @@ struct CookTimerChip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: CookTimerStyle.ringingButtonHeight)
-                .background(Capsule().fill(Color.white.opacity(0.24)))
-                .foregroundStyle(Color.white)
+                .background(Capsule().fill(DS.Colors.onAccent.opacity(0.24)))
+                .foregroundStyle(DS.Colors.onAccent)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -209,9 +210,9 @@ struct CookTimerChip: View {
                 .padding(.horizontal, DS.Space.m)
                 .padding(.vertical, 7)
                 .background(
-                    Capsule().fill(isFinished ? Color.white.opacity(0.22) : Color.primary.opacity(0.07))
+                    Capsule().fill(isFinished ? DS.Colors.onAccent.opacity(0.22) : Color.primary.opacity(0.07))
                 )
-                .foregroundStyle(isFinished ? Color.white : Color.primary)
+                .foregroundStyle(isFinished ? DS.Colors.onAccent : Color.primary)
         }
         .buttonStyle(.plain)
     }

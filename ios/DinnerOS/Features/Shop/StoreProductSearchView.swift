@@ -89,7 +89,7 @@ struct StoreProductSearchView: View {
                     if !item.note.isEmpty {
                         Text("Your note: \(item.note)")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(DS.Colors.warningText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -210,7 +210,7 @@ struct StoreProductRow: View {
                 IngredientFallbackGlyph(name: product.name, size: 56)
             }
             .frame(width: 56, height: 56)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: DS.Radius.small))
+            .background(DS.Colors.thumbnailFill, in: RoundedRectangle(cornerRadius: DS.Radius.small))
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.small))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DS.Space.hairline) {
@@ -224,7 +224,7 @@ struct StoreProductRow: View {
                 if product.isOutOfStock {
                     Text("Out of stock at your store")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(DS.Colors.warningText)
                 } else if product.stock == "low" {
                     Text("Low stock")
                         .font(.footnote)
