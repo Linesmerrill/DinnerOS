@@ -701,31 +701,29 @@ final class RecipeCardQATests: XCTestCase {
             if light ? shown < 0.6 : shown > 0.35 {
                 problems.append("After \(choice), the card’s screen is \(String(format: "%.2f", shown)) bright")
             }
-            // Dark is shot only where the device is light: on a dark device the card's own dark
-            // shots already show it, and this one would repeat them.
-            if light || device == "Appearance: Light" {
-                snap(app, "Cooking › Recipe Card › \(place)paper in \(choice)")
+            // Only the look the device isn't is shot: the card's own shots already show the other,
+            // and this one would repeat them. Named for that, not the look, so a light device and
+            // its dark twin take the same shots (the publisher's light and dark check).
+            let opposite = label != device
+            if opposite {
+                snap(app, "Cooking › Recipe Card › \(place)paper set opposite the device")
             }
-            if isPhone && light {
-                // The side column, in the top bar, on the light paper.
+            if isPhone && opposite {
+                // The side column, in the top bar, on the paper the device isn't.
                 let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch
                 let details = app.descendants(matching: .any)[Self.detailsID].firstMatch
                 if bar.exists && bar.isHittable {
                     bar.tap()
                     if details.waitForExistence(timeout: 3) {
                         sleep(1)
-                        // On a light device the turned-card test's own "top bar open" shot is
-                        // already on light paper, and this one would repeat it (build 146's QA, SE).
-                        if device != "Appearance: Light" {
-                            snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on light paper")
-                        }
+                        snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on the opposite paper")
                         bar.tap()
                         _ = waitGone(details, timeout: 3)
                     } else {
-                        problems.append("Tapping the top bar didn’t open it in Light")
+                        problems.append("Tapping the top bar didn’t open it in \(choice)")
                     }
                 } else {
-                    problems.append("The top bar can’t be tapped in Light")
+                    problems.append("The top bar can’t be tapped in \(choice)")
                 }
             }
         }
