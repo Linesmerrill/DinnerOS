@@ -1259,6 +1259,11 @@ extension RecipeCardQATests {
             let landed = trayCorner(in: app)
             print("QA-NOTE: dragged to the \(name): \(landed), tray \(tray.frame)")
             if landed != corner { problems.append("Dragged to the \(name), the tray landed in “\(landed)”") }
+            // Letting go over a timer doesn't press it (build 148's QA: it opened, and gained
+            // minutes).
+            if app.buttons["Pause"].firstMatch.exists {
+                problems.append("Dragging the tray to the \(name) opened a timer’s controls")
+            }
             let frame = tray.frame, screen = app.frame
             if (frame.midX < screen.midX) != corner.contains("Leading") || (frame.midY < screen.midY) != corner.hasPrefix("top") {
                 problems.append("In the \(name), the tray is drawn at \(frame)")
@@ -1277,7 +1282,7 @@ extension RecipeCardQATests {
                 problems.append("Tapping a timer in the tray didn’t open its controls")
             }
             if trayCorner(in: app) != "topLeading" { problems.append("Tapping a timer moved the tray") }
-            first.tap()
+            first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         } else {
             problems.append("No first timer to tap")
         }
