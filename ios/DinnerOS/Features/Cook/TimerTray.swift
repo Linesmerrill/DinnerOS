@@ -156,7 +156,8 @@ struct TimerTray: View {
         .scaleEffect(lifted && !reduceMotion ? 1.04 : 1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Timers"))
-        .accessibilityIdentifier(Self.id)
+        // Where the tray is drawn, for the UI tests.
+        .qaMarker(Self.id, label: corner.rawValue, isShown: true)
     }
 
     /// VoiceOver's way to move the tray, offered on each timer.

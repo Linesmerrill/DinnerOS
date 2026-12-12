@@ -287,16 +287,21 @@ struct CookingView: View {
     @ViewBuilder
     private var qaTimerButtons: some View {
         if QAMarkers.isOn {
+            // No words: a screenshot's wording check must not see test buttons.
             VStack(spacing: 0) {
-                Button("QA Add Timer") {
+                Button {
                     timers.start(label: "Timer \(timers.timers.count + 1)", seconds: 1200 + timers.timers.count * 60)
+                } label: {
+                    Color.clear.frame(width: 6, height: 6).contentShape(.rect)
                 }
                 .accessibilityIdentifier("qa.addTimer")
-                Button("QA Stop Timers") { timers.removeAll() }
-                    .accessibilityIdentifier("qa.stopTimers")
+                Button {
+                    timers.removeAll()
+                } label: {
+                    Color.clear.frame(width: 6, height: 6).contentShape(.rect)
+                }
+                .accessibilityIdentifier("qa.stopTimers")
             }
-            .font(.system(size: 2))
-            .frame(width: 6, height: 12)
             .opacity(0.02)
         }
     }
