@@ -49,7 +49,8 @@ final class MealCardSuggestionQATests: XCTestCase {
                     "name": companion, "cuisines": ["italian"], "recipeIds": [String](),
                     "mealCategories": [String](), "frequency": "none", "mode": "suggest",
                 ])
-            let days = MenuCardsQATests.nightsFromToday()
+            // Two different nights: on a Saturday both landed on it and the cards moved.
+            let days = MenuCardsQATests.threeNightsInOrder()
             entries.pasta = try await own.plan(pastaID, weeksAhead: 0, day: days[0]).id
             entries.thai = try await own.plan(thaiID, weeksAhead: 0, day: days[1]).id
         }
