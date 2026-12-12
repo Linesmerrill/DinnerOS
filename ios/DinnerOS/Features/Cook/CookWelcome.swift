@@ -226,17 +226,10 @@ private struct CookWelcomeDrawing: View {
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.large).strokeBorder(Color.accentColor, lineWidth: 2))
     }
 
-    /// The recipe behind, the timers floating in the bottom right, and the other three corners
+    /// The timers floating in the bottom right, held at their edge, and the other three corners
     /// they can be dragged to.
     private var timers: some View {
         ZStack {
-            VStack(alignment: .leading, spacing: DS.Space.s) {
-                ForEach(0..<6, id: \.self) { line in
-                    Capsule().fill(Color.secondary.opacity(0.25))
-                        .frame(width: line % 3 == 2 ? 120 : 220, height: 6)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             ForEach(0..<3, id: \.self) { index in
                 let corner: Alignment = [.topLeading, .topTrailing, .bottomLeading][index]
                 RoundedRectangle(cornerRadius: DS.Radius.large)
@@ -251,11 +244,11 @@ private struct CookWelcomeDrawing: View {
             .padding(DS.Space.xs)
             .background(RoundedRectangle(cornerRadius: 26).fill(DS.Colors.background.opacity(0.8)))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.primary.opacity(0.25)))
-            .overlay(alignment: .top) {
+            .overlay(alignment: .topLeading) {
                 Image(systemName: "hand.point.up.left.fill")
                     .font(.title2)
                     .foregroundStyle(Color.accentColor)
-                    .offset(x: -24, y: -22)
+                    .offset(x: -18, y: -10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             Image(systemName: "arrow.up.left")
