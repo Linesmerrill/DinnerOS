@@ -315,7 +315,10 @@ final class StartCookingQATests: XCTestCase {
                 // half, step 1 says ½ is left over, and the card uses ½ and says the same ½ is
                 // left over (build 124: "½ left over" on the row read against the card's whole
                 // limes kept for later).
-                if !card.contains("Lime: Use ½ Lime, with ½ left over. Save 1 Lime for \(bowls.name)") {
+                // Other meals in the week may also keep a lime, so only the bowls' one is checked.
+                if !card.contains("Lime: Use ½ Lime, with ½ left over. Save ")
+                    || !card.contains("1 Lime for \(bowls.name)")
+                {
                     problems.append("\(tacos.name)’s Save Some for Later doesn’t use ½ lime: \(card)")
                 }
                 if !card.contains("Crispy Fried Onions: Use 1 of the 2 packs. Save 1 pack for \(bowls.name)") {

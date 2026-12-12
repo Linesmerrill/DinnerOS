@@ -1268,7 +1268,8 @@ extension RecipeCardQATests {
             if (frame.midX < screen.midX) != corner.contains("Leading") || (frame.midY < screen.midY) != corner.hasPrefix("top") {
                 problems.append("In the \(name), the tray is drawn at \(frame)")
             }
-            snap(app, "Cooking › Recipe Card › timers in the \(name) corner")
+            // The bottom right is the "3 timers" shot already, so it isn't taken twice.
+            if corner != "bottomTrailing" { snap(app, "Cooking › Recipe Card › timers in the \(name) corner") }
         }
         let moved = cardLayout(in: app)
         if !Self.same(moved.grid, before.grid) || moved.line != before.line {
