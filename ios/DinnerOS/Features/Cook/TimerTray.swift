@@ -71,9 +71,19 @@ nonisolated enum TimerTrayCorner: String, CaseIterable, Sendable {
 /// third of the space it floats over (a phone on its side gets about one and a half).
 nonisolated enum TimerTrayFit {
     static let rowHeight: CGFloat = 64
+    /// The room around the timers and between them: the same, so they sit evenly.
+    static let gap = DS.Space.s
+
+    /// The tallest the tray gets, cut to whole timers so none shows half under the edge
+    /// (Merrill's build 148 review).
     static func maxHeight(area: CGSize, rowHeight: CGFloat = rowHeight) -> CGFloat {
-        let three = rowHeight * 3 + DS.Space.sm * 2 + DS.Space.s * 2
-        return max(min(three, area.height / 3), min(rowHeight + DS.Space.s * 2, area.height))
+        let room = min(height(rows: 3, rowHeight: rowHeight), area.height / 3)
+        let rows = max(1, Int(((room - gap) / (rowHeight + gap)).rounded(.down)))
+        return min(height(rows: rows, rowHeight: rowHeight), area.height)
+    }
+
+    static func height(rows: Int, rowHeight: CGFloat = rowHeight) -> CGFloat {
+        CGFloat(rows) * rowHeight + CGFloat(rows + 1) * gap
     }
 }
 
@@ -89,10 +99,14 @@ struct TimerTray: View {
     @State private var lifted = false
     @State private var traySize: CGSize = .zero
     @State private var listHeight: CGFloat = 0
+    /// Each timer's height as drawn; the shortest (a closed one) sets how many fit whole.
+    @State private var heights: [UUID: CGFloat] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let id = "cook.timerTray"
     private static let inset = DS.Space.l
+
+    private var rowHeight: CGFloat { heights.values.filter { $0 > 0 }.min() ?? TimerTrayFit.rowHeight }
 
     private var corner: TimerTrayCorner { TimerTrayCorner(rawValue: cornerName) ?? .standard }
 
@@ -104,8 +118,12 @@ struct TimerTray: View {
                 if !timers.timers.isEmpty {
                     tray(
                         cap: TimerTrayFit.maxHeight(
-                            area: CGSize(width: area.width, height: area.height - Self.inset * 2))
+                            area: CGSize(width: area.width, height: area.height - Self.inset * 2),
+                            rowHeight: rowHeight)
                     )
+                    .onChange(of: timers.timers.map(\.id)) { _, ids in
+                        heights = heights.filter { ids.contains($0.key) }
+                    }
                     .onGeometryChange(for: CGSize.self) {
                         $0.size
                     } action: {
@@ -125,12 +143,24 @@ struct TimerTray: View {
 
     private func tray(cap: CGFloat) -> some View {
         ScrollView(.vertical) {
-            VStack(alignment: corner.isLeading ? .leading : .trailing, spacing: DS.Space.sm) {
-                ForEach(timers.timers) { timer in
-                    CookTimerChip(timer: timer, timers: timers, moveActions: moveActions)
+            // Soonest first, re-sorted each second as paused ones fall behind.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(spacing: TimerTrayFit.gap) {
+                    ForEach(timers.ordered(at: context.date)) { timer in
+                        // Each fills the tray, so all are as wide as the widest (Merrill's build
+                        // 148 review).
+                        CookTimerChip(timer: timer, timers: timers, moveActions: moveActions)
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.height
+                            } action: {
+                                heights[timer.id] = $0
+                            }
+                    }
                 }
+                .animation(
+                    reduceMotion ? nil : .snappy(duration: 0.3), value: timers.ordered(at: context.date).map(\.id))
             }
-            .padding(DS.Space.s)
+            .padding(TimerTrayFit.gap)
             // Lifted, the timers' buttons are off: letting go of the tray over a timer must not
             // open it or add a minute (build 148's QA).
             .disabled(lifted)
@@ -149,10 +179,11 @@ struct TimerTray: View {
             RoundedRectangle(cornerRadius: 38, style: .continuous)
                 .fill(DS.Colors.surface.opacity(lifted ? 0.7 : 0.35))
         )
-        // The grab edge: a soft outline that reads as something to pick up, in light and dark.
+        // The grab edge: a fine outline that reads as something to pick up, in light and dark
+        // (thinner after Merrill's build 148 review).
         .overlay(
             RoundedRectangle(cornerRadius: 38, style: .continuous)
-                .strokeBorder(Color.primary.opacity(lifted ? 0.35 : 0.18), lineWidth: lifted ? 2 : 1.5)
+                .strokeBorder(Color.primary.opacity(lifted ? 0.3 : 0.14), lineWidth: lifted ? 1.5 : 0.75)
         )
         .clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
         .shadow(color: .black.opacity(lifted ? 0.25 : 0), radius: 18, y: 8)
