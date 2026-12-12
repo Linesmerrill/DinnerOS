@@ -43,15 +43,28 @@ struct TimerTrayTests {
         }
     }
 
-    @Test func theTrayStopsGrowingAtAboutThreeTimersOrAThirdOfTheScreen() {
+    @Test func theTrayStopsGrowingAtThreeTimers() {
         let row = TimerTrayFit.rowHeight
-        // A big screen: about three timers.
+        // A big screen: three timers.
         let big = TimerTrayFit.maxHeight(area: CGSize(width: 1200, height: 900))
-        #expect(big >= row * 3 && big < row * 4)
-        // A phone on its side: a third of the height, but always room for one whole timer.
+        #expect(big == TimerTrayFit.height(rows: 3, rowHeight: row))
+        // A phone on its side: fewer, but always room for one whole timer.
         let short = TimerTrayFit.maxHeight(area: CGSize(width: 800, height: 330))
-        #expect(short <= 330 / 3 + 1 || short == row + 16)
         #expect(short >= row)
+        #expect(short <= 330 / 2 + row)
+    }
+
+    @Test func threeTimersAlwaysShowOnPhonesAndTablets() {
+        // Build 150 showed only two where three were running (Merrill, Dec 12): the cap took a
+        // third of the screen, and a taller timer (bigger text) left room for two. Every normal
+        // screen shows three, at the usual row height and a bit bigger.
+        for area in [CGSize(width: 375, height: 600), CGSize(width: 430, height: 800), CGSize(width: 1180, height: 780)] {
+            for row in [64.0, 72, 80] {
+                let rows = (TimerTrayFit.maxHeight(area: area, rowHeight: row) - TimerTrayFit.gap)
+                    / (row + TimerTrayFit.gap)
+                #expect(rows.rounded() == 3, "\(area) \(row): \(rows) rows")
+            }
+        }
     }
 
     @Test func theTrayHoldsOnlyWholeTimers() {

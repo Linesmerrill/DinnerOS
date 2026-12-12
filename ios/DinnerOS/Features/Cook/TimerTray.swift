@@ -74,12 +74,19 @@ nonisolated enum TimerTrayFit {
     /// The room around the timers and between them: the same, so they sit evenly.
     static let gap = DS.Space.s
 
+    /// The most timers the tray shows at once; the rest scroll.
+    static let mostRows = 3
+
     /// The tallest the tray gets, cut to whole timers so none shows half under the edge
-    /// (Merrill's build 148 review).
+    /// (Merrill's build 148 review). Three whole timers whenever they fit in under half the
+    /// space; fewer only where that's too tall (a phone on its side), and never none. Build 150
+    /// took a third of the space, which at larger text sizes left room for only two (Merrill,
+    /// Dec 12). Whatever doesn't show scrolls.
     static func maxHeight(area: CGSize, rowHeight: CGFloat = rowHeight) -> CGFloat {
-        let room = min(height(rows: 3, rowHeight: rowHeight), area.height / 3)
-        let rows = max(1, Int(((room - gap) / (rowHeight + gap)).rounded(.down)))
-        return min(height(rows: rows, rowHeight: rowHeight), area.height)
+        let room = area.height * 0.5
+        let fit = Int(((room - gap) / (rowHeight + gap)).rounded(.down))
+        let rows = min(mostRows, max(1, fit))
+        return min(height(rows: rows, rowHeight: rowHeight), max(area.height, 0))
     }
 
     static func height(rows: Int, rowHeight: CGFloat = rowHeight) -> CGFloat {
@@ -99,6 +106,9 @@ struct TimerTray: View {
     @State private var lifted = false
     @State private var traySize: CGSize = .zero
     @State private var listHeight: CGFloat = 0
+    /// How far the list is scrolled, and how much lies past each edge, for the soft fade.
+    @State private var hiddenAbove: CGFloat = 0
+    @State private var hiddenBelow: CGFloat = 0
     /// Each timer's height as drawn; the shortest (a closed one) sets how many fit whole.
     @State private var heights: [UUID: CGFloat] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -170,6 +180,29 @@ struct TimerTray: View {
                 listHeight = $0
             }
         }
+        .onScrollGeometryChange(for: [CGFloat].self) { geometry in
+            let above = max(geometry.contentOffset.y + geometry.contentInsets.top, 0)
+            let below = max(
+                geometry.contentSize.height - geometry.containerSize.height - above, 0)
+            return [above, below]
+        } action: { _, edges in
+            hiddenAbove = edges[0]
+            hiddenBelow = edges[1]
+        }
+        // A soft fade at an edge with more timers past it, so it's clear the list scrolls.
+        .mask(
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.black.opacity(hiddenAbove > 1 ? 0 : 1), .black], startPoint: .top, endPoint: .bottom
+                )
+                .frame(height: 16)
+                Color.black
+                LinearGradient(
+                    colors: [.black, .black.opacity(hiddenBelow > 1 ? 0 : 1)], startPoint: .top, endPoint: .bottom
+                )
+                .frame(height: 16)
+            }
+        )
         .scrollIndicators(listHeight > cap ? .visible : .hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDisabled(lifted || listHeight <= cap)
