@@ -54,6 +54,18 @@ struct TimerTrayTests {
         #expect(short >= row)
     }
 
+    @Test func theTrayHoldsOnlyWholeTimers() {
+        // Merrill's build 148 review: a timer showed half under the tray's edge.
+        for height in stride(from: 200.0, through: 1400, by: 37) {
+            for row in [56.0, 64, 80, 120] {
+                let cap = TimerTrayFit.maxHeight(area: CGSize(width: 800, height: height), rowHeight: row)
+                let rows = (cap - TimerTrayFit.gap) / (row + TimerTrayFit.gap)
+                #expect(abs(rows - rows.rounded()) < 0.001, "\(height) \(row): \(rows) rows")
+                #expect(rows >= 1 && rows <= 3)
+            }
+        }
+    }
+
     @Test func voiceOverOffersTheOtherThreeCorners() {
         for corner in TimerTrayCorner.allCases {
             #expect(corner.others.count == 3)

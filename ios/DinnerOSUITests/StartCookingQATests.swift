@@ -269,9 +269,8 @@ final class StartCookingQATests: XCTestCase {
         let skipped = "Cilantro"
         let own = try ownHousehold("cookskip", recipe: "") { own in
             let ids = try await own.importRecipes([tacos, bowls, cups])
-            // Today and the next two nights, in this order (on a Saturday all three share it, and
-            // the order they were planned in still holds).
-            for (recipe, day) in zip([tacos, bowls, cups], MenuCardsQATests.nightsFromToday()) {
+            // Three different nights, in this order.
+            for (recipe, day) in zip([tacos, bowls, cups], MenuCardsQATests.threeNightsInOrder()) {
                 try await own.plan(try XCTUnwrap(ids[recipe.name]), weeksAhead: 0, day: day)
             }
             try await own.skipInDish(skipped, recipeID: try XCTUnwrap(ids[tacos.name]))
@@ -365,7 +364,7 @@ final class StartCookingQATests: XCTestCase {
         let burritos = QARecipeFixture.poblanoBurritos, bowls = QARecipeFixture.sesamePorkBowls
         let own = try ownHousehold("cookrice", recipe: "") { own in
             let ids = try await own.importRecipes([burritos, bowls])
-            for (recipe, day) in zip([burritos, bowls], MenuCardsQATests.nightsFromToday()) {
+            for (recipe, day) in zip([burritos, bowls], MenuCardsQATests.threeNightsInOrder()) {
                 try await own.plan(try XCTUnwrap(ids[recipe.name]), weeksAhead: 0, day: day)
             }
         }

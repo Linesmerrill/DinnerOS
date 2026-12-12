@@ -123,8 +123,26 @@ final class CookTimers {
         timers.filter { if case .finished = $0.state { false } else { true } }.count
     }
 
+    /// The timers soonest first: a done one at the top, then the least time left. Timers with the
+    /// same time left keep the order they were started in (Merrill's build 148 review).
+    func ordered(at date: Date) -> [CookTimer] {
+        timers.enumerated()
+            .sorted { a, b in
+                let ra = a.element.remaining(at: date), rb = b.element.remaining(at: date)
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    /// Starts a timer, unless that step's timer is already running or paused: tapping a step's
+    /// time again gives back its timer, not a second one (Merrill's build 148 review). A finished
+    /// one is stopped and started over.
     @discardableResult
     func start(label: String, seconds: Int) -> CookTimer {
+        if let same = timers.first(where: { $0.label == label }) {
+            guard same.state == .finished else { return same }
+            remove(same.id)
+        }
         let timer = CookTimer(
             id: UUID(), label: label, total: TimeInterval(seconds),
             state: .running(endsAt: now().addingTimeInterval(TimeInterval(seconds))))

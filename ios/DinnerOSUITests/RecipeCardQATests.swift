@@ -1199,12 +1199,21 @@ extension RecipeCardQATests {
                     problems.append("\(count) timers moved Step 1’s text: \(none.step) to \(now.step)")
                 }
             }
-            if count == 3 { snap(app, "Cooking › Recipe Card › 3 timers") }
+            if count == 3 {
+                problems += Self.timersLineUp(in: app)
+                snap(app, "Cooking › Recipe Card › 3 timers")
+            }
             if count == 25, tray.exists {
                 // Capped: about three timers, and never more than a third of the screen and a bit.
                 if tray.frame.height > 260 || tray.frame.height > app.frame.height * 0.4 {
                     problems.append("With 25 timers the tray is \(Int(tray.frame.height)) points tall")
                 }
+                // Only whole timers show: none cut in half by the tray's edge (Merrill's build 148
+                // review).
+                let cut = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer")
+                    .allElementsBoundByIndex.map(\.frame)
+                    .filter { $0.intersects(tray.frame) && !tray.frame.insetBy(dx: -1, dy: -1).contains($0) }
+                if !cut.isEmpty { problems.append("With 25 timers, \(cut.count) show cut off by the tray’s edge") }
                 let last = timerButton(25, in: app)
                 func showsLast() -> Bool { tray.frame.contains(CGPoint(x: last.frame.midX, y: last.frame.midY)) }
                 if showsLast() { problems.append("The 25th timer shows without scrolling, so the tray didn’t cap") }
@@ -1221,6 +1230,25 @@ extension RecipeCardQATests {
             app.terminate()
         }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+    }
+
+    /// Merrill's build 148 review: timers of uneven widths, unevenly spaced. Each is as wide as
+    /// the others, and the gaps between them match.
+    @MainActor
+    static func timersLineUp(in app: XCUIApplication) -> [String] {
+        let shown = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex
+            .map(\.frame).filter { !$0.isEmpty }.sorted { $0.minY < $1.minY }
+        guard shown.count >= 2 else { return ["Only \(shown.count) timers to line up"] }
+        var problems: [String] = []
+        let widths = shown.map(\.width)
+        if let w = widths.max(), let n = widths.min(), w - n > 0.5 {
+            problems.append("The timers have different widths: \(widths.map { Int($0) })")
+        }
+        let gaps = zip(shown, shown.dropFirst()).map { $1.minY - $0.maxY }
+        if let g = gaps.max(), let n = gaps.min(), g - n > 1 {
+            problems.append("The gaps between timers differ: \(gaps.map { Int($0) })")
+        }
+        return problems
     }
 
     /// Press, hold and drag the tray: it lands in each corner, a tap on a timer still opens its

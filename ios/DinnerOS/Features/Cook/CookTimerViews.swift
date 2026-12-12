@@ -62,12 +62,16 @@ struct CookTimerChip: View {
             .padding(.leading, DS.Space.s)
             .padding(.trailing, DS.Space.l)
             .padding(.vertical, DS.Space.s)
+            // Fills the tray's width, so every timer is as wide as the widest.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(background)
             .overlay(
                 RoundedRectangle(cornerRadius: 30, style: .continuous)
                     .strokeBorder(isFinished ? Color.clear : Color.primary.opacity(0.08))
             )
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+            // No shadow: in the tray it was cut off at the edges (Merrill's build 148 review).
+            // Where the timer is drawn, for the UI tests.
+            .qaMarker("cook.timerTray.timer", label: timer.label, isShown: true, behind: true)
             // A tap anywhere on an open timer, outside its buttons, folds it back up.
             .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
             .onTapGesture {
