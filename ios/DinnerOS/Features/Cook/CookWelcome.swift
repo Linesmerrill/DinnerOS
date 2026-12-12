@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The first time someone opens the cooking screen: four pages, each a small drawing of the part
+/// The first time someone opens the cooking screen: five pages, each a small drawing of the part
 /// of the screen it's about and a line or two on what it does. Reopened from the ? button.
 struct CookWelcome: View {
     let done: () -> Void
@@ -8,39 +8,55 @@ struct CookWelcome: View {
     @State private var page = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let pages: [CookWelcomePage] = [
-        CookWelcomePage(
-            title: "Welcome to Cooking with DinnerOS",
-            lines: [
-                "Your ingredients are grouped by the step that uses them.",
-                "Check them off as they go in.",
-                "Press and hold one to flag its product, so you pick a different one next time.",
-            ],
-            drawing: .ingredients),
-        CookWelcomePage(
-            title: "Follow the Steps",
-            lines: [
-                "Tap a step to highlight it, so you can find your place again.",
-                "Tap a green time to start a timer. Add or take away time before you start it.",
-            ],
-            drawing: .steps),
-        CookWelcomePage(
-            title: "Run a Few Timers at Once",
-            lines: [
-                "Each timer is named for what it’s cooking.",
-                "When one’s done, add a minute or stop it.",
-                "Press and hold a timer to move it.",
-            ],
-            drawing: .timers),
-        CookWelcomePage(
-            title: "Make It Yours",
-            lines: [
-                "Tap the list button at the top to show ingredients all together.",
-                "Tap the stacked squares to switch to another dish this week.",
-                "Enjoy!",
-            ],
-            drawing: .toolbar),
-    ]
+    private let pages: [CookWelcomePage] = CookWelcome.pages(isPad: UIDevice.current.userInterfaceIdiom == .pad)
+
+    /// The walkthrough's pages. An iPad picks Step by Step or Recipe Card in its top bar; a phone
+    /// picks it from the list button.
+    static func pages(isPad: Bool) -> [CookWelcomePage] {
+        [
+            CookWelcomePage(
+                title: "Welcome to Cooking with DinnerOS",
+                lines: [
+                    "Your ingredients are grouped by the step that uses them.",
+                    "Check them off as they go in.",
+                    "Press and hold one to flag its product, so you pick a different one next time.",
+                ],
+                drawing: .ingredients),
+            CookWelcomePage(
+                title: "Follow the Steps",
+                lines: [
+                    "Tap a step to highlight it, so you can find your place again.",
+                    "Tap a green time to start a timer. Add or take away time before you start it.",
+                ],
+                drawing: .steps),
+            CookWelcomePage(
+                title: "Two Ways to Read a Recipe",
+                lines: [
+                    "Step by Step shows each step with its ingredients.",
+                    "Recipe Card fits the whole recipe on one screen, like a card on the counter.",
+                    isPad ? "Switch between them at the top." : "Switch between them with the list button at the top.",
+                ],
+                drawing: .views),
+            // The timers float over the recipe and never move it (issue 5).
+            CookWelcomePage(
+                title: "Run a Few Timers at Once",
+                lines: [
+                    "Your timers float in a corner, so the recipe never moves.",
+                    "Press and hold the edge of your timers, then drag them to any corner.",
+                    "Tap a timer to pause it. When one’s done, add a minute or stop it.",
+                ],
+                drawing: .timers),
+            CookWelcomePage(
+                title: "Make It Yours",
+                lines: [
+                    "On the Recipe Card, tap Aa to change the text size, show photos, or pick Light or Dark.",
+                    "Tap the list button to show ingredients all together.",
+                    "Tap the stacked squares to switch to another dish this week.",
+                    "Tap ? to see this guide again. Enjoy!",
+                ],
+                drawing: .toolbar),
+        ]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -140,16 +156,18 @@ private struct CookWelcomeDots: View {
     }
 }
 
-private struct CookWelcomePage {
+struct CookWelcomePage {
     let title: LocalizedStringKey
     let lines: [LocalizedStringKey]
-    let drawing: CookWelcomeDrawing.Kind
+    let drawing: CookWelcomeDrawingKind
 }
+
+/// Which small drawing a walkthrough page shows.
+enum CookWelcomeDrawingKind { case ingredients, steps, views, timers, toolbar }
 
 /// A small drawing of the real screen, in the app's own colors and shapes.
 private struct CookWelcomeDrawing: View {
-    enum Kind { case ingredients, steps, timers, toolbar }
-    let kind: Kind
+    let kind: CookWelcomeDrawingKind
 
     var body: some View {
         ZStack {
@@ -166,6 +184,7 @@ private struct CookWelcomeDrawing: View {
         switch kind {
         case .ingredients: ingredients
         case .steps: steps
+        case .views: views
         case .timers: timers
         case .toolbar: toolbar
         }
@@ -207,21 +226,92 @@ private struct CookWelcomeDrawing: View {
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.large).strokeBorder(Color.accentColor, lineWidth: 2))
     }
 
+    /// The recipe behind, the timers floating in the bottom right, and the other three corners
+    /// they can be dragged to.
     private var timers: some View {
-        VStack(alignment: .trailing, spacing: DS.Space.sm) {
-            timerPill("5:30", name: "Zucchini", total: "6 min", progress: 0.1, tint: .accentColor)
-            timerPill("0:42", name: "Pasta", total: "10 min", progress: 0.93, tint: .orange)
-            timerPill("Done", name: "Tortillas", total: "4 min", progress: 1, tint: DS.Colors.onAccent, finished: true)
+        ZStack {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                ForEach(0..<6, id: \.self) { line in
+                    Capsule().fill(Color.secondary.opacity(0.25))
+                        .frame(width: line % 3 == 2 ? 120 : 220, height: 6)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ForEach(0..<3, id: \.self) { index in
+                let corner: Alignment = [.topLeading, .topTrailing, .bottomLeading][index]
+                RoundedRectangle(cornerRadius: DS.Radius.large)
+                    .strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    .frame(width: 92, height: 56)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
+            }
+            VStack(alignment: .trailing, spacing: DS.Space.xs) {
+                timerPill("5:30", name: "Zucchini", progress: 0.1, tint: .accentColor)
+                timerPill("Done", name: "Pasta", progress: 1, tint: DS.Colors.onAccent, finished: true)
+            }
+            .padding(DS.Space.xs)
+            .background(RoundedRectangle(cornerRadius: 26).fill(DS.Colors.background.opacity(0.8)))
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.primary.opacity(0.25)))
+            .overlay(alignment: .top) {
+                Image(systemName: "hand.point.up.left.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
+                    .offset(x: -24, y: -22)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            Image(systemName: "arrow.up.left")
+                .font(.title.bold())
+                .foregroundStyle(Color.accentColor)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// Step by Step's steps one under the next, beside the Recipe Card's grid.
+    private var views: some View {
+        HStack(alignment: .bottom, spacing: DS.Space.xl) {
+            VStack(spacing: DS.Space.s) {
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    ForEach(1..<4, id: \.self) { step in
+                        Text("Step \(step)").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.accentColor)
+                        Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 58, height: 4)
+                        Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 40, height: 4)
+                    }
+                }
+                .padding(DS.Space.sm)
+                .frame(width: 92, height: 140, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: DS.Radius.medium).fill(DS.Colors.background))
+                Text("Step by Step").font(.caption2).foregroundStyle(DS.Colors.secondaryText)
+            }
+            VStack(spacing: DS.Space.s) {
+                Grid(horizontalSpacing: DS.Space.xs, verticalSpacing: DS.Space.xs) {
+                    ForEach(0..<2, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<3, id: \.self) { column in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(row * 3 + column + 1)").font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(Color.accentColor)
+                                    Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 30, height: 3)
+                                    Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 22, height: 3)
+                                }
+                                .padding(DS.Space.xs)
+                                .frame(width: 44, height: 44, alignment: .topLeading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.3)))
+                            }
+                        }
+                    }
+                }
+                .padding(DS.Space.sm)
+                .background(RoundedRectangle(cornerRadius: DS.Radius.medium).fill(DS.Colors.cardPaper))
+                Text("Recipe Card").font(.caption2).foregroundStyle(DS.Colors.secondaryText)
+            }
+        }
     }
 
     private var toolbar: some View {
         VStack(spacing: 18) {
             HStack(spacing: 22) {
+                toolbarIcon("textformat.size", label: "Text size")
+                toolbarIcon("list.bullet.indent", label: "Ingredients")
                 toolbarIcon("rectangle.on.rectangle", label: "Other dishes")
-                toolbarIcon("list.bullet.indent", label: "Ingredient layout")
-                toolbarIcon("questionmark.circle", label: "This guide")
             }
             HStack(spacing: DS.Space.m) {
                 miniLayout(byStep: true)
@@ -275,7 +365,7 @@ private struct CookWelcomeDrawing: View {
     }
 
     private func timerPill(
-        _ time: String, name: String, total: String, progress: Double, tint: Color, finished: Bool = false
+        _ time: String, name: String, progress: Double, tint: Color, finished: Bool = false
     ) -> some View {
         HStack(spacing: DS.Space.sm) {
             ZStack {
@@ -291,7 +381,7 @@ private struct CookWelcomeDrawing: View {
                     .font(.system(.headline, design: .rounded, weight: .heavy).monospacedDigit())
                     .foregroundStyle(
                         finished ? DS.Colors.onAccent : tint == .orange ? DS.Colors.warningText : Color.primary)
-                (Text(name).fontWeight(.semibold) + Text("  \(total) timer"))
+                Text(name).fontWeight(.semibold)
                     .font(.caption2)
                     .foregroundStyle(finished ? DS.Colors.onAccent.opacity(0.9) : DS.Colors.secondaryText)
             }

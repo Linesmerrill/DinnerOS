@@ -1298,4 +1298,96 @@ extension RecipeCardQATests {
         }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
+
+    /// Step by Step keeps its text where it was with 25 timers running, as the card does: the
+    /// timers float over it (issue 5).
+    @MainActor
+    func testTimersNeverMoveStepByStep() throws {
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("timertraysteps", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        var none: (CGRect, CGRect)?
+        for count in [0, 25] {
+            let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "steps", "QA_COOK_TIMERS": "\(count)"])
+            guard startCooking(recipe.name, in: app) else {
+                problems.append("\(count) timers: cooking didn’t open")
+                continue
+            }
+            // A phone shows the steps on a tab of their own.
+            let tab = app.segmentedControls.buttons["Steps"].firstMatch
+            if tab.exists, tab.isHittable { tab.tap() }
+            sleep(3)
+            let step = { (n: Int) in
+                app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Step \(n),"))
+                    .firstMatch
+            }
+            let frames = (step(1).frame, step(2).frame)
+            print("QA-NOTE: Step by Step with \(count) timers: \(frames)")
+            if !step(1).exists { problems.append("\(count) timers: Step 1 isn’t on the screen") }
+            let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+            if count > 0 {
+                if !tray.exists { problems.append("\(count) timers: no timers floating over Step by Step") }
+                if tray.frame.height > app.frame.height * 0.4 {
+                    problems.append("\(count) timers: the timers are \(tray.frame.height) points tall")
+                }
+                snap(app, "Cooking › Step by Step › 25 timers")
+            }
+            if let none {
+                if !Self.same(frames.0, none.0) || !Self.same(frames.1, none.1) {
+                    problems.append("\(count) timers moved Step by Step: \(none) to \(frames)")
+                }
+            } else {
+                none = frames
+            }
+            app.terminate()
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+    }
+
+    /// The cooking guide covers both views, the floating timers and the Aa menu (issue 5): each
+    /// page's title is on the screen, and each page is shot.
+    @MainActor
+    func testTheCookingGuideCoversTheViewsAndTimers() throws {
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("cookguide", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "steps"])
+        guard startCooking(recipe.name, in: app) else {
+            XCTFail("Cooking didn’t open")
+            return
+        }
+        app.buttons["How the Cooking Screen Works"].firstMatch.tap()
+        let pages: [(String, String)] = [
+            ("Welcome to Cooking with DinnerOS", "grouped by the step"),
+            ("Follow the Steps", "green time"),
+            ("Two Ways to Read a Recipe", "Recipe Card fits the whole recipe"),
+            ("Run a Few Timers at Once", "drag them to any corner"),
+            ("Make It Yours", "tap Aa"),
+        ]
+        for (index, (title, words)) in pages.enumerated() {
+            let heading = app.staticTexts[title].firstMatch
+            guard heading.waitForExistence(timeout: 5) else {
+                problems.append("Page \(index + 1) isn’t “\(title)”")
+                break
+            }
+            let line = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            if !line.exists { problems.append("“\(title)” doesn’t say “\(words)”") }
+            if !app.frame.contains(heading.frame) { problems.append("“\(title)” is off the screen at \(heading.frame)") }
+            snap(app, "Cooking › Guide › \(title)")
+            let next = app.buttons[index == pages.count - 1 ? "Start Cooking" : "Next"].firstMatch
+            guard next.exists else {
+                problems.append("“\(title)” has no way on")
+                break
+            }
+            next.tap()
+            sleep(1)
+        }
+        if !openedCooking(recipe.name, in: app) { problems.append("Start Cooking didn’t close the guide") }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        app.terminate()
+    }
 }
