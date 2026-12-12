@@ -28,6 +28,15 @@ final class MenuCardsQATests: XCTestCase {
         return (0..<3).map { names[min(today + $0, 6)] }
     }
 
+    /// Three different nights of this week in order, from today where the week has room, else
+    /// its last three: meals sharing a night have no order to save food for (Fri/Sat failures
+    /// in build 149's matrix).
+    static func threeNightsInOrder(_ now: Date = Date(), calendar: Calendar = .current) -> [String] {
+        let names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+        let start = min(calendar.component(.weekday, from: now) - 1, 4)
+        return (0..<3).map { names[start + $0] }
+    }
+
     /// The first card's Serves control rests whole above the tab bar and takes a tap: on an
     /// iPhone SE it sat under the tab bar with the Menu at rest (Hark's build 124 review).
     @MainActor
