@@ -105,6 +105,7 @@ struct CookingView: View {
                 }
         }
         .offlineBanner()
+        .overlay(alignment: .leading) { qaTimerButtons }
         .onGeometryChange(for: EdgeInsets.self) {
             $0.safeAreaInsets
         } action: {
@@ -275,11 +276,28 @@ struct CookingView: View {
                     if phase == .idle { Self.rest(&stepsFade) }
                 }
                 .dsTopBarEdge(color: DS.Colors.background, height: stepsFade)
-                .contentMargins(.bottom, CGFloat(timers.timers.count) * 72, for: .scrollContent)
-                .overlay(alignment: .bottomTrailing) {
-                    CookTimerDock(timers: timers, stacked: true)
-                }
+                // Timers float above the steps and never move them (issue 5).
+                .overlay { TimerTray(timers: timers) }
             }
+        }
+    }
+
+    /// For the UI tests only (debug builds launched with QA markers): add a timer, or stop them
+    /// all, without the timer sheet, so a test can run 25 at once (issue 5).
+    @ViewBuilder
+    private var qaTimerButtons: some View {
+        if QAMarkers.isOn {
+            VStack(spacing: 0) {
+                Button("QA Add Timer") {
+                    timers.start(label: "Timer \(timers.timers.count + 1)", seconds: 1200 + timers.timers.count * 60)
+                }
+                .accessibilityIdentifier("qa.addTimer")
+                Button("QA Stop Timers") { timers.removeAll() }
+                    .accessibilityIdentifier("qa.stopTimers")
+            }
+            .font(.system(size: 2))
+            .frame(width: 6, height: 12)
+            .opacity(0.02)
         }
     }
 
@@ -352,9 +370,7 @@ struct CookingView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .idle { Self.rest(&tabFade) }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                CookTimerDock(timers: timers, stacked: false)
-            }
+            .overlay { TimerTray(timers: timers) }
         }
     }
 
@@ -437,7 +453,7 @@ struct CookingView: View {
     private func recipeCard(_ dish: CookDish) -> some View {
         RecipeCardView(
             dish: dish, session: session, layout: layout, textSize: cardTextSize,
-            showsPhotos: cardShowsPhotos, bottomRoom: CGFloat(timers.timers.count) * 72,
+            showsPhotos: cardShowsPhotos,
             zoom: $cardZoom, timerRequest: $timerRequest,
             barLeading: AnyView(
                 HStack(spacing: DS.Space.s) {
@@ -450,6 +466,9 @@ struct CookingView: View {
                     cardSettings
                     doneButton
                 }),
+            // Over the card, under a phone's slim top bar, and never in the card's layout: a
+            // timer used to take room from the grid and shrink its text (issue 5).
+            floating: AnyView(TimerTray(timers: timers)),
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
                 timers.start(label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
@@ -457,9 +476,6 @@ struct CookingView: View {
             }
         )
         .background(DS.Colors.cardPaper)
-        .overlay(alignment: .bottomTrailing) {
-            CookTimerDock(timers: timers, stacked: true)
-        }
         .overlay(alignment: .bottomLeading) {
             if cardZoom != 1 {
                 Button("Fit to Screen") {

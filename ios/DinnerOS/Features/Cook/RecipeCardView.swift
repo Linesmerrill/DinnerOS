@@ -42,14 +42,15 @@ struct RecipeCardView: View {
     var layout: CookIngredientLayout = .all
     let textSize: RecipeCardTextSize
     let showsPhotos: Bool
-    /// Room kept clear at the bottom for running timers.
-    let bottomRoom: CGFloat
     @Binding var zoom: CGFloat
     @Binding var timerRequest: CookTimerRequest?
     /// The screen's bar buttons, shown in the slim top bar on a phone on its side, where the
     /// screen's own bar is hidden.
     var barLeading: AnyView? = nil
     var barTrailing: AnyView? = nil
+    /// What floats over the steps (the timers), outside the card's layout, so it never changes
+    /// the grid or its text size (issue 5).
+    var floating: AnyView? = nil
     var timerLabel: (Int) -> String = { String(localized: "Step \($0)") }
     var startTimer: (CookTimerRequest, Int) -> Void = { _, _ in }
 
@@ -105,6 +106,7 @@ struct RecipeCardView: View {
                         .zIndex(1)
                 }
                 fittedCard(slim: slim)
+                    .overlay { floating }
                     .overlay(alignment: .top) {
                         if slim && showsDetails { details }
                     }
@@ -192,7 +194,7 @@ struct RecipeCardView: View {
     private func fittedCard(slim: Bool) -> some View {
         GeometryReader { geometry in
             let screen = CGSize(
-                width: geometry.size.width, height: max(1, geometry.size.height - bottomRoom))
+                width: geometry.size.width, height: max(1, geometry.size.height))
             let plan = plan(screen: screen, slim: slim)
             let listed = listedSteps
             let shown = plan.scale * zoom * pinch
