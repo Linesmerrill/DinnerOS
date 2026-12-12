@@ -105,7 +105,6 @@ struct CookingView: View {
                 }
         }
         .offlineBanner()
-        .overlay(alignment: .leading) { qaTimerButtons }
         .onGeometryChange(for: EdgeInsets.self) {
             $0.safeAreaInsets
         } action: {
@@ -117,7 +116,14 @@ struct CookingView: View {
             screenSize = $0
         }
         .task(id: recipeID) {
-            if sync == nil { sync = CookSync(library: library, session: session, timers: timers) }
+            if let seeded = QATimerSeed.count {
+                // A UI test's timers, already running, and kept off the household's sync.
+                if timers.timers.isEmpty {
+                    for i in 0..<seeded { timers.start(label: "Timer \(i + 1)", seconds: 1200 + i * 60) }
+                }
+            } else if sync == nil {
+                sync = CookSync(library: library, session: session, timers: timers)
+            }
             sync?.follow(recipe: recipeID)
             await load()
         }
@@ -279,33 +285,6 @@ struct CookingView: View {
                 // Timers float above the steps and never move them (issue 5).
                 .overlay { TimerTray(timers: timers) }
             }
-        }
-    }
-
-    /// For the UI tests only (debug builds launched with QA markers): add a timer, or stop them
-    /// all, without the timer sheet, so a test can run 25 at once (issue 5).
-    @ViewBuilder
-    private var qaTimerButtons: some View {
-        if QAMarkers.isOn {
-            // No words: a screenshot's wording check must not see test buttons.
-            VStack(spacing: 0) {
-                Button {
-                    timers.start(label: "Timer \(timers.timers.count + 1)", seconds: 1200 + timers.timers.count * 60)
-                } label: {
-                    Color.clear.frame(width: 12, height: 12).contentShape(.rect)
-                }
-                .accessibilityIdentifier("qa.addTimer")
-                Button {
-                    timers.removeAll()
-                } label: {
-                    Color.clear.frame(width: 12, height: 12).contentShape(.rect)
-                }
-                .accessibilityIdentifier("qa.stopTimers")
-            }
-            // In from the edge, where a tap isn't taken for the system's swipe.
-            .padding(.leading, 40)
-            .qaMarker("qa.timerCount", label: "\(timers.timers.count)", isShown: true)
-            .opacity(0.02)
         }
     }
 

@@ -74,4 +74,11 @@ struct TimerTrayTests {
         // Someone using the app keeps their corner.
         #expect(!TimerTrayCorner.launchResets(environment: [:]))
     }
+
+    @Test func aTestCanOpenCookingWithTimersRunning() {
+        #expect(QATimerSeed.seedCount(environment: ["QA_MARKERS": "1", "QA_COOK_TIMERS": "25"]) == 25)
+        #expect(QATimerSeed.seedCount(environment: ["QA_MARKERS": "1", "QA_COOK_TIMERS": "0"]) == 0)
+        #expect(QATimerSeed.seedCount(environment: ["QA_COOK_TIMERS": "25"]) == nil)
+        #expect(QATimerSeed.seedCount(environment: ["QA_MARKERS": "1"]) == nil)
+    }
 }

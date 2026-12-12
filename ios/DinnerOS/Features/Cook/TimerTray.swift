@@ -219,3 +219,21 @@ extension TimerTrayCorner {
         }
     }
 }
+
+/// For the UI tests: `QA_COOK_TIMERS=25` opens cooking with that many timers running (issue 5's
+/// 0, 1, 3 and 25). Debug builds launched with QA markers only.
+nonisolated enum QATimerSeed {
+    static let count: Int? = {
+        #if DEBUG
+            seedCount(environment: ProcessInfo.processInfo.environment)
+        #else
+            nil
+        #endif
+    }()
+
+    static func seedCount(environment: [String: String]) -> Int? {
+        guard environment["QA_MARKERS"] == "1", let n = environment["QA_COOK_TIMERS"].flatMap(Int.init), n >= 0
+        else { return nil }
+        return min(n, 60)
+    }
+}
