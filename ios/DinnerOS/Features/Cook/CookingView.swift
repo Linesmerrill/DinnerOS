@@ -292,16 +292,18 @@ struct CookingView: View {
                 Button {
                     timers.start(label: "Timer \(timers.timers.count + 1)", seconds: 1200 + timers.timers.count * 60)
                 } label: {
-                    Color.clear.frame(width: 6, height: 6).contentShape(.rect)
+                    Color.clear.frame(width: 12, height: 12).contentShape(.rect)
                 }
                 .accessibilityIdentifier("qa.addTimer")
                 Button {
                     timers.removeAll()
                 } label: {
-                    Color.clear.frame(width: 6, height: 6).contentShape(.rect)
+                    Color.clear.frame(width: 12, height: 12).contentShape(.rect)
                 }
                 .accessibilityIdentifier("qa.stopTimers")
             }
+            // In from the edge, where a tap isn't taken for the system's swipe.
+            .padding(.leading, 40)
             .opacity(0.02)
         }
     }
