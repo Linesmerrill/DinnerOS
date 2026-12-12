@@ -112,7 +112,7 @@ struct TimerTray: View {
                         traySize = $0
                     }
                     .offset(drag)
-                    .highPriorityGesture(move(in: area))
+                    .simultaneousGesture(move(in: area))
                     .padding(Self.inset)
                     .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: corner.unitPoint)))
                 }
@@ -168,9 +168,9 @@ struct TimerTray: View {
         corner.others.map { place in (place.moveName, { settle(at: place, haptic: false) }) }
     }
 
-    /// Hold about 0.4 s (a light tap says it's picked up), then drag. It comes before the
-    /// timers' own buttons, so a move never presses one; a quick tap still reaches the timer
-    /// under the finger, and a quick swipe still scrolls the list.
+    /// Hold about 0.4 s (a light tap says it's picked up), then drag. Alongside the timers' own
+    /// buttons, so a quick tap still reaches the timer under the finger and a quick swipe still
+    /// scrolls the list; once it's lifted the buttons are off, so a move never presses one.
     private func move(in area: CGSize) -> some Gesture {
         LongPressGesture(minimumDuration: 0.4)
             .sequenced(before: DragGesture(minimumDistance: 0))
