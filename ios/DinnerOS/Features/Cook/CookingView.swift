@@ -116,7 +116,14 @@ struct CookingView: View {
             screenSize = $0
         }
         .task(id: recipeID) {
-            if sync == nil { sync = CookSync(library: library, session: session, timers: timers) }
+            if let seeded = QATimerSeed.count {
+                // A UI test's timers, already running, and kept off the household's sync.
+                if timers.timers.isEmpty {
+                    for i in 0..<seeded { timers.start(label: "Timer \(i + 1)", seconds: 1200 + i * 60) }
+                }
+            } else if sync == nil {
+                sync = CookSync(library: library, session: session, timers: timers)
+            }
             sync?.follow(recipe: recipeID)
             await load()
         }
@@ -275,10 +282,8 @@ struct CookingView: View {
                     if phase == .idle { Self.rest(&stepsFade) }
                 }
                 .dsTopBarEdge(color: DS.Colors.background, height: stepsFade)
-                .contentMargins(.bottom, CGFloat(timers.timers.count) * 72, for: .scrollContent)
-                .overlay(alignment: .bottomTrailing) {
-                    CookTimerDock(timers: timers, stacked: true)
-                }
+                // Timers float above the steps and never move them (issue 5).
+                .overlay { TimerTray(timers: timers) }
             }
         }
     }
@@ -352,9 +357,7 @@ struct CookingView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .idle { Self.rest(&tabFade) }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                CookTimerDock(timers: timers, stacked: false)
-            }
+            .overlay { TimerTray(timers: timers) }
         }
     }
 
@@ -437,7 +440,7 @@ struct CookingView: View {
     private func recipeCard(_ dish: CookDish) -> some View {
         RecipeCardView(
             dish: dish, session: session, layout: layout, textSize: cardTextSize,
-            showsPhotos: cardShowsPhotos, bottomRoom: CGFloat(timers.timers.count) * 72,
+            showsPhotos: cardShowsPhotos,
             zoom: $cardZoom, timerRequest: $timerRequest,
             barLeading: AnyView(
                 HStack(spacing: DS.Space.s) {
@@ -450,6 +453,9 @@ struct CookingView: View {
                     cardSettings
                     doneButton
                 }),
+            // Over the card, under a phone's slim top bar, and never in the card's layout: a
+            // timer used to take room from the grid and shrink its text (issue 5).
+            floating: AnyView(TimerTray(timers: timers)),
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
                 timers.start(label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
@@ -457,9 +463,6 @@ struct CookingView: View {
             }
         )
         .background(DS.Colors.cardPaper)
-        .overlay(alignment: .bottomTrailing) {
-            CookTimerDock(timers: timers, stacked: true)
-        }
         .overlay(alignment: .bottomLeading) {
             if cardZoom != 1 {
                 Button("Fit to Screen") {

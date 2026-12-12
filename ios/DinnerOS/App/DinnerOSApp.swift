@@ -22,6 +22,10 @@ struct DinnerOSApp: App {
         if let appearance = AppAppearance.launchOverride(environment: ProcessInfo.processInfo.environment) {
             UserDefaults.standard.set(appearance.rawValue, forKey: AppAppearance.storageKey)
         }
+        // And the timer tray back in its first corner, unless a test keeps it (`QA_TIMER_TRAY`).
+        if TimerTrayCorner.launchResets(environment: ProcessInfo.processInfo.environment) {
+            UserDefaults.standard.removeObject(forKey: TimerTrayCorner.storageKey)
+        }
     }
 
     var body: some Scene {

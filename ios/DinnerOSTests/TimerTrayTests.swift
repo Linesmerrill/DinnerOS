@@ -1,0 +1,84 @@
+import CoreGraphics
+import Testing
+
+@testable import DinnerOS
+
+/// The floating timer tray (issue 5): where a drop or a flick lands, where each corner rests,
+/// how tall it may grow, and what VoiceOver offers to move it.
+struct TimerTrayTests {
+    private let area = CGSize(width: 1000, height: 700)
+
+    @Test func aDropLandsInTheNearestCorner() {
+        func land(_ x: CGFloat, _ y: CGFloat) -> TimerTrayCorner {
+            TimerTrayCorner.landing(center: CGPoint(x: x, y: y), predicted: CGPoint(x: x, y: y), in: area)
+        }
+        #expect(land(100, 100) == .topLeading)
+        #expect(land(900, 100) == .topTrailing)
+        #expect(land(100, 600) == .bottomLeading)
+        #expect(land(900, 600) == .bottomTrailing)
+        // Just past the middle counts for the far side.
+        #expect(land(501, 351) == .bottomTrailing)
+        #expect(land(499, 349) == .topLeading)
+    }
+
+    @Test func aFlickTowardACornerLandsThere() {
+        // Let go in the bottom right, thrown hard up and left: it carries to the top left.
+        let thrown = TimerTrayCorner.landing(
+            center: CGPoint(x: 600, y: 420), predicted: CGPoint(x: -400, y: -600), in: area)
+        #expect(thrown == .topLeading)
+        // A small wobble on a slow drop doesn't carry it over the middle.
+        let dropped = TimerTrayCorner.landing(
+            center: CGPoint(x: 600, y: 420), predicted: CGPoint(x: 560, y: 380), in: area)
+        #expect(dropped == .bottomTrailing)
+    }
+
+    @Test func eachCornerRestsInsideTheArea() {
+        let tray = CGSize(width: 260, height: 150)
+        for corner in TimerTrayCorner.allCases {
+            let c = corner.center(tray: tray, in: area, inset: 16)
+            #expect(c.x - tray.width / 2 >= 16 && c.x + tray.width / 2 <= area.width - 16, "\(corner)")
+            #expect(c.y - tray.height / 2 >= 16 && c.y + tray.height / 2 <= area.height - 16, "\(corner)")
+            // And a drop where it rests lands back there.
+            #expect(TimerTrayCorner.landing(center: c, predicted: c, in: area) == corner)
+        }
+    }
+
+    @Test func theTrayStopsGrowingAtAboutThreeTimersOrAThirdOfTheScreen() {
+        let row = TimerTrayFit.rowHeight
+        // A big screen: about three timers.
+        let big = TimerTrayFit.maxHeight(area: CGSize(width: 1200, height: 900))
+        #expect(big >= row * 3 && big < row * 4)
+        // A phone on its side: a third of the height, but always room for one whole timer.
+        let short = TimerTrayFit.maxHeight(area: CGSize(width: 800, height: 330))
+        #expect(short <= 330 / 3 + 1 || short == row + 16)
+        #expect(short >= row)
+    }
+
+    @Test func voiceOverOffersTheOtherThreeCorners() {
+        for corner in TimerTrayCorner.allCases {
+            #expect(corner.others.count == 3)
+            #expect(!corner.others.contains(corner))
+        }
+        #expect(TimerTrayCorner.topLeading.moveName == "Move to Top Left")
+        #expect(TimerTrayCorner.bottomTrailing.moveName == "Move to Bottom Right")
+        #expect(TimerTrayCorner.standard == .bottomTrailing)
+        // The saved name reads back.
+        for corner in TimerTrayCorner.allCases {
+            #expect(TimerTrayCorner(rawValue: corner.rawValue) == corner)
+        }
+    }
+
+    @Test func aTestLaunchStartsTheTrayInItsFirstCornerUnlessItKeepsIt() {
+        #expect(TimerTrayCorner.launchResets(environment: ["QA_MARKERS": "1"]))
+        #expect(!TimerTrayCorner.launchResets(environment: ["QA_MARKERS": "1", "QA_TIMER_TRAY": "keep"]))
+        // Someone using the app keeps their corner.
+        #expect(!TimerTrayCorner.launchResets(environment: [:]))
+    }
+
+    @Test func aTestCanOpenCookingWithTimersRunning() {
+        #expect(QATimerSeed.seedCount(environment: ["QA_MARKERS": "1", "QA_COOK_TIMERS": "25"]) == 25)
+        #expect(QATimerSeed.seedCount(environment: ["QA_MARKERS": "1", "QA_COOK_TIMERS": "0"]) == 0)
+        #expect(QATimerSeed.seedCount(environment: ["QA_COOK_TIMERS": "25"]) == nil)
+        #expect(QATimerSeed.seedCount(environment: ["QA_MARKERS": "1"]) == nil)
+    }
+}

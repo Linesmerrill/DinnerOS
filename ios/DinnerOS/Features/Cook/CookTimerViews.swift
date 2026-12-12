@@ -1,44 +1,12 @@
 import SwiftUI
 
-/// The running timers, stacked in the corner of the cooking screen like dials on a stove: a
-/// ring that drains, the time left, and what it's for. A tap opens its controls.
-struct CookTimerDock: View {
-    let timers: CookTimers
-    /// iPad stacks them in the bottom corner; a phone lays them in a row along the bottom.
-    let stacked: Bool
-
-    var body: some View {
-        if !timers.timers.isEmpty {
-            if stacked {
-                VStack(alignment: .trailing, spacing: DS.Space.sm) {
-                    ForEach(timers.timers) { timer in
-                        CookTimerChip(timer: timer, timers: timers)
-                            .reorderable(timer, in: timers)
-                    }
-                }
-                .padding(DS.Space.xl)
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: DS.Space.sm) {
-                        ForEach(timers.timers) { timer in
-                            CookTimerChip(timer: timer, timers: timers)
-                                .reorderable(timer, in: timers)
-                        }
-                    }
-                    .padding(.horizontal, DS.Space.l)
-                    .padding(.vertical, DS.Space.sm)
-                }
-                .scrollIndicators(.hidden)
-            }
-        }
-    }
-}
-
 /// One timer. Collapsed it's a pill; tapped, it shows pause, a minute less or more, and stop. Finished,
 /// it fills green and asks to be stopped.
 struct CookTimerChip: View {
     let timer: CookTimer
     let timers: CookTimers
+    /// The tray's moves, offered to VoiceOver on the timer ("Move to Top Left").
+    var moveActions: [(String, () -> Void)] = []
 
     @State private var isOpen = false
     @State private var pulse = false
@@ -78,6 +46,11 @@ struct CookTimerChip: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(spoken(remaining: remaining)))
                 .accessibilityHint(Text(isFinished ? "Stops the timer" : "Shows the timer’s controls"))
+                .accessibilityActions {
+                    ForEach(moveActions.indices, id: \.self) { i in
+                        Button(moveActions[i].0, action: moveActions[i].1)
+                    }
+                }
                 if isFinished {
                     finishedControls
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -320,22 +293,5 @@ struct CookTimerSetup: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-    }
-}
-
-extension View {
-    /// Press and hold a timer to drag it onto another one's place.
-    func reorderable(_ timer: CookTimer, in timers: CookTimers) -> some View {
-        draggable(timer.id.uuidString) {
-            Text(timer.label)
-                .font(.headline)
-                .padding(DS.Space.sm)
-                .background(.regularMaterial, in: Capsule())
-        }
-        .dropDestination(for: String.self) { items, _ in
-            guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
-            withAnimation(.snappy(duration: 0.25)) { timers.move(id, to: timer.id) }
-            return true
-        }
     }
 }

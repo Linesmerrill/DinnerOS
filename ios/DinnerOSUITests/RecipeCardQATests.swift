@@ -1118,3 +1118,183 @@ final class RecipeCardQATests: XCTestCase {
         if back.waitForExistence(timeout: 5) { back.tap() }
     }
 }
+
+// MARK: The floating timer tray (issue 5)
+
+extension RecipeCardQATests {
+    private static let trayID = "cook.timerTray"
+    private static let trayCornerID = "cook.timerTray.corner"
+
+    /// Opens the card with `timers` already running (`QA_COOK_TIMERS`).
+    @MainActor
+    private func openCard(
+        _ recipe: QARecipeFixture, as own: QAOwnHousehold, timers: Int, keepCorner: Bool = false
+    ) -> XCUIApplication? {
+        var environment = ["QA_COOK_VIEW": "card", "QA_COOK_TIMERS": "\(timers)"]
+        if keepCorner { environment["QA_TIMER_TRAY"] = "keep" }
+        let app = launchSignedIn(as: own, environment: environment)
+        guard startCooking(recipe.name, in: app), openCard(in: app) else { return nil }
+        sleep(3)
+        return app
+    }
+
+    @MainActor
+    private func trayCorner(in app: XCUIApplication) -> String {
+        app.descendants(matching: .any)[Self.trayCornerID].firstMatch.label
+    }
+
+    @MainActor
+    private func timerButton(_ number: Int, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Timer \(number) timer")).firstMatch
+    }
+
+    /// The card's grid, its letters' size, and Step 1's text: what a timer must never change.
+    @MainActor
+    private func cardLayout(in app: XCUIApplication) -> (grid: CGRect, line: String, lineHeight: CGFloat, step: CGRect) {
+        let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
+        return (
+            app.descendants(matching: .any)[Self.gridID].firstMatch.frame, line.label, line.frame.height,
+            app.descendants(matching: .any)[Self.stepTextID(1)].firstMatch.frame
+        )
+    }
+
+    private static func same(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5 && abs(a.width - b.width) < 0.5
+            && abs(a.height - b.height) < 0.5
+    }
+
+    /// Timers float over the card (Merrill, Dec 11: each new timer pushed the card up and its
+    /// text shrank). With 0, 1, 3 and 25 timers the grid, its letters and Step 1's text are
+    /// where and how big they were; the tray stops growing at its cap and its list scrolls.
+    @MainActor
+    func testTimersNeverChangeTheCard() throws {
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("timertray", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        var none: (grid: CGRect, line: String, lineHeight: CGFloat, step: CGRect)?
+        for count in [0, 1, 3, 25] {
+            guard let app = openCard(recipe, as: own, timers: count) else {
+                problems.append("\(count) timers: the card didn’t open")
+                continue
+            }
+            let now = cardLayout(in: app)
+            let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+            print("QA-NOTE: \(count) timers: tray \(tray.exists ? "\(tray.frame)" : "none"), grid \(now.grid), \(now.line), Step 1 \(now.step)")
+            if now.grid.isEmpty { problems.append("\(count) timers: no grid to measure") }
+            if count == 0 {
+                none = now
+                if tray.exists { problems.append("With no timers there’s a tray") }
+            } else if let none {
+                if !tray.exists { problems.append("\(count) timers: no timer tray") }
+                if !timerButton(count, in: app).exists { problems.append("\(count) timers: timer \(count) isn’t in the tray") }
+                if !Self.same(now.grid, none.grid) {
+                    problems.append("\(count) timers moved the grid: \(none.grid) to \(now.grid)")
+                }
+                if now.line != none.line || abs(now.lineHeight - none.lineHeight) >= 0.5 {
+                    problems.append("\(count) timers changed the text size: \(none.line) to \(now.line)")
+                }
+                if !Self.same(now.step, none.step) {
+                    problems.append("\(count) timers moved Step 1’s text: \(none.step) to \(now.step)")
+                }
+            }
+            if count == 3 { snap(app, "Cooking › Recipe Card › 3 timers") }
+            if count == 25, tray.exists {
+                // Capped: about three timers, and never more than a third of the screen and a bit.
+                if tray.frame.height > 260 || tray.frame.height > app.frame.height * 0.4 {
+                    problems.append("With 25 timers the tray is \(Int(tray.frame.height)) points tall")
+                }
+                let last = timerButton(25, in: app)
+                func showsLast() -> Bool { tray.frame.contains(CGPoint(x: last.frame.midX, y: last.frame.midY)) }
+                if showsLast() { problems.append("The 25th timer shows without scrolling, so the tray didn’t cap") }
+                for _ in 0..<12 where !showsLast() { tray.swipeUp(velocity: .fast) }
+                if !showsLast() { problems.append("The tray’s list doesn’t scroll to the 25th timer") }
+                if trayCorner(in: app) != "bottomTrailing" {
+                    problems.append("Scrolling the timers moved the tray to \(trayCorner(in: app))")
+                }
+                snap(app, "Cooking › Recipe Card › 25 timers, scrolled to the last")
+                if !Self.same(cardLayout(in: app).grid, none?.grid ?? .zero) {
+                    problems.append("Scrolling the timers moved the grid")
+                }
+            }
+            app.terminate()
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+    }
+
+    /// Press, hold and drag the tray: it lands in each corner, a tap on a timer still opens its
+    /// controls, and the corner is kept after the app is opened again.
+    @MainActor
+    func testTheTimerTraySnapsToEachCornerAndKeepsIt() throws {
+        let recipe = QARecipeFixture.recipeCardPenne
+        let own = try ownHousehold("timertraycorners", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        guard let app = openCard(recipe, as: own, timers: 3) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+        guard tray.waitForExistence(timeout: 5) else {
+            XCTFail("No timer tray with 3 timers running")
+            return
+        }
+        if trayCorner(in: app) != "bottomTrailing" {
+            problems.append("The tray starts in “\(trayCorner(in: app))”, not the bottom right")
+        }
+        let before = cardLayout(in: app)
+        let targets: [(String, String, CGVector)] = [
+            ("topTrailing", "top right", CGVector(dx: 0.85, dy: 0.3)),
+            ("bottomLeading", "bottom left", CGVector(dx: 0.15, dy: 0.85)),
+            ("bottomTrailing", "bottom right", CGVector(dx: 0.85, dy: 0.85)),
+            ("topLeading", "top left", CGVector(dx: 0.15, dy: 0.3)),
+        ]
+        for (corner, name, spot) in targets {
+            // Held on the tray's edge, clear of the timers' own buttons.
+            let start = tray.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
+            start.press(forDuration: 0.8, thenDragTo: app.coordinate(withNormalizedOffset: spot))
+            sleep(2)
+            let landed = trayCorner(in: app)
+            print("QA-NOTE: dragged to the \(name): \(landed), tray \(tray.frame)")
+            if landed != corner { problems.append("Dragged to the \(name), the tray landed in “\(landed)”") }
+            // Letting go over a timer doesn't press it (build 148's QA: it opened, and gained
+            // minutes).
+            if app.buttons["Pause"].firstMatch.exists {
+                problems.append("Dragging the tray to the \(name) opened a timer’s controls")
+            }
+            let frame = tray.frame, screen = app.frame
+            if (frame.midX < screen.midX) != corner.contains("Leading") || (frame.midY < screen.midY) != corner.hasPrefix("top") {
+                problems.append("In the \(name), the tray is drawn at \(frame)")
+            }
+            snap(app, "Cooking › Recipe Card › timers in the \(name) corner")
+        }
+        let moved = cardLayout(in: app)
+        if !Self.same(moved.grid, before.grid) || moved.line != before.line {
+            problems.append("Moving the tray changed the card: \(before.grid) to \(moved.grid)")
+        }
+        // A tap on a timer still opens its controls, and folds them again.
+        let first = timerButton(1, in: app)
+        if first.waitForExistence(timeout: 3) {
+            first.tap()
+            if !app.buttons["Pause"].firstMatch.waitForExistence(timeout: 3) {
+                problems.append("Tapping a timer in the tray didn’t open its controls")
+            }
+            if trayCorner(in: app) != "topLeading" { problems.append("Tapping a timer moved the tray") }
+            first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            problems.append("No first timer to tap")
+        }
+        // Kept after the app is opened again.
+        app.terminate()
+        if let again = openCard(recipe, as: own, timers: 1, keepCorner: true) {
+            if trayCorner(in: again) != "topLeading" {
+                problems.append("Opened again, the tray is in “\(trayCorner(in: again))”, not the top left")
+            }
+        } else {
+            problems.append("The card didn’t open again after the relaunch")
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+    }
+}
