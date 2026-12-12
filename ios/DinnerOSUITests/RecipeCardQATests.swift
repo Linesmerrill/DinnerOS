@@ -1137,6 +1137,10 @@ extension RecipeCardQATests {
             add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
         sleep(2)
+        let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+        print(
+            "QA-NOTE: timers running: \(app.descendants(matching: .any)["qa.timerCount"].firstMatch.label), tray shown \(tray.exists)"
+        )
     }
 
     @MainActor

@@ -304,6 +304,7 @@ struct CookingView: View {
             }
             // In from the edge, where a tap isn't taken for the system's swipe.
             .padding(.leading, 40)
+            .qaMarker("qa.timerCount", label: "\(timers.timers.count)", isShown: true)
             .opacity(0.02)
         }
     }
