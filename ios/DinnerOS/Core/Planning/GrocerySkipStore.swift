@@ -59,6 +59,11 @@ final class GrocerySkipStore: GrocerySkipping {
     /// Incremented whenever the list restarts, so a slow response for an old household can't
     /// overwrite newer state.
     @ObservationIgnored private var generation = 0
+    /// Skips saved or resumed since the latest read began. That read may have been answered
+    /// before the server had them, so they're put back on top of it (a pull to refresh once
+    /// dropped a skip that was saved while it was out).
+    @ObservationIgnored private var savedSinceLoad: [GrocerySkip] = []
+    @ObservationIgnored private var resumedSinceLoad: Set<String> = []
 
     private static let logger = Logger(subsystem: "DinnerOS", category: "grocery-skips")
 
@@ -134,6 +139,8 @@ final class GrocerySkipStore: GrocerySkipping {
         guard let api, let householdID else { return }
         generation += 1
         let started = generation
+        savedSinceLoad = []
+        resumedSinceLoad = []
         if showingProgress || phase != .loaded {
             items = []
             phase = .loading
@@ -144,6 +151,8 @@ final class GrocerySkipStore: GrocerySkipping {
             }
             guard started == generation else { return }
             items = loaded
+            for resumed in resumedSinceLoad { items.removeAll { $0.id == resumed } }
+            for saved in savedSinceLoad { apply(saved) }
             refreshError = nil
             phase = .loaded
         } catch is CancellationError {
@@ -175,6 +184,8 @@ final class GrocerySkipStore: GrocerySkipping {
             }
             if target == self.householdID {
                 apply(stored)
+                savedSinceLoad.append(stored)
+                resumedSinceLoad.remove(stored.id)
                 changed()
             }
             Self.logger.info("Ingredient skipped")
@@ -197,6 +208,8 @@ final class GrocerySkipStore: GrocerySkipping {
             }
             if target == self.householdID {
                 items.removeAll { $0.id == skipID }
+                savedSinceLoad.removeAll { $0.id == skipID }
+                resumedSinceLoad.insert(skipID)
                 changed()
             }
             Self.logger.info("Ingredient resumed")

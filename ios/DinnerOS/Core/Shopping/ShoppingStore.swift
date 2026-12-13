@@ -99,6 +99,8 @@ final class ShoppingStore {
     /// The shown week's match.
     private(set) var proposalPhase: Phase = .idle
     private(set) var proposal: ShoppingProposal?
+    /// Changes the member just made, shown at once and until a match that includes them lands.
+    private(set) var holds: [ShoppingHold] = []
     /// Set when a reload failed while content stayed on screen.
     private(set) var refreshError: String?
     /// Package counts the member changed, by `ingredientKey` (line IDs change between matches).
@@ -458,6 +460,21 @@ final class ShoppingStore {
         await refreshOrderReminder()
     }
 
+    /// The match as the member sees it: `proposal` with their unsaved and just-saved changes on.
+    var shownProposal: ShoppingProposal? { proposal?.applying(holds) }
+
+    /// Shows a change before it's sent.
+    func addHold(_ hold: ShoppingHold) { holds.append(hold) }
+
+    /// The server has it. The hold stays until a match read after this point comes back.
+    func markSaved(_ id: UUID) {
+        guard let index = holds.firstIndex(where: { $0.id == id }) else { return }
+        holds[index].savedAt = proposalGeneration
+    }
+
+    /// The change failed, so the line goes back.
+    func dropHold(_ id: UUID) { holds.removeAll { $0.id == id } }
+
     /// Pull to refresh: content stays on screen until the responses arrive.
     func reload() async {
         await loadSetup(showingProgress: false)
@@ -484,6 +501,7 @@ final class ShoppingStore {
         proposalGeneration += 1
         week = newWeek
         proposal = nil
+        holds = []
         proposalPhase = .idle
         refreshError = nil
         packageOverrides = [:]
@@ -556,6 +574,8 @@ final class ShoppingStore {
             }
             guard started == (proposalGeneration, scope) else { return }
             proposal = loaded
+            // This match was read after those changes were saved, so it already has them.
+            holds.removeAll { hold in hold.savedAt.map { started.0 > $0 } ?? false }
             refreshError = nil
             proposalPhase = .loaded
             let readyKeys = Set(loaded.lines.map(\.ingredientKey))
@@ -1948,6 +1968,7 @@ final class ShoppingStore {
         needsSignIn = false
         proposalPhase = .idle
         proposal = nil
+        holds = []
         refreshError = nil
         packageOverrides = [:]
         prepGeneration += 1
