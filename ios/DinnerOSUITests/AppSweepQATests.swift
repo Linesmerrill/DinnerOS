@@ -64,7 +64,9 @@ final class AppSweepQATests: XCTestCase {
         let text = app.staticTexts[row].firstMatch
         if !Self.fullyInView(text, in: app) { reveal(text, in: app, maxSwipes: 12) }
         bringNearTop(text, in: app)
-        guard text.exists, Self.fullyInView(text, in: app) else {
+        // A short week's list can't lift its last row (the flour, on the upright iPad on Dec 13)
+        // above 70%: then the row counts once its whole cell, amount included, is clear.
+        guard text.exists, Self.fullyInView(text, in: app) || Self.rowWholeInView(text, in: app) else {
             problems.append("\(tab) (\(mode)): no \(row) row in view to show")
             return
         }
@@ -200,6 +202,18 @@ final class AppSweepQATests: XCTestCase {
         let blocking = covers + (tabBar.exists && !tabBar.frame.isEmpty ? [tabBar.frame] : [])
         return screen.contains(frame) && frame.minY > topEdge(app) - 1
             && !blocking.contains { $0.intersects(frame.insetBy(dx: 0, dy: 1)) }
+    }
+
+    /// Whether the list row holding `text` rests whole on the screen, its amount lines included,
+    /// clear of the bars and fades.
+    @MainActor
+    private static func rowWholeInView(_ text: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard text.exists, !text.frame.isEmpty else { return false }
+        let frame = text.frame
+        guard let row = app.cells.allElementsBoundByIndex.first(where: { $0.frame.contains(frame) }) else {
+            return false
+        }
+        return wholeInView(row, in: app)
     }
 
     /// Whether `element` sits in the top 70% of the screen, clear of a pinned bottom bar and the
