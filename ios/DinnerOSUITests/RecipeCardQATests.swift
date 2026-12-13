@@ -1520,7 +1520,7 @@ extension RecipeCardQATests {
     }
 
     /// The cooking guide covers both views, the floating timers and the Aa menu (issue 5): each
-    /// page's title is on the screen, and each page is shot.
+    /// page's title is on the screen, and each page after the welcome is shot.
     @MainActor
     func testTheCookingGuideCoversTheViewsAndTimers() throws {
         let recipe = QARecipeFixture.recipeCardPenne
@@ -1550,7 +1550,9 @@ extension RecipeCardQATests {
             let line = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             if !line.exists { problems.append("“\(title)” doesn’t say “\(words)”") }
             if !app.frame.contains(heading.frame) { problems.append("“\(title)” is off the screen at \(heading.frame)") }
-            snap(app, "Cooking › Guide › \(title)")
+            // The first page is the welcome screen ScreensQATests already keeps as "Cooking ›
+            // Welcome": a second shot of it is the same screen twice, which never publishes.
+            if index > 0 { snap(app, "Cooking › Guide › \(title)") }
             let next = app.buttons[index == pages.count - 1 ? "Start Cooking" : "Next"].firstMatch
             guard next.exists else {
                 problems.append("“\(title)” has no way on")
