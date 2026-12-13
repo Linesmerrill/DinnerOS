@@ -1232,64 +1232,78 @@ extension RecipeCardQATests {
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
 
-    /// Build 150 showed only two of three running timers on Merrill's iPad (Dec 12): the cap left
-    /// room for two and nothing said the rest scrolled. With 3, 4 and 25 timers, in each corner,
-    /// the tray holds every timer, 3 show without scrolling, and scrolling reaches the last (and,
-    /// with 4, each one). Runs light or dark and on whichever device the matrix gives it.
+    /// Issue 5: with 3, 4 and 25 timers running, in each corner, the tray holds every timer,
+    /// three show whole without scrolling, and scrolling reaches the last. Runs light or dark and
+    /// on whichever device the matrix gives it.
     @MainActor
-    func testEveryRunningTimerIsReachableInEachCorner() throws {
+    func testThreeRunningTimersShowInEachCorner() throws { checkTimersReachable(3) }
+
+    @MainActor
+    func testFourRunningTimersScrollInEachCorner() throws { checkTimersReachable(4) }
+
+    @MainActor
+    func testTwentyFiveRunningTimersScrollToTheLast() throws { checkTimersReachable(25) }
+
+    /// `count` timers running (issue 5): the tray holds them all in each corner, three show
+    /// whole without scrolling (or all, if fewer), and scrolling reaches the last. One launch per
+    /// count, so each test stays well inside the 10-minute limit.
+    @MainActor
+    private func checkTimersReachable(_ count: Int) {
         let recipe = QARecipeFixture.recipeCardPenne
-        let own = try ownHousehold("timertrayreach", recipe: "") { own in
+        guard let own = try? ownHousehold("timertrayreach\(count)", recipe: "", setup: { own in
             _ = try await own.importRecipe(recipe)
+        }) else {
+            XCTFail("Couldn’t set up the household")
+            return
         }
         var problems: [String] = []
+        func note(_ problem: String) {
+            print("QA-NOTE: \(problem)")
+            problems.append(problem)
+        }
         let corners: [(String, String, CGVector)] = [
             ("bottomTrailing", "bottom right", CGVector(dx: 0.85, dy: 0.85)),
             ("topTrailing", "top right", CGVector(dx: 0.85, dy: 0.3)),
             ("topLeading", "top left", CGVector(dx: 0.15, dy: 0.3)),
             ("bottomLeading", "bottom left", CGVector(dx: 0.15, dy: 0.85)),
         ]
-        for count in [3, 4, 25] {
-            guard let app = openCard(recipe, as: own, timers: count) else {
-                problems.append("\(count) timers: the card didn’t open")
-                continue
-            }
-            let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
-            guard tray.waitForExistence(timeout: 5) else {
-                problems.append("\(count) timers: no timer tray")
-                app.terminate()
-                continue
-            }
-            func inTray(_ n: Int) -> Bool {
-                let button = timerButton(n, in: app)
-                return button.exists && tray.frame.contains(CGPoint(x: button.frame.midX, y: button.frame.midY))
-            }
-            func reach(_ n: Int) -> Bool {
-                for _ in 0..<14 where !inTray(n) { tray.swipeUp(velocity: .default) }
-                for _ in 0..<14 where !inTray(n) { tray.swipeDown(velocity: .default) }
-                return inTray(n)
-            }
-            for (index, (corner, name, spot)) in corners.enumerated() {
-                if index > 0 {
-                    let start = tray.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
-                    start.press(forDuration: 0.8, thenDragTo: app.coordinate(withNormalizedOffset: spot))
-                    sleep(2)
-                }
-                let here = "\(count) timers, \(name)"
-                if trayCorner(in: app) != corner { problems.append("\(here): the tray is in “\(trayCorner(in: app))”") }
-                let pills = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").count
-                if pills != count { problems.append("\(here): the tray holds \(pills) timers") }
-                // Whole timers shown without scrolling: three, or all there are if fewer.
-                let shown = (1...count).filter(inTray).count
-                if shown < min(count, 3) { problems.append("\(here): only \(shown) timers show without scrolling") }
-                if count == 3, shown != 3 { problems.append("\(here): \(shown) of 3 timers show") }
-                for n in count <= 4 ? Array(1...count) : [count] where !reach(n) {
-                    problems.append("\(here): scrolling never reaches timer \(n)")
-                }
-                for _ in 0..<14 where inTray(1) == false { tray.swipeDown(velocity: .default) }
-            }
-            app.terminate()
+        guard let app = openCard(recipe, as: own, timers: count) else {
+            XCTFail("\(count) timers: the card didn’t open")
+            return
         }
+        let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+        guard tray.waitForExistence(timeout: 5) else {
+            XCTFail("\(count) timers: no timer tray")
+            app.terminate()
+            return
+        }
+        func inTray(_ n: Int) -> Bool {
+            let button = timerButton(n, in: app)
+            return button.exists && tray.frame.contains(button.frame.insetBy(dx: 1, dy: 1))
+        }
+        // Soonest first: timer 1 is at the top, the last at the bottom.
+        func reachLast() -> Bool {
+            for _ in 0..<12 where !inTray(count) { tray.swipeUp(velocity: .fast) }
+            let reached = inTray(count)
+            for _ in 0..<12 where !inTray(1) { tray.swipeDown(velocity: .fast) }
+            return reached
+        }
+        for (index, (corner, name, spot)) in corners.enumerated() {
+            if index > 0 {
+                let start = tray.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
+                start.press(forDuration: 0.8, thenDragTo: app.coordinate(withNormalizedOffset: spot))
+                sleep(2)
+            }
+            let here = "\(count) timers, \(name)"
+            if trayCorner(in: app) != corner { note("\(here): the tray is in “\(trayCorner(in: app))”") }
+            let pills = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").count
+            if pills != count { note("\(here): the tray holds \(pills) timers") }
+            let shown = (1...min(count, 4)).filter(inTray).count
+            if shown != min(count, 3) { note("\(here): \(shown) timers show whole without scrolling, not \(min(count, 3))") }
+            if index == 0 { snap(app, "Cooking › Recipe Card › \(count) running timers") }
+            if count > 3, !reachLast() { note("\(here): scrolling never reaches timer \(count)") }
+        }
+        app.terminate()
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
 
@@ -1319,6 +1333,15 @@ extension RecipeCardQATests {
             let link = app.links.matching(NSPredicate(
                 format: "identifier BEGINSWITH %@", "dinneros-timer://start?step=\(step)&low=\(minutes * 60)&")).firstMatch
             guard link.waitForExistence(timeout: 5) else { return false }
+            // On a small phone the tray can sit over the time: drag it to the other half of the
+            // screen, as a cook would.
+            if tray.exists, tray.frame.intersects(link.frame) {
+                let up = link.frame.midY > app.frame.midY
+                tray.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).press(
+                    forDuration: 0.8,
+                    thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: up ? 0.3 : 0.85)))
+                sleep(2)
+            }
             link.tap()
             let start = app.buttons["Start Timer"].firstMatch
             guard start.waitForExistence(timeout: 5) else { return false }
