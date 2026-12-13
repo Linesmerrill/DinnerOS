@@ -552,6 +552,10 @@ private struct ShopWeekList: View {
                     Text(
                         "Items you already have at home, or already checked off on your grocery list, won’t be added to your \(shopping.providerName) cart."
                     )
+                    // Read by its lines like the other footers, so the fade rests between them
+                    // instead of hiding all three behind a 100-point blank band (build 152's
+                    // matrix, the Duo at the end of the list).
+                    .dsRestText(.lines, font: .footnote)
                 }
             }
         }

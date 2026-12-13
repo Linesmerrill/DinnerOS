@@ -75,6 +75,24 @@ final class AppSweepQATests: XCTestCase {
         let name = "\(tab) › scrolled to \(short) (\(mode))"
         problems += Self.headerShowsNothingBehind(app, image: shot.image, tab: tab, screen: name)
         keep(shot, "\(tab) › scrolled to \(short) (\(mode))", showing: [row])
+        if tab == "Shop" { checkListEnd(app, tab: tab, mode: mode) }
+    }
+
+    /// At the end of the list the fade rests between the last footer's lines, with no blank band
+    /// above the bar: the Skipped Items footer was read whole and hid all three lines behind
+    /// 100 points of nothing on the Duo (build 152's matrix, the Sunday the flour came last).
+    /// Checked with no shot kept, so the published set doesn't change.
+    @MainActor
+    private func checkListEnd(_ app: XCUIApplication, tab: String, mode: String) {
+        for _ in 0..<12 {
+            let before = app.screenshot().pngRepresentation
+            app.swipeUp()
+            sleep(1)
+            if app.screenshot().pngRepresentation == before { break }
+        }
+        sleep(1)
+        guard let covers = FadeQAChecks.covers(app) else { return }
+        problems += FadeQAChecks.solidBandProblems(covers, screen: "\(tab) at the end of the list (\(mode))")
     }
 
     /// With the list scrolled under it, the tab's header beside its title is one plain color:
