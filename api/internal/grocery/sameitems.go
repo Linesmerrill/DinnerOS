@@ -151,23 +151,45 @@ func (s SameItems) Skips(rules SkipRules) SkipRules {
 	if len(s) == 0 {
 		return rules
 	}
-	out := SkipRules{Ingredients: maps.Clone(rules.Ingredients), Recipes: map[string]map[string]bool{}}
+	out := SkipRules{
+		Ingredients:   maps.Clone(rules.Ingredients),
+		Recipes:       map[string]map[string]bool{},
+		Have:          maps.Clone(rules.Have),
+		MealsThisWeek: map[string]map[string]bool{},
+	}
 	if out.Ingredients == nil {
 		out.Ingredients = SkipSet{}
 	}
+	if out.Have == nil {
+		out.Have = map[string]bool{}
+	}
 	for id, keys := range rules.Recipes {
 		out.Recipes[id] = maps.Clone(keys)
+	}
+	// Week skips made for one meal ("Already have" on a meal's line, or "Yes,
+	// I have them") must survive too, or the list built right after the save
+	// puts every line back (GitHub #16, build 156).
+	for id, keys := range rules.MealsThisWeek {
+		out.MealsThisWeek[id] = maps.Clone(keys)
 	}
 	for _, link := range s {
 		for _, k := range link.VariantKeys {
 			if scope, ok := rules.Ingredients[k]; ok {
 				if current, has := out.Ingredients[link.KeptKey]; !has || scope.Outranks(current) {
 					out.Ingredients[link.KeptKey] = scope
+					out.Have[link.KeptKey] = rules.Have[k]
 				}
 			}
 			for _, keys := range out.Recipes {
 				if keys[k] {
 					keys[link.KeptKey] = true
+				}
+			}
+			for _, keys := range out.MealsThisWeek {
+				if have, ok := keys[k]; ok {
+					if _, own := keys[link.KeptKey]; !own {
+						keys[link.KeptKey] = have
+					}
 				}
 			}
 		}

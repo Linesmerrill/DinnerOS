@@ -182,3 +182,27 @@ func TestSameItemsLeftOutCoversBothNames(t *testing.T) {
 		t.Errorf("no links = %+v", got)
 	}
 }
+
+// GitHub #16: with any same-item link in the household, "Already have" week
+// skips made for one meal, and the have flag of household-wide week skips,
+// were dropped, so the list read right after the save showed every line again.
+func TestSameItemsSkipsKeepMealWeekSkipsAndHave(t *testing.T) {
+	rules := SkipRules{
+		Ingredients:   SkipSet{"ing-lime": SkipThisWeek, "ing-cp": SkipThisWeek},
+		Have:          map[string]bool{"ing-lime": true, "ing-cp": true},
+		MealsThisWeek: map[string]map[string]bool{"r-bowls": {"ing-ginger": true, "ing-cp": true}},
+	}
+	got := chipotle.Skips(rules)
+	if have, ok := got.SkipInMealThisWeek("r-bowls", "ing-ginger"); !ok || !have {
+		t.Errorf("SkipInMealThisWeek(ginger) = %v, %v; want the meal's Already have kept", have, ok)
+	}
+	if have, ok := got.SkipInMealThisWeek("r-bowls", "ing-ccp"); !ok || !have {
+		t.Errorf("SkipInMealThisWeek(kept) = %v, %v; want the variant's meal skip to cover the kept name", have, ok)
+	}
+	if !got.SkipHave("ing-lime") || !got.SkipHave("ing-ccp") {
+		t.Error("Already have flag lost for a household-wide week skip")
+	}
+	if _, ok := rules.MealsThisWeek["r-bowls"]["ing-ccp"]; ok {
+		t.Error("Skips changed its input")
+	}
+}
