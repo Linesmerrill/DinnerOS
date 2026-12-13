@@ -15,6 +15,21 @@ struct DSMenuPopoverTests {
         #expect(DSMenuPlacement.top(anchor: button, topInset: 0) == 98 + DS.Space.s)
     }
 
+    /// A 60-character meal name made the card as wide as its one-line row and ran it off the
+    /// leading edge (issue 13). The card is never wider than the room left of its trailing edge.
+    @Test func aLongRowNeverWidensTheCardPastItsRoom() {
+        let room = DSMenuPlacement.maxWidth(trailingEdge: 382, leadingInset: 0)
+        #expect(room == 382 - DS.Space.s)
+        #expect(DSMenuPlacement.cardWidth(ideal: 900, proposed: nil, maxWidth: room) == room)
+        #expect(DSMenuPlacement.cardWidth(ideal: 900, proposed: 1000, maxWidth: room) == room)
+        #expect(DSMenuPlacement.cardWidth(ideal: 900, proposed: 200, maxWidth: room) == 200)
+        // Short rows keep the card as narrow as they are.
+        #expect(DSMenuPlacement.cardWidth(ideal: 260, proposed: nil, maxWidth: room) == 260)
+        // The card's left edge (trailing edge less its width) stays at or past the leading inset.
+        let width = DSMenuPlacement.cardWidth(ideal: 900, proposed: nil, maxWidth: room)
+        #expect(382 - width >= DS.Space.s)
+    }
+
     @Test func theCardNeverCrossesTheDuoButtonRail() {
         // The cover screen's frame is 382 wide, and the More button sits in the 84-point rail
         // beyond it (the frame still reports the rail as a trailing inset). The card stops at
