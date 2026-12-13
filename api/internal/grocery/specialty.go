@@ -125,6 +125,9 @@ type Component struct {
 	// Quantity is nil for "to taste".
 	Quantity *ingredients.Quantity
 	Unit     string
+	// Optional is an ingredient the dish doesn't need. It is dropped when the
+	// recipe already lists it, and otherwise listed as a nice to have.
+	Optional bool
 }
 
 // BatchStock is the pantry's batch item.
@@ -346,6 +349,11 @@ func storeLines(line Line, spec *Specialty, choice *Choice) []Line {
 	}
 	lines := make([]Line, 0, len(choice.Components))
 	for _, c := range choice.Components {
+		// An optional ingredient never sends anyone to the store, whether or
+		// not the recipe already lists it.
+		if c.Optional {
+			continue
+		}
 		lines = append(lines, componentLine(c, ratio, ratio != nil, via))
 	}
 	return lines

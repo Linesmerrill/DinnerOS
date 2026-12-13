@@ -407,3 +407,40 @@ func TestSeedStoreBoughtCondimentsHaveNoBatch(t *testing.T) {
 		}
 	}
 }
+
+// The roux concentrate is butter and flour in the pan. Cheese is never part
+// of it, and grated Parmesan is only a nice to have.
+func TestRouxConcentrateIsButterAndFlour(t *testing.T) {
+	seed, err := LoadSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sp := range seed.Specialties {
+		if sp.ID != "cheese-roux-concentrate" {
+			continue
+		}
+		o, ok := sp.option(sp.DefaultOptionID)
+		if !ok || o.Name != "Butter and flour roux" {
+			t.Fatalf("default option = %+v, want Butter and flour roux", o)
+		}
+		var required, optional []string
+		for _, c := range o.Ingredients {
+			if strings.Contains(strings.ToLower(c.Name), "cheddar") {
+				t.Errorf("%s must not be in the roux", c.Name)
+			}
+			if c.Optional {
+				optional = append(optional, c.Name)
+			} else {
+				required = append(required, c.Name+" "+c.Quantity+" "+c.Unit)
+			}
+		}
+		if want := []string{"Butter 1 tsp", "All-Purpose Flour 1 tsp"}; !slices.Equal(required, want) {
+			t.Errorf("required = %v, want %v", required, want)
+		}
+		if want := []string{"Grated Parmesan Cheese"}; !slices.Equal(optional, want) {
+			t.Errorf("optional = %v, want %v", optional, want)
+		}
+		return
+	}
+	t.Fatal("seed is missing cheese-roux-concentrate")
+}

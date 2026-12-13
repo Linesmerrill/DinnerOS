@@ -807,7 +807,7 @@ func (s *Service) grocerySpecialty(sp Specialty, householdOptions []Option, reso
 	}
 	for _, c := range o.Ingredients {
 		key := ingredients.NormalizeName(c.Name)
-		comp := grocery.Component{IngredientKey: pantry.UnresolvedKeyPrefix + key, Name: c.Name, Category: c.Category, Unit: c.Unit}
+		comp := grocery.Component{IngredientKey: pantry.UnresolvedKeyPrefix + key, Name: c.Name, Category: c.Category, Unit: c.Unit, Optional: c.Optional}
 		if ing, ok := catalog[key]; ok {
 			comp.IngredientKey = ing.ID
 			if ing.CategoryConfident || comp.Category == "" {

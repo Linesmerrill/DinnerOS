@@ -62,6 +62,7 @@ type seedComponent struct {
 	Quantity string `json:"quantity"`
 	Unit     string `json:"unit"`
 	Category string `json:"category"`
+	Optional bool   `json:"optional"`
 }
 
 type seedOption struct {

@@ -824,13 +824,13 @@
         {
           "id": "cheese-roux-concentrate.store",
           "type": "store_alternative",
-          "name": "Butter, flour, and cheddar",
-          "notes": "Melt the butter, stir in the flour for a minute, then whisk in the recipe's milk and the cheese.",
+          "name": "Butter and flour roux",
+          "notes": "Melt the butter, stir in the flour for about a minute until it smells toasty, then whisk in the recipe's liquid a little at a time.",
           "per": { "quantity": "1", "unit": "tbsp" },
           "ingredients": [
             { "name": "Butter", "quantity": "1", "unit": "tsp" },
             { "name": "All-Purpose Flour", "quantity": "1", "unit": "tsp" },
-            { "name": "Shredded Cheddar Cheese", "quantity": "1/4", "unit": "oz" }
+            { "name": "Grated Parmesan Cheese", "quantity": "1", "unit": "tsp", "optional": true }
           ]
         }
       ]

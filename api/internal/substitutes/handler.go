@@ -418,7 +418,7 @@ func (req OptionRequest) input() OptionInput {
 		in.Yield = &Measure{Quantity: req.Yield.Quantity, Unit: req.Yield.Unit}
 	}
 	for _, c := range req.Ingredients {
-		in.Ingredients = append(in.Ingredients, Component(c))
+		in.Ingredients = append(in.Ingredients, Component{Name: c.Name, Quantity: c.Quantity, Unit: c.Unit, Category: c.Category})
 	}
 	return in
 }
