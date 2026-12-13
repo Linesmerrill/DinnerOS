@@ -1293,6 +1293,60 @@ extension RecipeCardQATests {
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
 
+    /// Build 150 on Merrill's iPhone: three timers tapped, two shown (issue 5). A timer was reused
+    /// by its name, and real timers are named from the step: two steps cooking the pasta, or two
+    /// times in one step, became one. Taps real times on the card, no seeded timers: every
+    /// tapped time is its own timer, the same time tapped again gives back its timer, and three
+    /// show whole with no scrolling.
+    @MainActor
+    func testEveryTappedTimeIsItsOwnTimer() throws {
+        let recipe = QARecipeFixture.timerTwins
+        let own = try ownHousehold("timertwins", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        guard let app = openCard(recipe, as: own, timers: 0) else {
+            XCTFail("The card didn’t open")
+            return
+        }
+        var problems: [String] = []
+        let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+        func pills() -> Int { app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").count }
+        func tapTime(_ words: String) -> Bool {
+            let link = app.links.matching(NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "dinneros-timer", words)).firstMatch
+            guard link.waitForExistence(timeout: 5) else { return false }
+            link.tap()
+            let start = app.buttons["Start Timer"].firstMatch
+            guard start.waitForExistence(timeout: 5) else { return false }
+            start.tap()
+            _ = waitGone(start, timeout: 5)
+            sleep(1)
+            return true
+        }
+        // Pasta in step 1, pasta in step 2, and step 3's first time: two share the name "Pasta".
+        for (words, expected) in [("8 minutes", 1), ("2 minutes", 2), ("3 minutes", 3)] {
+            if !tapTime(words) { problems.append("Couldn’t start the “\(words)” timer") }
+            if pills() != expected { problems.append("After “\(words)” the tray holds \(pills()) timers, not \(expected)") }
+        }
+        print("QA-NOTE: timers \(app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex.map(\.label))")
+        let shown = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex
+            .filter { tray.frame.contains($0.frame.insetBy(dx: 1, dy: 1)) }.count
+        if shown != 3 { problems.append("\(shown) of 3 timers show whole without scrolling, tray at \(tray.frame)") }
+        snap(app, "Cooking › Recipe Card › three tapped timers")
+        // Step 3's second time: the same step, its own timer.
+        if !tapTime("4 minutes") { problems.append("Couldn’t start the “4 minutes” timer") }
+        if pills() != 4 { problems.append("Two times in one step: the tray holds \(pills()) timers, not 4") }
+        snap(app, "Cooking › Recipe Card › four tapped timers")
+        // The pasta's first time again: its timer, not a fifth.
+        if !tapTime("8 minutes") {
+            // A running timer's time may give it back without asking how long; nothing to start.
+            dismissPopover(app)
+        }
+        if pills() != 4 { problems.append("The same time tapped again: the tray holds \(pills()) timers, not 4") }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        app.terminate()
+    }
+
     /// Merrill's build 148 review: timers of uneven widths, unevenly spaced. Each is as wide as
     /// the others, and the gaps between them match.
     @MainActor
