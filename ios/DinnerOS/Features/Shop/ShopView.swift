@@ -884,14 +884,20 @@ private struct ShopWeekList: View {
 
     @MainActor
     private static func withTimeout(seconds: Double, _ body: @escaping @MainActor () async throws -> Void) async throws {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in try await body() }
-            group.addTask {
-                try await Task.sleep(for: .seconds(seconds))
-                throw ChangeTimedOut()
-            }
-            defer { group.cancelAll() }
-            _ = try await group.next()
+        var timedOut = false
+        let work = Task { @MainActor in try await body() }
+        let timer = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            timedOut = true
+            work.cancel()
+        }
+        defer { timer.cancel() }
+        do {
+            try await work.value
+        } catch {
+            if timedOut { throw ChangeTimedOut() }
+            throw error
         }
     }
 
