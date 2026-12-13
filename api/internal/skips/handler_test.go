@@ -243,3 +243,65 @@ func TestHandlerKeepsSkipsInTheirHousehold(t *testing.T) {
 		t.Errorf("DELETE across households = %d, want 404", rec.Code)
 	}
 }
+
+// A "have it" written for a meal's week comes straight back from the list, for the same week,
+// and still applies to that week's grocery list after the list is read again (a pull to
+// refresh). Writing it twice, as a retry would, never stacks a second one.
+func TestHandlerHaveItRoundTripsForTheSameWeek(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTestService(t, nil)
+	router := chi.NewRouter()
+	router.Use(httpx.LimitBody(1 << 20))
+	router.Route("/api/v1", NewHandler(HandlerOptions{
+		Service: svc, Authorizer: testAuthorizer, Tokens: fakeTokens{},
+	}).Mount)
+
+	const week = "2026-W50"
+	bodies := []string{
+		`{"ingredientKey":"name:carrot","name":"Carrots","scope":"week","week":"` + week + `","recipeId":"` + testRecipe + `","reason":"have"}`,
+		`{"ingredientKey":"name:onion","name":"Onion","scope":"week","week":"` + week + `","reason":"have"}`,
+	}
+	for _, body := range bodies {
+		// Twice: the second write replaces the first.
+		for range 2 {
+			rec := do(t, router, http.MethodPost, skipsPath(hhAda), body, userAda)
+			if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+				t.Fatalf("POST = %d: %s", rec.Code, rec.Body)
+			}
+		}
+	}
+
+	// Read the list more than once, as a refresh does: it must not change.
+	for range 2 {
+		rec := do(t, router, http.MethodGet, skipsPath(hhAda), "", userAda)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET = %d: %s", rec.Code, rec.Body)
+		}
+		var list SkipListResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Items) != 2 {
+			t.Fatalf("list has %d skips, want 2: %s", len(list.Items), rec.Body)
+		}
+		for _, item := range list.Items {
+			if item.Week == nil || *item.Week != week || item.Reason != "have" || item.Text != "Already have" {
+				t.Errorf("listed skip = %+v, want the week's have-it", item)
+			}
+		}
+	}
+
+	rules, err := svc.GrocerySkips(ctx, testHousehold, week)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if have, ok := rules.SkipInMealThisWeek(testRecipe, "name:carrot"); !ok || !have {
+		t.Error("the meal's carrots must still be held back that week")
+	}
+	if !rules.SkipHave("name:onion") {
+		t.Error("the onion must still be held back that week")
+	}
+	if next, _ := svc.GrocerySkips(ctx, testHousehold, "2026-W51"); len(next.MealsThisWeek) != 0 || next.SkipHave("name:onion") {
+		t.Error("the have-it must not leak into another week")
+	}
+}
