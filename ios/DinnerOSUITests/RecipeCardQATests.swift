@@ -1333,8 +1333,8 @@ extension RecipeCardQATests {
             if pills() != expected { problems.append("After “\(words)” the tray holds \(pills()) timers, not \(expected)") }
         }
         print("QA-NOTE: timers \(app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex.map(\.label))")
-        let shown = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex
-            .filter { tray.frame.contains($0.frame.insetBy(dx: 1, dy: 1)) }.count
+        let shown = !tray.exists ? 0 : app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer")
+            .allElementsBoundByIndex.filter { tray.frame.contains($0.frame.insetBy(dx: 1, dy: 1)) }.count
         if shown != 3 { problems.append("\(shown) of 3 timers show whole without scrolling, tray at \(tray.frame)") }
         snap(app, "Cooking › Recipe Card › three tapped timers")
         // Step 3's second time: the same step, its own timer.
