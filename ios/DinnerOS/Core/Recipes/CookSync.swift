@@ -80,24 +80,47 @@ extension RecipesAPI {
     }
 }
 
+/// Where a cooking screen's changes go and the kitchen's state comes from: the API, or a test's
+/// own server.
+protocol CookSyncServer: AnyObject {
+    func cookSession(recipeID: String, date: String) async throws -> CookSyncState
+    func applyCookOps(recipeID: String, date: String, ops: [CookSyncOp]) async throws -> CookSyncState
+}
+
+extension RecipeLibrary: CookSyncServer {}
+
 /// Keeps a cooking screen in step with the household's other devices: sends each change as it
 /// happens, and while the screen is open, checks every few seconds for everyone else's.
 /// Offline, changes wait and go when the connection comes back.
 @MainActor
 final class CookSync {
-    private let library: RecipeLibrary
+    private let server: any CookSyncServer
     private let session: CookSession
     private let timers: CookTimers
     private var queue: [(recipe: String, op: CookSyncOp)] = []
     private var sending = false
+    /// Sends started so far: a pull that began before the latest one carries the kitchen as it
+    /// was before that change, so it's not used.
+    private var sends = 0
     private var polling: Task<Void, Never>?
     private let date: String
+    private let pollEvery: Duration
+    private let retryAfter: Duration
     private static let logger = Logger(subsystem: "com.linesmerrill.dinneros", category: "cook-sync")
 
-    init(library: RecipeLibrary, session: CookSession, timers: CookTimers, now: Date = .now) {
-        self.library = library
+    convenience init(library: RecipeLibrary, session: CookSession, timers: CookTimers, now: Date = .now) {
+        self.init(server: library, session: session, timers: timers, now: now)
+    }
+
+    init(
+        server: any CookSyncServer, session: CookSession, timers: CookTimers, now: Date = .now,
+        pollEvery: Duration = .seconds(3), retryAfter: Duration = .seconds(3)
+    ) {
+        self.server = server
         self.session = session
         self.timers = timers
+        self.pollEvery = pollEvery
+        self.retryAfter = retryAfter
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
@@ -111,10 +134,11 @@ final class CookSync {
     func follow(recipe: String) {
         timers.recipe = recipe
         polling?.cancel()
+        let every = pollEvery
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.pull(recipe: recipe)
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                do { try await Task.sleep(for: every) } catch { return }
             }
         }
     }
@@ -124,33 +148,57 @@ final class CookSync {
         polling = nil
     }
 
+    /// Changes not yet on the server (for the tests).
+    var pending: Int { queue.count }
+
     private func enqueue(_ ops: [CookSyncOp], recipe: String) {
         queue += ops.map { (recipe, $0) }
         Task { await flush() }
     }
 
+    /// Sends what's waiting, oldest first, until nothing is: a change made during a send goes
+    /// right after it. It used to wait for the next change, since the send still in progress
+    /// turned the follow-up away, and the kitchen stopped updating in the meantime.
     private func flush() async {
-        guard !sending, let first = queue.first else { return }
+        guard !sending else { return }
         sending = true
         defer { sending = false }
-        let recipe = first.recipe
-        let batch = queue.prefix { $0.recipe == recipe }.map(\.op)
-        do {
-            let state = try await library.applyCookOps(recipeID: recipe, date: date, ops: Array(batch))
-            queue.removeFirst(batch.count)
-            if queue.isEmpty { apply(state, recipe: recipe) }
-        } catch {
-            // Offline or the server is asleep: keep the changes and try again shortly.
-            Self.logger.notice("Cook sync send failed; retrying")
-            try? await Task.sleep(for: .seconds(3))
+        while let first = queue.first {
+            let recipe = first.recipe
+            let batch = queue.prefix { $0.recipe == recipe }.map(\.op)
+            sends += 1
+            do {
+                let state = try await server.applyCookOps(recipeID: recipe, date: date, ops: Array(batch))
+                queue.removeFirst(batch.count)
+                timers.confirm(state.timers)
+                if queue.isEmpty { apply(state, recipe: recipe) }
+            } catch let error as APIError where Self.isRejected(error) {
+                // The server won't take it, however often it's sent: drop it so the rest still
+                // goes. A timer it started stays on this device.
+                Self.logger.error("Cook sync change rejected: \(error.code ?? "", privacy: .public)")
+                queue.removeFirst(batch.count)
+            } catch {
+                // Offline or the server is asleep: keep the changes and try again shortly.
+                Self.logger.notice("Cook sync send failed; retrying")
+                do { try await Task.sleep(for: retryAfter) } catch { return }
+            }
         }
-        if !queue.isEmpty { await flush() }
+    }
+
+    /// A 4xx the server means: the change itself is wrong. Signing in again (401), a timeout, or
+    /// too many requests can still go through later.
+    static func isRejected(_ error: APIError) -> Bool {
+        guard let status = error.status else { return false }
+        return (400..<500).contains(status) && ![401, 408, 429].contains(status)
     }
 
     private func pull(recipe: String) async {
         // A change of ours still on its way wins over what the server says right now.
         guard queue.isEmpty, !sending else { return }
-        guard let state = try? await library.cookSession(recipeID: recipe, date: date), queue.isEmpty else { return }
+        let sendsBefore = sends
+        guard let state = try? await server.cookSession(recipeID: recipe, date: date) else { return }
+        // Something was sent while this was on its way: the answer is older than that change.
+        guard queue.isEmpty, !sending, sends == sendsBefore else { return }
         apply(state, recipe: recipe)
     }
 
