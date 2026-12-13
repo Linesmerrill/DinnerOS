@@ -442,3 +442,49 @@ func TestApplySpecialtiesRejectsBadInput(t *testing.T) {
 		t.Errorf("no specialties = %+v, %+v, %v", out, plans, err)
 	}
 }
+
+// The roux breaks into butter and flour only. Parmesan is optional, so it is
+// never listed, with or without Parmesan already in the recipe.
+func TestApplySpecialtiesRouxIsButterAndFlour(t *testing.T) {
+	const keyRoux = "ing-roux"
+	roux := &Specialty{
+		ID: "cheese-roux-concentrate", Key: "cheese roux concentrate", Name: "Cheese Roux Concentrate",
+		UnitSizes: []UnitSize{{Unit: "count", Quantity: *pq("3"), SizeUnit: "tbsp"}},
+		Choice: &Choice{
+			Type: ChoiceStoreAlternative, OptionID: "cheese-roux-concentrate.store", OptionName: "Butter and flour roux",
+			Per: Measure{Quantity: *pq("1"), Unit: "tbsp"},
+			Components: []Component{
+				{IngredientKey: "ing-butter", Name: "Butter", Category: "dairy-eggs", Quantity: pq("1"), Unit: "tsp"},
+				{IngredientKey: "ing-flour", Name: "All-Purpose Flour", Category: "baking", Quantity: pq("1"), Unit: "tsp"},
+				{IngredientKey: "ing-parmesan", Name: "Grated Parmesan Cheese", Category: "dairy-eggs", Quantity: pq("1"), Unit: "tsp", Optional: true},
+			},
+		},
+	}
+	for name, extra := range map[string][]Line{
+		"recipe without Parmesan": nil,
+		"recipe with Parmesan":    {sline("ing-parmesan", "Grated Parmesan Cheese", "1/4", "cup")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := append([]Line{sline(keyRoux, "Cheese Roux Concentrate", "1", "count")}, extra...)
+			selections := []RecipeSelection{{RecipeID: "a", RecipeName: "Pasta", RecipeServings: 2, TargetServings: 2, Lines: lines}}
+			out, _, err := ApplySpecialties(selections, Specialties{keyRoux: roux})
+			if err != nil {
+				t.Fatal(err)
+			}
+			items := itemsByName(t, out, nil)
+			for name, want := range map[string]string{"Butter": "3 tsp", "All-Purpose Flour": "3 tsp"} {
+				it := items[name]
+				if len(it.Amounts) == 0 || it.Amounts[0].Quantity.String()+" "+it.Amounts[0].Unit.Code != want {
+					t.Errorf("%s = %v, want %s", name, amountStrings(it), want)
+				}
+			}
+			if _, ok := items["Shredded Cheddar Cheese"]; ok {
+				t.Error("cheddar must not be listed")
+			}
+			// Only the recipe's own Parmesan may show, never the roux's.
+			if it, ok := items["Grated Parmesan Cheese"]; ok != (len(extra) > 0) || (ok && len(it.Via) != 0) {
+				t.Errorf("Parmesan = %+v (listed %v), want only the recipe's own line", it, ok)
+			}
+		})
+	}
+}

@@ -105,6 +105,7 @@ type componentDoc struct {
 	QuantityValue *float64 `bson:"quantityValue,omitempty"`
 	Unit          string   `bson:"unit,omitempty"`
 	Category      string   `bson:"category,omitempty"`
+	Optional      bool     `bson:"optional,omitempty"`
 }
 
 // optionBody is the content shared by curated and household options.
@@ -208,7 +209,7 @@ func newOptionBody(o Option) optionBody {
 		Steps: o.Steps, ShelfLifeDays: o.ShelfLifeDays, Ingredients: make([]componentDoc, 0, len(o.Ingredients)),
 	}
 	for _, c := range o.Ingredients {
-		d := componentDoc{Name: c.Name, Quantity: c.Quantity, Unit: c.Unit, Category: c.Category}
+		d := componentDoc{Name: c.Name, Quantity: c.Quantity, Unit: c.Unit, Category: c.Category, Optional: c.Optional}
 		if c.Quantity != "" {
 			v := value(c.Quantity)
 			d.QuantityValue = &v
@@ -225,7 +226,7 @@ func (b optionBody) applyTo(o *Option) {
 		o.Steps = b.Steps
 	}
 	for _, c := range b.Ingredients {
-		o.Ingredients = append(o.Ingredients, Component{Name: c.Name, Quantity: c.Quantity, Unit: c.Unit, Category: c.Category})
+		o.Ingredients = append(o.Ingredients, Component{Name: c.Name, Quantity: c.Quantity, Unit: c.Unit, Category: c.Category, Optional: c.Optional})
 	}
 }
 

@@ -105,6 +105,9 @@ type Component struct {
 	Quantity string
 	Unit     string
 	Category string
+	// Optional marks an ingredient the dish doesn't need: shown as a "nice to
+	// have", and left off when the recipe already lists it.
+	Optional bool
 }
 
 // Option is a way to replace a specialty ingredient.

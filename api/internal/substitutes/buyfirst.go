@@ -14,7 +14,7 @@ import "github.com/Linesmerrill/DinnerOS/api/internal/ingredients"
 
 // makeOnly maps a specialty ingredient's normalized name to why it's made.
 var makeOnly = map[string]string{
-	"cheese roux concentrate": "butter, flour and cheese stirred in the pan; no store version",
+	"cheese roux concentrate": "butter and flour cooked into a roux in the pan; no store version",
 	"cream sauce base":        "a pan sauce of butter, flour and milk",
 	"fry seasoning":           "equal paprika and garlic powder, two spices most kitchens have",
 	"smoky red pepper crema":  "sour cream stirred with roasted peppers; not sold as such",
