@@ -58,9 +58,15 @@ struct TimerTrayTests {
         // Build 150 showed only two where three were running (Merrill, Dec 12): the cap took a
         // third of the screen, and a taller timer (bigger text) left room for two. Every normal
         // screen shows three, at the usual row height and a bit bigger.
-        for area in [CGSize(width: 375, height: 600), CGSize(width: 430, height: 800), CGSize(width: 1180, height: 780)] {
+        let areas = [
+            CGSize(width: 375, height: 600),
+            CGSize(width: 430, height: 800),
+            CGSize(width: 1180, height: 780),
+        ]
+        for area in areas {
             for row in [64.0, 72, 80] {
-                let rows = (TimerTrayFit.maxHeight(area: area, rowHeight: row) - TimerTrayFit.gap)
+                let rows =
+                    (TimerTrayFit.maxHeight(area: area, rowHeight: row) - TimerTrayFit.gap)
                     / (row + TimerTrayFit.gap)
                 #expect(rows.rounded() == 3, "\(area) \(row): \(rows) rows")
             }
