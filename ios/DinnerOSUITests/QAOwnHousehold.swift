@@ -661,7 +661,7 @@ struct QARecipeFixture {
     /// Timers that share a name (issue 5, build 150): two steps cook the pasta, and one step has
     /// two times and nothing named, so both are that step's. Every tapped time is its own timer.
     static let timerTwins = QARecipeFixture(
-        name: "Two Timer Test Pasta",
+        name: "Buttered Penne",
         imageURL: lemonPenne.imageURL,
         ingredients: [
             .init(name: "Penne Pasta", quantity: 6, unit: "ounce"),
