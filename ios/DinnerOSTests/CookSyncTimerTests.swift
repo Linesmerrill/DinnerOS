@@ -98,7 +98,7 @@ struct CookSyncTimerTests {
     }
 
     private func start(_ timers: CookTimers, _ label: String, _ seconds: Int, step: Int) {
-        timers.start(label: label, seconds: seconds, key: "Banh Mi|\(step)-\(seconds)-\(seconds)-\(label)")
+        timers.start(label: label, seconds: seconds, key: "Dinner|\(step)-\(seconds)-\(seconds)-\(label)")
     }
 
     /// The whole morning at once: a slow check in flight while the timers start, quick taps, a
