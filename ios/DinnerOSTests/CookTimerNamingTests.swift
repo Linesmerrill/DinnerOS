@@ -92,4 +92,26 @@ struct CookTimerSubjectTests {
                 == "Rigatoni Pasta")
         #expect(CookTimerSubject.pick(sentence: "Season with salt and cook, ", ingredients: ["Salt"]) == nil)
     }
+
+    /// What the step cooks then, named last before the time: the meatballs a mixture was
+    /// formed into, not the ginger mixed in earlier (Merrill, Dec 13: a 16-minute Ginger timer).
+    @Test func namesWhatTheStepCooksLast() {
+        let names = ["Ground Beef", "Panko", "Garlic", "Ginger", "Salt", "Pepper"]
+        #expect(
+            CookTimerSubject.pick(
+                sentence:
+                    "In a bowl, combine beef, panko, garlic, the rest of the ginger, salt, and pepper. Form into 12 meatballs. Put the meatballs on a baking sheet.\nRoast until browned and cooked through, ",
+                ingredients: names) == "Meatballs")
+        // Boiling water is for the pasta added to it.
+        #expect(
+            CookTimerSubject.pick(
+                sentence: "Add spaghetti to the pot of boiling water. Cook until al dente, ", ingredients: ["Spaghetti"]
+            )
+                == "Spaghetti")
+        // Reserved pasta cooking water goes into a sauce.
+        #expect(
+            CookTimerSubject.pick(
+                sentence: "Stir in ½ cup reserved pasta cooking water. Simmer until slightly thickened, ",
+                ingredients: ["Chicken Stock Concentrate"]) != "Pasta")
+    }
 }

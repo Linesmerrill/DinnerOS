@@ -113,6 +113,7 @@ enum CookTimerSubject {
         "pasta", "rice", "tortillas", "water", "sauce", "potatoes", "vegetables", "veggies", "noodles",
         "chicken", "beef", "pork", "steak", "salmon", "fish", "shrimp", "bread", "croutons", "eggs",
         "onion", "onions", "broccoli", "carrots", "green beans", "peppers", "mushrooms", "couscous",
+        "meatballs", "meatball",
     ]
 
     /// Seasonings and liquids a step adds along the way; never what a timer is for.
@@ -124,7 +125,10 @@ enum CookTimerSubject {
 
     /// What a timer is for, from the sentence up to the time and the step's ingredients:
     /// something the sentence cooks ("pasta", "meat" as the step's meat), else the last
-    /// ingredient the sentence names that isn't a seasoning, else the step's last such one.
+    /// ingredient the sentence names that isn't a seasoning, else whatever the step named last
+    /// before the time, an ingredient or a thing it cooks ("…ginger… Form into meatballs. Roast,
+    /// 14-16 minutes" is Meatballs; Merrill, Dec 13). The server's names come first; this is the
+    /// fallback for an older one.
     static func pick(sentence text: String, ingredients: [String]) -> String? {
         let sentence = text.split(whereSeparator: { ".;\n".contains($0) }).last.map(String.init) ?? text
         let lower = sentence.lowercased()
@@ -136,16 +140,24 @@ enum CookTimerSubject {
         if let noun = noun(in: sentence) { return noun }
         // The last ingredient named before the time: in this sentence first, else earlier in
         // the step ("…add rigatoni to pot. Cook until al dente, 9-11 minutes" is Rigatoni).
-        func lastNamed(in text: String) -> String? {
+        func lastNamed(in text: String) -> (String, Int)? {
             let lower = text.lowercased()
             let found = cooking.compactMap { name -> (String, String.Index)? in
                 let forms = [name.lowercased()] + name.lowercased().split(separator: " ").map(String.init)
                 let ranges = forms.filter { $0.count > 3 }.compactMap { lower.range(of: $0, options: .backwards) }
                 return ranges.map(\.lowerBound).max().map { (name, $0) }
             }
-            return found.max(by: { $0.1 < $1.1 }).map { capitalized($0.0) }
+            return found.max(by: { $0.1 < $1.1 }).map {
+                (capitalized($0.0), lower.distance(from: lower.startIndex, to: $0.1))
+            }
         }
-        return lastNamed(in: sentence) ?? lastNamed(in: text)
+        if let named = lastNamed(in: sentence) { return named.0 }
+        let named = lastNamed(in: text)
+        // Water is boiled for something else: the pasta added to it is the timer's.
+        if let noun = nounAt(in: text, skipping: ["water"]), noun.1 > (named?.1 ?? -1) {
+            return noun.0
+        }
+        return named?.0
     }
 
     private static func capitalized(_ name: String) -> String {
@@ -155,17 +167,26 @@ enum CookTimerSubject {
     /// The last of those in the sentence before the time, capitalized, or `nil`.
     static func noun(in text: String) -> String? {
         let sentence = text.split(whereSeparator: { ".;\n".contains($0) }).last.map(String.init) ?? text
-        let lower = sentence.lowercased()
+        return nounAt(in: sentence)?.0
+    }
+
+    /// The last of those in `text`, capitalized, with how far into it it starts.
+    private static func nounAt(in text: String, skipping skip: Set<String> = []) -> (String, Int)? {
+        let lower = text.lowercased()
         var best: (String, String.Index)?
-        for noun in nouns {
+        for noun in nouns where !skip.contains(noun) {
             guard let range = lower.range(of: noun, options: .backwards) else { continue }
             let atWordStart =
                 range.lowerBound == lower.startIndex || !lower[lower.index(before: range.lowerBound)].isLetter
             let atWordEnd = range.upperBound == lower.endIndex || !lower[range.upperBound].isLetter
             guard atWordStart, atWordEnd else { continue }
+            // "Reserved pasta cooking water" goes into a sauce: the pasta isn't what's cooking.
+            if lower[range.upperBound...].hasPrefix(" cooking water") { continue }
             if let current = best, current.1 >= range.lowerBound { continue }
             best = (noun, range.lowerBound)
         }
-        return best.map { $0.0.prefix(1).uppercased() + $0.0.dropFirst() }
+        return best.map {
+            ($0.0.prefix(1).uppercased() + $0.0.dropFirst(), lower.distance(from: lower.startIndex, to: $0.1))
+        }
     }
 }

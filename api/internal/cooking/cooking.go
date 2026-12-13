@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -169,6 +170,7 @@ func (s *Store) Apply(ctx context.Context, householdID, recipeID, date string, o
 	touch := bson.E{Key: "$set", Value: bson.D{{Key: "updatedAt", Value: now}, {Key: "expiresAt", Value: now.Add(sessionTTL)}}}
 	upsert := options.UpdateOne().SetUpsert(true)
 	for _, op := range ops {
+		op = normalize(op)
 		if err := validate(op); err != nil {
 			return Session{}, err
 		}
@@ -184,17 +186,23 @@ func (s *Store) Apply(ctx context.Context, householdID, recipeID, date string, o
 			} else {
 				update = bson.D{{Key: "$set", Value: bson.D{{Key: "currentStep", Value: *op.Step}}}}
 			}
-		case "timer", "removeTimer":
+		case "removeTimer":
 			key = kitchen
-			id := op.ID
-			if op.Timer != nil {
-				id = op.Timer.ID
-			}
-			pull := bson.D{{Key: "$pull", Value: bson.D{{Key: "timers", Value: bson.D{{Key: "id", Value: id}}}}}}
-			if _, err := s.sessions.UpdateOne(ctx, s.filter(hid, date, kitchen), append(pull, touch), upsert); err != nil {
+			update = bson.D{{Key: "$pull", Value: bson.D{{Key: "timers", Value: bson.D{{Key: "id", Value: op.ID}}}}}}
+		case "timer":
+			// A change to a timer the kitchen has replaces it where it is, in one write: it
+			// used to be pulled, then pushed back, and a device reading in between saw the
+			// kitchen without it.
+			key = kitchen
+			inKitchen := append(s.filter(hid, date, kitchen), bson.E{Key: "timers.id", Value: op.Timer.ID})
+			set := bson.D{{Key: "$set", Value: bson.D{
+				{Key: "timers.$", Value: *op.Timer}, {Key: "updatedAt", Value: now}, {Key: "expiresAt", Value: now.Add(sessionTTL)},
+			}}}
+			res, err := s.sessions.UpdateOne(ctx, inKitchen, set)
+			if err != nil {
 				return Session{}, err
 			}
-			if op.Kind == "removeTimer" {
+			if res.MatchedCount > 0 {
 				continue
 			}
 			update = bson.D{{Key: "$push", Value: bson.D{{Key: "timers", Value: bson.D{
@@ -207,6 +215,27 @@ func (s *Store) Apply(ctx context.Context, householdID, recipeID, date string, o
 		}
 	}
 	return s.Get(ctx, householdID, recipeID, date)
+}
+
+// MaxTimerSeconds is the longest a timer can be: 12 hours.
+const MaxTimerSeconds = 12 * 3600
+
+// normalize makes a timer the app can send fit what's stored, rather than
+// turning it away: a label past MaxLabel (two dishes open, "Step 3, " and a long
+// recipe name) is cut short, and a timer a minute was added to past 12 hours
+// stays at 12. Turned away, the app used to send it again and again, and the
+// kitchen stopped updating on that device.
+func normalize(op Op) Op {
+	if op.Kind != "timer" || op.Timer == nil {
+		return op
+	}
+	t := *op.Timer
+	if r := []rune(t.Label); len(r) > MaxLabel {
+		t.Label = strings.TrimSpace(string(r[:MaxLabel-1])) + "…"
+	}
+	t.TotalSeconds = min(t.TotalSeconds, MaxTimerSeconds)
+	op.Timer = &t
+	return op
 }
 
 func validate(op Op) error {
@@ -226,8 +255,8 @@ func validate(op Op) error {
 		}
 	case "timer":
 		t := op.Timer
-		if t == nil || t.ID == "" || len(t.ID) > MaxIDLen || len(t.Label) > MaxLabel ||
-			t.TotalSeconds <= 0 || t.TotalSeconds > 12*3600 {
+		if t == nil || t.ID == "" || len(t.ID) > MaxIDLen || len([]rune(t.Label)) > MaxLabel ||
+			t.TotalSeconds <= 0 || t.TotalSeconds > MaxTimerSeconds {
 			return fmt.Errorf("%w: a timer needs an id, a label up to %d characters, and 1 second to 12 hours", ErrInvalid, MaxLabel)
 		}
 	case "removeTimer":

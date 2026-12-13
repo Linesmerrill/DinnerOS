@@ -89,6 +89,7 @@ var timerNouns = []string{
 	"pasta", "rice", "tortillas", "water", "sauce", "potatoes", "vegetables", "veggies", "noodles",
 	"chicken", "beef", "pork", "steak", "salmon", "fish", "shrimp", "bread", "croutons", "eggs",
 	"onion", "onions", "broccoli", "carrots", "green beans", "peppers", "mushrooms", "couscous",
+	"meatballs", "meatball",
 }
 
 // timerSeasonings are added along the way; never what a timer is for.
@@ -103,8 +104,10 @@ var meatRe = regexp.MustCompile(`\bmeat\b`)
 
 // timerSubject is what a timer is for, from the text up to the time: what the
 // sentence cooks ("meat" is the step's meat, "pasta"), else the last
-// ingredient the sentence names that isn't a seasoning, else the step's last
-// such one before the time.
+// ingredient the sentence names that isn't a seasoning, else whatever the step
+// named last before the time, an ingredient or a thing it cooks: "...remaining
+// ginger... Form mixture into meatballs. Roast until browned, 14-16 minutes"
+// is Meatballs, not the ginger mixed in earlier (Merrill, Dec 13).
 func timerSubject(before string, ingredients []string) string {
 	sentence := lastSentence(before)
 	if heatsPan(sentence) {
@@ -131,7 +134,12 @@ func timerSubject(before string, ingredients []string) string {
 	if named := lastNamed(sentence, cooking); named != "" {
 		return named
 	}
-	return lastNamed(before, cooking)
+	named, namedAt := lastNamedAt(before, cooking)
+	// Water is boiled for something else: the pasta added to it is the timer's.
+	if noun, nounAt := timerNounAt(before, "water"); nounAt > namedAt {
+		return noun
+	}
+	return named
 }
 
 func lastSentence(text string) string {
@@ -144,9 +152,19 @@ func lastSentence(text string) string {
 
 // timerNoun is the last of timerNouns the sentence names, as a whole word.
 func timerNoun(sentence string) string {
-	lower := strings.ToLower(sentence)
+	noun, _ := timerNounAt(sentence)
+	return noun
+}
+
+// timerNounAt is timerNoun with where it starts in text (-1 for none),
+// leaving out the nouns in skip.
+func timerNounAt(text string, skip ...string) (string, int) {
+	lower := strings.ToLower(text)
 	best, at := "", -1
 	for _, noun := range timerNouns {
+		if slices.Contains(skip, noun) {
+			continue
+		}
 		i := strings.LastIndex(lower, noun)
 		if i < 0 {
 			continue
@@ -154,19 +172,29 @@ func timerNoun(sentence string) string {
 		startOK := i == 0 || !unicode.IsLetter(lastRune(lower[:i]))
 		end := i + len(noun)
 		endOK := end == len(lower) || !unicode.IsLetter(firstRune(lower[end:]))
+		// "Reserved pasta cooking water" goes into a sauce: the pasta isn't what's cooking.
+		if strings.HasPrefix(lower[end:], " cooking water") {
+			continue
+		}
 		if startOK && endOK && i > at {
 			best, at = noun, i
 		}
 	}
 	if best == "" {
-		return ""
+		return "", -1
 	}
-	return strings.ToUpper(best[:1]) + best[1:]
+	return strings.ToUpper(best[:1]) + best[1:], at
 }
 
 // lastNamed is the ingredient named last in text, by its name or any word of
 // it longer than three letters.
 func lastNamed(text string, names []string) string {
+	name, _ := lastNamedAt(text, names)
+	return name
+}
+
+// lastNamedAt is lastNamed with where it's named in text (-1 for none).
+func lastNamedAt(text string, names []string) (string, int) {
 	lower := strings.ToLower(text)
 	best, at := "", -1
 	for _, name := range names {
@@ -181,9 +209,9 @@ func lastNamed(text string, names []string) string {
 		}
 	}
 	if best == "" {
-		return ""
+		return "", -1
 	}
-	return titleWords(best)
+	return titleWords(best), at
 }
 
 func titleWords(name string) string {

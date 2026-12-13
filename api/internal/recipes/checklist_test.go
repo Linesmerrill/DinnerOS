@@ -225,3 +225,34 @@ func TestAPanNamedByWhatWasInItAddsNothing(t *testing.T) {
 		}
 	}
 }
+
+// A time is named for what the step cooks then, named last before it: the
+// meatballs a mixture was formed into, not the ginger mixed in earlier
+// (Merrill, Dec 13: a Ginger timer for 16 minutes of roasting).
+func TestStepTimersNameWhatTheStepCooksLast(t *testing.T) {
+	ingredients := []string{"Ground Beef", "Panko", "Garlic", "Ginger", "Salt", "Pepper"}
+	timers := stepTimers(
+		"In a bowl, combine beef, panko, garlic, the rest of the ginger, salt, and pepper. Form into 12 meatballs. Put the meatballs on a baking sheet.\nRoast until browned and cooked through, 14-16 minutes.",
+		ingredients)
+	if len(timers) != 1 || timers[0].Subject != "Meatballs" {
+		t.Errorf("roast = %+v, want Meatballs", timers)
+	}
+	two := stepTimers(
+		"Melt butter in a small pot. Add half the ginger and cook until fragrant, 30 seconds. Stir in rice and water. Cover and cook until the rice is tender, 15-18 minutes.",
+		[]string{"Butter", "Ginger", "Jasmine Rice", "Salt"})
+	if len(two) != 2 || two[0].Subject != "Ginger" || two[1].Subject != "Rice" {
+		t.Errorf("rice step = %+v, want Ginger then Rice", two)
+	}
+	// Boiling water is for the pasta added to it.
+	pasta := stepTimers("Add spaghetti to the pot of boiling water. Cook until al dente, 9-11 minutes.", []string{"Spaghetti"})
+	if len(pasta) != 1 || pasta[0].Subject != "Spaghetti" {
+		t.Errorf("pasta = %+v, want Spaghetti", pasta)
+	}
+	// Reserved pasta cooking water goes into a sauce; the pasta isn't cooking.
+	sauce := stepTimers(
+		"Stir in the stock concentrate and ½ cup reserved pasta cooking water. Simmer until slightly thickened, 1-2 minutes.",
+		[]string{"Chicken Stock Concentrate"})
+	if len(sauce) != 1 || sauce[0].Subject == "Pasta" {
+		t.Errorf("sauce = %+v, want anything but Pasta", sauce)
+	}
+}

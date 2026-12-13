@@ -57,7 +57,10 @@ final class CookTimers {
     @ObservationIgnored var onRemove: ((String, String) -> Void)?
     /// The dish the changes are sent under (timers are the kitchen's, not the dish's).
     @ObservationIgnored var recipe = ""
-    @ObservationIgnored private var createdAt: [UUID: Date] = [:]
+    /// Timers the kitchen's server has had: only one of these, gone from it, was stopped
+    /// elsewhere. One this device started that never got there (still on its way, turned away,
+    /// or missing from a check that left before it) stays.
+    @ObservationIgnored private var onServer: Set<UUID> = []
     /// What each timer this device started was for, so tapping the very same time again finds it.
     @ObservationIgnored private var startKeys: [UUID: String] = [:]
 
@@ -83,18 +86,28 @@ final class CookTimers {
         }
     }
 
+    /// Notes which timers the server has, from its answer to a change of ours.
+    func confirm(_ remote: [CookSyncTimer]) {
+        onServer.formUnion(remote.compactMap { UUID(uuidString: $0.id) })
+    }
+
     /// Takes the kitchen's timers from another device: adds the new ones, follows changes, and
-    /// drops ones stopped elsewhere. A timer this device only just started is left alone until
-    /// its own change has reached the server.
+    /// drops ones stopped elsewhere. A timer is only dropped once the server has had it and no
+    /// longer does: a timer this device started is never taken away because its own change
+    /// hadn't arrived yet. It used to be, 10 seconds after it started (Merrill, Dec 13: three
+    /// timers started, two shown).
     func reconcile(_ remote: [CookSyncTimer], recipe _: String) {
         let byID = Dictionary(
             remote.compactMap { t in UUID(uuidString: t.id).map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
         for local in timers where byID[local.id] == nil {
-            if let made = createdAt[local.id], now().timeIntervalSince(made) < 10 { continue }
+            guard onServer.contains(local.id) else { continue }
+            onServer.remove(local.id)
+            startKeys[local.id] = nil
             unwatch(local.id)
             timers.removeAll { $0.id == local.id }
             stopChime(local.id)
         }
+        onServer.formUnion(byID.keys)
         for (id, t) in byID {
             let state: CookTimer.State
             if t.finished {
@@ -151,7 +164,6 @@ final class CookTimers {
             id: UUID(), label: label, total: TimeInterval(seconds),
             state: .running(endsAt: now().addingTimeInterval(TimeInterval(seconds))))
         timers.append(timer)
-        createdAt[timer.id] = now()
         startKeys[timer.id] = key
         watch(timer)
         shared(timer.id)
@@ -219,6 +231,7 @@ final class CookTimers {
         let existed = timers.contains { $0.id == id }
         timers.removeAll { $0.id == id }
         startKeys[id] = nil
+        onServer.remove(id)
         if existed { onRemove?(id.uuidString, recipe) }
     }
 
