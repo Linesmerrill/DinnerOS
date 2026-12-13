@@ -252,6 +252,8 @@ private struct ShopWeekList: View {
     @State private var showsLeftOut = false
     /// Lines with a leave-out or put-back in flight, by row ID.
     @State private var working: Set<String> = []
+    /// The ingredients those changes are for, so a line shows it's busy whatever row it's on.
+    @State private var workingKeys: Set<String> = []
     /// The lines to choose for in Walmart, while that screen is open.
     @State private var walmartChoices: WalmartChoices?
     @State private var isMatchingFromWalmart = false
@@ -306,7 +308,7 @@ private struct ShopWeekList: View {
                     }
                 }
             case .loaded:
-                if let proposal = shopping.proposal {
+                if let proposal = shopping.shownProposal {
                     sections(proposal)
                 }
             }
@@ -642,11 +644,17 @@ private struct ShopWeekList: View {
             }
         }
         .padding(.leading, inComponent ? 12 : 0)
+        // A row that's still to buy shows it's being changed, so a tap is never a dead button.
+        .overlay(alignment: .trailing) {
+            if workingKeys.contains(row.ingredientKey), !row.isLeftOut {
+                ProgressView().padding(.trailing, 4)
+            }
+        }
     }
 
     /// The keys of the week's lines, so a usual line doesn't offer a meal that has its own.
     private var ownLineKeys: Set<String> {
-        guard let proposal = shopping.proposal else { return [] }
+        guard let proposal = shopping.shownProposal else { return [] }
         return Set(proposal.lines.map(\.ingredientKey) + proposal.excluded.map(\.ingredientKey))
     }
 
@@ -777,7 +785,10 @@ private struct ShopWeekList: View {
     private func haveMovedMeal(_ group: ShopMealLayout.Group) {
         let requests = MovedMealPrompt.haveRequests(for: group, week: shopping.week)
         guard !requests.isEmpty else { return }
-        change(rowID: movedMealRowID(group), keys: Set(requests.map(\.ingredientKey))) {
+        change(
+            rowID: movedMealRowID(group), keys: Set(requests.map(\.ingredientKey)),
+            holds: requests.map { ShoppingHold($0) }
+        ) {
             for request in requests {
                 try await grocerySkips.skip(request, householdID: shopping.householdID)
             }
@@ -798,7 +809,7 @@ private struct ShopWeekList: View {
     }
 
     private func leaveOut(_ request: GrocerySkipRequest, keys: Set<String>, rowID: String) {
-        change(rowID: rowID, keys: keys) {
+        change(rowID: rowID, keys: keys, holds: [ShoppingHold(request, keys: keys)]) {
             try await grocerySkips.skip(request, householdID: shopping.householdID)
         }
     }
@@ -825,20 +836,70 @@ private struct ShopWeekList: View {
     }
 
     /// Runs a change, then re-matches at once so the totals and package counts show it.
-    private func change(rowID: String, keys: Set<String>, _ body: @escaping () async throws -> Void) {
+    ///
+    /// `holds` show the change on the list the moment it's tapped. They're taken back, with the
+    /// reason in an alert, only when the change really fails or takes too long; and they stay
+    /// through a pull to refresh until a match read after the change was saved comes back.
+    private func change(
+        rowID: String, keys: Set<String>, holds: [ShoppingHold] = [],
+        _ body: @escaping @MainActor () async throws -> Void
+    ) {
         guard !working.contains(rowID) else { return }
         working.insert(rowID)
+        workingKeys.formUnion(keys)
+        for hold in holds { shopping.addHold(hold) }
         Task {
-            defer { working.remove(rowID) }
+            defer {
+                working.remove(rowID)
+                workingKeys.subtract(keys)
+            }
             do {
-                try await body()
+                try await Self.withTimeout(seconds: Self.changeTimeout, body)
+                for hold in holds { shopping.markSaved(hold.id) }
                 handledSkipRevision = grocerySkips.revision
                 await shopping.groceryDidChange(forgettingCountsFor: keys)
             } catch is CancellationError {
+                for hold in holds { shopping.dropHold(hold.id) }
                 return
             } catch {
-                leaveOutError = ShopErrors.message(for: error, households: households)
+                // Some of a meal's lines may have been saved before this one failed: put back
+                // only what the server doesn't have, by reading it again.
+                for hold in holds { shopping.dropHold(hold.id) }
+                leaveOutError =
+                    error is ChangeTimedOut
+                    ? String(localized: "That’s taking too long. Check your connection and try again.")
+                    : ShopErrors.message(for: error, households: households)
+                if !holds.isEmpty {
+                    handledSkipRevision = grocerySkips.revision
+                    await shopping.groceryDidChange(forgettingCountsFor: keys)
+                }
             }
+        }
+    }
+
+    /// How long a tap may take before the row goes back and says so.
+    private static let changeTimeout: Double = 30
+
+    private struct ChangeTimedOut: Error {}
+
+    @MainActor
+    private static func withTimeout(
+        seconds: Double, _ body: @escaping @MainActor () async throws -> Void
+    ) async throws {
+        var timedOut = false
+        let work = Task { @MainActor in try await body() }
+        let timer = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            timedOut = true
+            work.cancel()
+        }
+        defer { timer.cancel() }
+        do {
+            try await work.value
+        } catch {
+            if timedOut { throw ChangeTimedOut() }
+            throw error
         }
     }
 
