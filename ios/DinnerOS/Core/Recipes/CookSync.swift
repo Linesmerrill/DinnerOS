@@ -80,21 +80,32 @@ extension RecipesAPI {
     }
 }
 
+/// What `CookSync` talks to; `RecipeLibrary` in the app, a fake server in tests.
+@MainActor
+protocol CookSyncServer: AnyObject {
+    func cookSession(recipeID: String, date: String) async throws -> CookSyncState
+    func applyCookOps(recipeID: String, date: String, ops: [CookSyncOp]) async throws -> CookSyncState
+}
+
+extension RecipeLibrary: CookSyncServer {}
+
 /// Keeps a cooking screen in step with the household's other devices: sends each change as it
 /// happens, and while the screen is open, checks every few seconds for everyone else's.
 /// Offline, changes wait and go when the connection comes back.
 @MainActor
 final class CookSync {
-    private let library: RecipeLibrary
+    private let library: any CookSyncServer
     private let session: CookSession
     private let timers: CookTimers
     private var queue: [(recipe: String, op: CookSyncOp)] = []
     private var sending = false
+    /// Counts this device's own changes, so a pull that started before one is thrown away.
+    private var changes = 0
     private var polling: Task<Void, Never>?
     private let date: String
     private static let logger = Logger(subsystem: "com.linesmerrill.dinneros", category: "cook-sync")
 
-    init(library: RecipeLibrary, session: CookSession, timers: CookTimers, now: Date = .now) {
+    init(library: any CookSyncServer, session: CookSession, timers: CookTimers, now: Date = .now) {
         self.library = library
         self.session = session
         self.timers = timers
@@ -124,8 +135,12 @@ final class CookSync {
         polling = nil
     }
 
+    /// True once every change of ours has been sent (or refused). For tests.
+    var isIdle: Bool { queue.isEmpty && !sending }
+
     private func enqueue(_ ops: [CookSyncOp], recipe: String) {
         queue += ops.map { (recipe, $0) }
+        changes += 1
         Task { await flush() }
     }
 
@@ -139,6 +154,11 @@ final class CookSync {
             let state = try await library.applyCookOps(recipeID: recipe, date: date, ops: Array(batch))
             queue.removeFirst(batch.count)
             if queue.isEmpty { apply(state, recipe: recipe) }
+        } catch let error as APIError where Self.isRejected(error) {
+            // The server refused these changes and always will: drop them so the ones behind
+            // them still go. The timers stay on this screen either way.
+            Self.logger.error("Cook sync change rejected (\(error.status ?? 0)); dropping it")
+            queue.removeFirst(batch.count)
         } catch {
             // Offline or the server is asleep: keep the changes and try again shortly.
             Self.logger.notice("Cook sync send failed; retrying")
@@ -147,10 +167,19 @@ final class CookSync {
         if !queue.isEmpty { await flush() }
     }
 
-    private func pull(recipe: String) async {
+    /// A 4xx that retrying can't fix. Sign-in, timeout and rate-limit answers do pass.
+    private static func isRejected(_ error: APIError) -> Bool {
+        guard let status = error.status else { return false }
+        return (400..<500).contains(status) && ![401, 408, 429].contains(status)
+    }
+
+    func pull(recipe: String) async {
         // A change of ours still on its way wins over what the server says right now.
         guard queue.isEmpty, !sending else { return }
-        guard let state = try? await library.cookSession(recipeID: recipe, date: date), queue.isEmpty else { return }
+        let seen = changes
+        guard let state = try? await library.cookSession(recipeID: recipe, date: date),
+            queue.isEmpty, !sending, seen == changes
+        else { return }
         apply(state, recipe: recipe)
     }
 

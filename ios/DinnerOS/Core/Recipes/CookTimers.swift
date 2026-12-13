@@ -57,16 +57,31 @@ final class CookTimers {
     @ObservationIgnored var onRemove: ((String, String) -> Void)?
     /// The dish the changes are sent under (timers are the kitchen's, not the dish's).
     @ObservationIgnored var recipe = ""
-    @ObservationIgnored private var createdAt: [UUID: Date] = [:]
     /// What each timer this device started was for, so tapping the very same time again finds it.
     @ObservationIgnored private var startKeys: [UUID: String] = [:]
+
+    /// Timers this device started that the server hasn't listed yet. Until it does, a missing
+    /// timer means "not delivered yet", never "stopped elsewhere", so it is never dropped.
+    @ObservationIgnored private var unconfirmed: Set<UUID> = []
 
     private func shared(_ id: UUID) {
         guard let timer = timers.first(where: { $0.id == id }) else { return }
         onChange?(Self.syncTimer(timer), recipe)
     }
 
+    /// The server takes labels up to 80 bytes and 1 second to 12 hours; a longer dish name
+    /// must not make it refuse the timer.
     static func syncTimer(_ timer: CookTimer) -> CookSyncTimer {
+        var t = rawSyncTimer(timer)
+        var label = t.label
+        while label.utf8.count > 80 { label.removeLast() }
+        t = CookSyncTimer(
+            id: t.id, label: label, totalSeconds: min(max(t.totalSeconds, 1), 12 * 3600), endsAt: t.endsAt,
+            remainingSeconds: t.remainingSeconds, finished: t.finished)
+        return t
+    }
+
+    private static func rawSyncTimer(_ timer: CookTimer) -> CookSyncTimer {
         switch timer.state {
         case .running(let end):
             CookSyncTimer(
@@ -84,13 +99,14 @@ final class CookTimers {
     }
 
     /// Takes the kitchen's timers from another device: adds the new ones, follows changes, and
-    /// drops ones stopped elsewhere. A timer this device only just started is left alone until
-    /// its own change has reached the server.
+    /// drops ones stopped elsewhere. A timer this device started is left alone until the server
+    /// has listed it once; only after that does its absence mean it was stopped.
     func reconcile(_ remote: [CookSyncTimer], recipe _: String) {
         let byID = Dictionary(
             remote.compactMap { t in UUID(uuidString: t.id).map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
+        unconfirmed.subtract(byID.keys)
         for local in timers where byID[local.id] == nil {
-            if let made = createdAt[local.id], now().timeIntervalSince(made) < 10 { continue }
+            if unconfirmed.contains(local.id) { continue }
             unwatch(local.id)
             timers.removeAll { $0.id == local.id }
             stopChime(local.id)
@@ -151,7 +167,7 @@ final class CookTimers {
             id: UUID(), label: label, total: TimeInterval(seconds),
             state: .running(endsAt: now().addingTimeInterval(TimeInterval(seconds))))
         timers.append(timer)
-        createdAt[timer.id] = now()
+        unconfirmed.insert(timer.id)
         startKeys[timer.id] = key
         watch(timer)
         shared(timer.id)
@@ -219,6 +235,7 @@ final class CookTimers {
         let existed = timers.contains { $0.id == id }
         timers.removeAll { $0.id == id }
         startKeys[id] = nil
+        unconfirmed.remove(id)
         if existed { onRemove?(id.uuidString, recipe) }
     }
 
