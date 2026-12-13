@@ -1311,9 +1311,13 @@ extension RecipeCardQATests {
         var problems: [String] = []
         let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
         func pills() -> Int { app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").count }
+        // By the link's step and time: its words read "8 minutes" with a no-break space.
         func tapTime(_ words: String) -> Bool {
+            let (step, minutes) = [
+                "8 minutes": (1, 8), "2 minutes": (2, 2), "3 minutes": (3, 3), "4 minutes": (3, 4),
+            ][words] ?? (0, 0)
             let link = app.links.matching(NSPredicate(
-                format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "dinneros-timer", words)).firstMatch
+                format: "identifier BEGINSWITH %@", "dinneros-timer://start?step=\(step)&low=\(minutes * 60)&")).firstMatch
             guard link.waitForExistence(timeout: 5) else { return false }
             link.tap()
             let start = app.buttons["Start Timer"].firstMatch
