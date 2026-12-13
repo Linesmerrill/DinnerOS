@@ -145,8 +145,10 @@ func (s SameItems) Pantry(stock PantryStock) PantryStock {
 }
 
 // Skips returns rules where a skip on a variant also covers its kept item: a
-// recipe skip always (the recipe's line is now the kept one), and an
-// ingredient-wide skip unless the kept item's own skip outranks it.
+// recipe skip always (the recipe's line is now the kept one), a meal's week
+// skip unless the kept item has its own, and an ingredient-wide skip unless
+// the kept item's own skip outranks it. Every rule it is given carries
+// through, the "already have" flags included (#16).
 func (s SameItems) Skips(rules SkipRules) SkipRules {
 	if len(s) == 0 {
 		return rules
