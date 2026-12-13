@@ -1303,7 +1303,9 @@ extension RecipeCardQATests {
             if pills != count { note("\(here): the tray holds \(pills) timers") }
             let shown = (1...min(count, 4)).filter(inTray).count
             if shown != min(count, 3) { note("\(here): \(shown) timers show whole without scrolling, not \(min(count, 3))") }
-            if index == 0 { snap(app, "Cooking › Recipe Card › \(count) running timers") }
+            // Three timers are the "3 timers" shot testTimersNeverChangeTheCard keeps already: the
+            // same screen twice stopped build 152's screenshots.
+            if index == 0, count != 3 { snap(app, "Cooking › Recipe Card › \(count) running timers") }
             if count > 3, !reachLast() { note("\(here): scrolling never reaches timer \(count)") }
         }
         app.terminate()
