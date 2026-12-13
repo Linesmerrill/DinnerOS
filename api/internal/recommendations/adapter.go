@@ -198,7 +198,7 @@ func (s *Service) buildInputFrom(
 		HouseholdID: householdID,
 		Week:        w.String(),
 		Preferences: profile.preferences(household.DefaultServings),
-		Context:     wc.providerContext(s.pantryLow(ctx, householdID), s.pantryOnHand(ctx, householdID, s.now().UTC())),
+		Context:     wc.providerContext(s.pantryLow(ctx, householdID), s.pantryOnHand(ctx, householdID, s.now().In(householdLocation(household.TimeZone)))),
 		WeekStart:   autopilot.Day(first),
 	}
 	bands := profile.bands()
@@ -391,6 +391,15 @@ func (s *Service) addFeedback(in *autopilot.Input, data *inputData, list []event
 	}
 }
 
+// householdLocation is the time zone named, UTC when it is empty or unknown.
+func householdLocation(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
 // pantryLow returns the names of pantry items running low. The pantry is an
 // optional, cheap signal: failures are logged and ignored.
 func (s *Service) pantryLow(ctx context.Context, householdID string) []string {
@@ -438,10 +447,19 @@ var onHandWeights = map[string]float64{
 	ingredients.CategoryDeli:        0.4,
 }
 
+// onHandFrom weighs the items in stock. An item whose date is before today in
+// now's time zone (expired, or past its best-by date) is not on hand, by the
+// pantry's own rule (pantry.Expired). A date of today or later still counts,
+// and from 0 to 5 days out it gets the use-it-up boost.
 func onHandFrom(items []pantry.Item, now time.Time) []autopilot.OnHand {
 	var out []autopilot.OnHand
 	seen := map[string]bool{}
+	today := now.Format(pantry.DateLayout)
+	todayDate, _ := time.Parse(pantry.DateLayout, today)
 	for _, it := range items {
+		if pantry.Expired(it, today) {
+			continue
+		}
 		name := normalizeValue(it.DisplayName)
 		if name == "" || it.IsStaple || seen[name] ||
 			it.Category == ingredients.CategorySpices || it.Category == ingredients.CategoryBeverages {
@@ -455,7 +473,7 @@ func onHandFrom(items []pantry.Item, now time.Time) []autopilot.OnHand {
 		frozen := it.Storage == pantry.StorageFreezer
 		if frozen {
 			weight = 1
-		} else if expires, err := time.Parse(pantry.DateLayout, it.ExpiresOn); err == nil && expires.Sub(now) < 5*24*time.Hour {
+		} else if expires, err := time.Parse(pantry.DateLayout, it.ExpiresOn); err == nil && expires.Sub(todayDate) < 5*24*time.Hour {
 			weight = min(1, weight+0.3)
 		}
 		out = append(out, autopilot.OnHand{Name: name, Weight: weight, Label: onHandLabel(it, frozen)})
