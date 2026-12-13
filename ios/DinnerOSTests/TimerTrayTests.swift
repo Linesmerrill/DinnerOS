@@ -85,6 +85,16 @@ struct TimerTrayTests {
         }
     }
 
+    @Test func moreTimersShowTheTopOfTheNextUnderTheFade() {
+        // Build 151: the edge fell between timers, so nothing said a fourth was below. A part of
+        // the next one shows, and never half of it, so it reads as more, not a cut timer.
+        for row in [56.0, 64, 80, 120] {
+            let peek = TimerTrayFit.peek(rowHeight: row)
+            #expect(peek >= 20, "\(row): \(peek)")
+            #expect(peek < row / 2, "\(row): \(peek)")
+        }
+    }
+
     @Test func voiceOverOffersTheOtherThreeCorners() {
         for corner in TimerTrayCorner.allCases {
             #expect(corner.others.count == 3)

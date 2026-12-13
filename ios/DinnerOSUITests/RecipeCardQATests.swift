@@ -1204,16 +1204,19 @@ extension RecipeCardQATests {
                 snap(app, "Cooking › Recipe Card › 3 timers")
             }
             if count == 25, tray.exists {
-                // Capped: about three timers, and never more than a third of the screen and a bit.
-                if tray.frame.height > 260 || tray.frame.height > app.frame.height * 0.4 {
+                // Capped: three timers and the top of a fourth, never past half the screen.
+                if tray.frame.height > 300 || tray.frame.height > app.frame.height * 0.5 {
                     problems.append("With 25 timers the tray is \(Int(tray.frame.height)) points tall")
                 }
-                // Only whole timers show: none cut in half by the tray's edge (Merrill's build 148
-                // review).
+                // Whole timers (Merrill's build 148 review), and under them only the top of the
+                // next one, fading out, to say the list scrolls (build 151).
                 let cut = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer")
                     .allElementsBoundByIndex.map(\.frame)
                     .filter { $0.intersects(tray.frame) && !tray.frame.insetBy(dx: -1, dy: -1).contains($0) }
-                if !cut.isEmpty { problems.append("With 25 timers, \(cut.count) show cut off by the tray’s edge") }
+                let peeks = cut.filter { $0.minY > tray.frame.midY && tray.frame.maxY - $0.minY <= $0.height * 0.5 + 1 }
+                if cut.count != 1 || peeks.count != 1 {
+                    problems.append("With 25 timers, \(cut.count) show cut by the tray’s edge, not just the top of the next one")
+                }
                 let last = timerButton(25, in: app)
                 func showsLast() -> Bool { tray.frame.contains(CGPoint(x: last.frame.midX, y: last.frame.midY)) }
                 if showsLast() { problems.append("The 25th timer shows without scrolling, so the tray didn’t cap") }
