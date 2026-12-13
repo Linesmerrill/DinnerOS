@@ -58,6 +58,8 @@ final class CookTimers {
     /// The dish the changes are sent under (timers are the kitchen's, not the dish's).
     @ObservationIgnored var recipe = ""
     @ObservationIgnored private var createdAt: [UUID: Date] = [:]
+    /// What each timer this device started was for, so tapping the very same time again finds it.
+    @ObservationIgnored private var startKeys: [UUID: String] = [:]
 
     private func shared(_ id: UUID) {
         guard let timer = timers.first(where: { $0.id == id }) else { return }
@@ -134,12 +136,14 @@ final class CookTimers {
             .map(\.element)
     }
 
-    /// Starts a timer, unless that step's timer is already running or paused: tapping a step's
+    /// Starts a timer, unless the very same one is already running or paused: tapping the same
     /// time again gives back its timer, not a second one (Merrill's build 148 review). A finished
-    /// one is stopped and started over.
+    /// one is stopped and started over. `key` says which timer this is (the step and the time
+    /// tapped); two timers that only share a name, like two steps cooking the pasta, stay two.
     @discardableResult
-    func start(label: String, seconds: Int) -> CookTimer {
-        if let same = timers.first(where: { $0.label == label }) {
+    func start(label: String, seconds: Int, key: String? = nil) -> CookTimer {
+        let key = key ?? label
+        if let same = timers.first(where: { startKeys[$0.id] == key }) {
             guard same.state == .finished else { return same }
             remove(same.id)
         }
@@ -148,6 +152,7 @@ final class CookTimers {
             state: .running(endsAt: now().addingTimeInterval(TimeInterval(seconds))))
         timers.append(timer)
         createdAt[timer.id] = now()
+        startKeys[timer.id] = key
         watch(timer)
         shared(timer.id)
         return timer
@@ -213,6 +218,7 @@ final class CookTimers {
         stopChime(id)
         let existed = timers.contains { $0.id == id }
         timers.removeAll { $0.id == id }
+        startKeys[id] = nil
         if existed { onRemove?(id.uuidString, recipe) }
     }
 

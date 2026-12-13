@@ -293,7 +293,9 @@ struct CookingView: View {
             dish: dish, session: session, timerRequest: $timerRequest,
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
-                timers.start(label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
+                timers.start(
+                    label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds,
+                    key: "\(dish.recipe.name)|\(request.id)")
                 timerRequest = nil
             })
     }
@@ -458,7 +460,9 @@ struct CookingView: View {
             floating: AnyView(TimerTray(timers: timers)),
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
-                timers.start(label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
+                timers.start(
+                    label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds,
+                    key: "\(dish.recipe.name)|\(request.id)")
                 timerRequest = nil
             }
         )
