@@ -883,7 +883,9 @@ private struct ShopWeekList: View {
     private struct ChangeTimedOut: Error {}
 
     @MainActor
-    private static func withTimeout(seconds: Double, _ body: @escaping @MainActor () async throws -> Void) async throws {
+    private static func withTimeout(
+        seconds: Double, _ body: @escaping @MainActor () async throws -> Void
+    ) async throws {
         var timedOut = false
         let work = Task { @MainActor in try await body() }
         let timer = Task { @MainActor in
