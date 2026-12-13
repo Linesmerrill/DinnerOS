@@ -658,6 +658,22 @@ struct QARecipeFixture {
                 + "the Parmesan and parsley.",
         ])
 
+    /// Timers that share a name (issue 5, build 150): two steps cook the pasta, and one step has
+    /// two times and nothing named, so both are that step's. Every tapped time is its own timer.
+    static let timerTwins = QARecipeFixture(
+        name: "Buttered Penne",
+        imageURL: lemonPenne.imageURL,
+        ingredients: [
+            .init(name: "Penne Pasta", quantity: 6, unit: "ounce"),
+            .init(name: "Butter", quantity: 2, unit: "tablespoon"),
+            .init(name: "Salt", quantity: nil, unit: ""),
+        ],
+        steps: [
+            "Bring a pot of salted water to a boil. Add the pasta and cook, 8 minutes. Drain.",
+            "Melt the butter in the pot. Return the pasta and toss to coat, 2 minutes.",
+            "Cover and let it sit off the heat, 3 minutes. Stir, then let it rest, 4 minutes more.",
+        ])
+
     /// A long recipe for the recipe card (build 144): six steps, the fifth long, in paragraphs,
     /// with a list of what it stirs in and "Taste and season with", like the pork chop recipes
     /// whose step was cut on Merrill's iPad (build 143). Its fourth step has no photo.

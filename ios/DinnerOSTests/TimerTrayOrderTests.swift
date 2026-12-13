@@ -52,3 +52,41 @@ struct TimerTraySortAndOneEachTests {
         for t in timers.timers { timers.remove(t.id) }
     }
 }
+
+/// Issue 5, build 151: three timers started from the card showed as two. Timers were matched by
+/// name alone, so two steps cooking the same thing, or two times in one step, became one timer.
+@MainActor
+struct EveryTappedTimerIsItsOwnTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    private func tap(_ timers: CookTimers, step: Int, low: Int, subject: String?, dish: String = "Test pasta") {
+        let request = CookTimerRequest(step: step, lowSeconds: low, highSeconds: low, subject: subject)
+        timers.start(
+            label: request.subject ?? "Step \(step)", seconds: low, key: "\(dish)|\(request.id)")
+    }
+
+    @Test func twoStepsCookingTheSameThingAreTwoTimers() {
+        let timers = CookTimers(now: { self.start })
+        tap(timers, step: 2, low: 600, subject: "Pasta")
+        tap(timers, step: 5, low: 600, subject: "Pasta")
+        tap(timers, step: 6, low: 300, subject: "Sauce")
+        #expect(timers.timers.count == 3)
+        for t in timers.timers { timers.remove(t.id) }
+    }
+
+    @Test func twoTimesInOneStepAreTwoTimers() {
+        let timers = CookTimers(now: { self.start })
+        tap(timers, step: 3, low: 60, subject: nil)
+        tap(timers, step: 3, low: 300, subject: nil)
+        #expect(timers.timers.count == 2)
+        for t in timers.timers { timers.remove(t.id) }
+    }
+
+    @Test func tappingTheExactSameTimeAgainReusesIt() {
+        let timers = CookTimers(now: { self.start })
+        tap(timers, step: 2, low: 600, subject: "Pasta")
+        tap(timers, step: 2, low: 600, subject: "Pasta")
+        #expect(timers.timers.count == 1)
+        for t in timers.timers { timers.remove(t.id) }
+    }
+}

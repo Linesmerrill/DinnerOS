@@ -92,6 +92,11 @@ nonisolated enum TimerTrayFit {
     static func height(rows: Int, rowHeight: CGFloat = rowHeight) -> CGFloat {
         CGFloat(rows) * rowHeight + CGFloat(rows + 1) * gap
     }
+
+    /// How much of the next timer shows, fading out, under the whole ones when the list scrolls:
+    /// the edge falls between timers, so without it nothing said there were more (Merrill's
+    /// build 151, Dec 12).
+    static func peek(rowHeight: CGFloat = rowHeight) -> CGFloat { (rowHeight * 0.4).rounded() }
 }
 
 /// The running timers, floating above the recipe in a corner (issue 5): adding or stopping a
@@ -117,6 +122,7 @@ struct TimerTray: View {
     private static let inset = DS.Space.l
 
     private var rowHeight: CGFloat { heights.values.filter { $0 > 0 }.min() ?? TimerTrayFit.rowHeight }
+    private var fade: CGFloat { TimerTrayFit.peek(rowHeight: rowHeight) + TimerTrayFit.gap }
 
     private var corner: TimerTrayCorner { TimerTrayCorner(rawValue: cornerName) ?? .standard }
 
@@ -189,24 +195,26 @@ struct TimerTray: View {
             hiddenAbove = edges[0]
             hiddenBelow = edges[1]
         }
-        // A soft fade at an edge with more timers past it, so it's clear the list scrolls.
+        // A soft fade at an edge with more timers past it, over the part of the next timer that
+        // shows there, so it's clear the list scrolls.
         .mask(
             VStack(spacing: 0) {
                 LinearGradient(
                     colors: [.black.opacity(hiddenAbove > 1 ? 0 : 1), .black], startPoint: .top, endPoint: .bottom
                 )
-                .frame(height: 16)
+                .frame(height: fade)
                 Color.black
                 LinearGradient(
                     colors: [.black, .black.opacity(hiddenBelow > 1 ? 0 : 1)], startPoint: .top, endPoint: .bottom
                 )
-                .frame(height: 16)
+                .frame(height: fade)
             }
         )
         .scrollIndicators(listHeight > cap ? .visible : .hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDisabled(lifted || listHeight <= cap)
-        .frame(height: min(max(listHeight, 1), cap))
+        // Whole timers, and when there are more, the top of the next one under the fade.
+        .frame(height: listHeight > cap + 1 ? cap + TimerTrayFit.peek(rowHeight: rowHeight) : max(listHeight, 1))
         .fixedSize(horizontal: true, vertical: false)
         .background(
             RoundedRectangle(cornerRadius: 38, style: .continuous)
