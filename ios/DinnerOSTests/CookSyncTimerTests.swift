@@ -198,15 +198,32 @@ struct CookSyncTimerTests {
         let clock = Clock()
         let (timers, sync) = make(kitchen, clock: clock)
         defer { sync.stop() }
-        let long = "Step 3, Sweet Chili Glazed Chicken Thighs with Garlicky Green Beans and Jasmine Rice"
-        #expect(long.count > 80)
-        start(timers, long, 960, step: 3)
+        // A long name is now cut to fit before it is sent, so it no longer gets turned away.
+        // The kitchen turns this one away instead, as it would any timer it can't take.
+        let rejected = "Meatballs"
+        kitchen.rejectNext = 1
+        start(timers, rejected, 960, step: 3)
         await settle()
         start(timers, "Rice", 1080, step: 2)
         await poll30Seconds(clock)
-        #expect(Set(timers.timers.map(\.label)) == [long, "Rice"], "Shown: \(timers.timers.map(\.label))")
+        #expect(Set(timers.timers.map(\.label)) == [rejected, "Rice"], "Shown: \(timers.timers.map(\.label))")
         #expect(kitchen.timers.map(\.label) == ["Rice"], "The kitchen holds \(kitchen.timers.map(\.label))")
         #expect(sync.pending == 0, "Changes still waiting: \(sync.pending)")
+    }
+
+    /// A name too long for the kitchen is cut to fit, so the timer is kept there too.
+    @Test func aLongNameIsCutToFitAndStillSyncs() async {
+        let kitchen = FakeKitchen()
+        let clock = Clock()
+        let (timers, sync) = make(kitchen, clock: clock)
+        defer { sync.stop() }
+        let long = "Step 3, Sweet Chili Glazed Chicken Thighs with Garlicky Green Beans and Jasmine Rice"
+        #expect(long.count > 80)
+        start(timers, long, 960, step: 3)
+        await poll30Seconds(clock)
+        #expect(timers.timers.first?.label.count == 80)
+        #expect(kitchen.timers.count == 1)
+        #expect(kitchen.rejected == 0)
     }
 
     /// Stopped on another device: gone here too, once the kitchen no longer has it.
