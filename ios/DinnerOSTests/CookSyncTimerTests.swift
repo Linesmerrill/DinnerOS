@@ -98,7 +98,8 @@ struct CookSyncTimerTests {
     }
 
     private func start(_ timers: CookTimers, _ label: String, _ seconds: Int, step: Int) {
-        timers.start(label: label, seconds: seconds, key: "Dinner|\(step)-\(seconds)-\(seconds)-\(label)")
+        _ = step
+        timers.start(label: label, seconds: seconds)
     }
 
     /// The whole morning at once: a slow check in flight while the timers start, quick taps, a
@@ -121,6 +122,19 @@ struct CookSyncTimerTests {
         #expect(labels == ["Rice", "Meatballs", "Ginger"], "Shown: \(labels.sorted())")
         #expect(kitchen.rejected >= 1)
         #expect(sync.pending == 0, "Changes still waiting: \(sync.pending)")
+    }
+
+    /// Merrill, build 154: the same chip tapped three times is three timers, with sync on, and
+    /// none is merged or replaced by the kitchen.
+    @Test func theSameTimeTappedThreeTimesStaysThreeTimers() async {
+        let kitchen = FakeKitchen()
+        let clock = Clock()
+        let (timers, sync) = make(kitchen, clock: clock)
+        defer { sync.stop() }
+        for _ in 0..<3 { start(timers, "Ginger", 30, step: 2) }
+        await poll30Seconds(clock)
+        #expect(timers.timers.map(\.label) == ["Ginger", "Ginger (2)", "Ginger (3)"])
+        #expect(kitchen.timers.count == 3)
     }
 
     /// The morning's own names: the server called both the 30-second ginger and the meatballs'
