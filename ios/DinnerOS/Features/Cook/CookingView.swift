@@ -686,10 +686,6 @@ struct CookIngredientList: View {
     /// In a recipe card step's box whose text needs the room: one line of names to tick, which
     /// scrolls sideways when there are more than fit (build 144).
     var chips = false
-    /// On the recipe card's Have Ready: every ingredient of the recipe, in the recipe's order, with
-    /// its prep where a step gives it one ("butter, softened"). The by-step list keeps each
-    /// ingredient once, under its step; this is the one place to see everything to gather.
-    var gather = false
 
     /// The amount column, left-aligned and wide enough for "1 ½ Tbsp"; it grows with the text.
     @ScaledMetric(relativeTo: .subheadline) private var amountWidth: CGFloat = 64
@@ -703,9 +699,7 @@ struct CookIngredientList: View {
     private var partInset: CGFloat { CookCircle.size / 2 }
 
     var body: some View {
-        if gather {
-            gatherRows
-        } else if let cardStep, chips {
+        if let cardStep, chips {
             chipRow(step: cardStep)
         } else if let cardStep, compact {
             compactRows(step: cardStep)
@@ -713,39 +707,6 @@ struct CookIngredientList: View {
             cardRows(step: cardStep)
         } else {
             list
-        }
-    }
-
-    /// Every ingredient, once. Where Have Ready already holds the ingredient with a prep note, that
-    /// row is used so the note shows; the rest are the recipe's own rows.
-    @ViewBuilder
-    private var gatherRows: some View {
-        let groups = CookStepGroups.shown(dish.stepGroups)
-        let reminders = CookStepGroups.saveReminderRows(groups, notes: dish.saveForLater)
-        let ready = groups.first(where: { $0.index == 0 })?.items ?? []
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(dish.ingredients) { ingredient in
-                let key = ingredient.ingredientKey ?? ingredient.name.lowercased()
-                if let item = ready.first(where: { ($0.ingredientKey ?? $0.name.lowercased()) == key }) {
-                    stepItemRow(item, showsSave: reminders.contains(item.id))
-                    ForEach(Array(item.parts.enumerated()), id: \.offset) { index, part in
-                        stepPartRow(part, index: index, of: item, isLast: index == item.parts.count - 1)
-                    }
-                } else {
-                    ingredientRow(ingredient)
-                    ForEach(ingredient.parts) { part in
-                        partRow(
-                            part, of: ingredient,
-                            isLast: part.id == ingredient.parts.last?.id && ingredient.components.isEmpty)
-                    }
-                    ForEach(Array(ingredient.components.enumerated()), id: \.offset) { index, component in
-                        componentRow(
-                            component, id: ingredient.componentID(index),
-                            isLast: index == ingredient.components.count - 1)
-                    }
-                }
-                Divider().padding(.leading, nameInset)
-            }
         }
     }
 

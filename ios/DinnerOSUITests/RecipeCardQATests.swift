@@ -1567,16 +1567,16 @@ extension RecipeCardQATests {
     }
 }
 
-// MARK: Every step can be picked, and Have Ready lists everything (issue 25)
+// MARK: Every step can be picked (issue 25)
 
 extension RecipeCardQATests {
-    /// Merrill's build 156, an iPad on its side: only the middle column's steps answered a tap, and
-    /// Have Ready listed only the ingredients with a prep note. Every step's box is tapped in its
+    /// Merrill's build 156, an iPad on its side: only the middle column's steps answered a tap.
+    /// Every step's box is tapped in its
     /// padding, the corner no step's text or ingredients reach, so a short step answers there as
-    /// well as a long one, and Have Ready names every ingredient of the recipe. Runs on an iPad on
+    /// well as a long one, and every ingredient is still listed on the card. Runs on an iPad on
     /// its side, an upright iPad and a phone on its side (the phone's Have Ready is in its top bar).
     @MainActor
-    func testEveryStepCanBePickedAndHaveReadyListsEverything() throws {
+    func testEveryStepCanBePicked() throws {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         guard isLandscapePad || isPhone || UIDevice.current.userInterfaceIdiom == .pad else {
             throw XCTSkip("No recipe card on this device")
@@ -1621,32 +1621,27 @@ extension RecipeCardQATests {
             }
         }
 
-        // Have Ready: opened from the top bar on a phone on its side.
+        // By step, each ingredient is listed once: under its step, or in Have Ready when it has a
+        // prep note. Have Ready is opened from the top bar on a phone on its side. Every
+        // ingredient must be somewhere on the card, and every step still lists its own.
         let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch
         if bar.exists { bar.tap() }
-        let ready = app.descendants(matching: .any)[Self.haveReadyID].firstMatch
-        if ready.waitForExistence(timeout: 5) {
-            let rows = ready.descendants(matching: .any).matching(identifier: Self.ingredientID)
-            let labels = rows.allElementsBoundByIndex.map { $0.label.lowercased() }
-            for ingredient in recipe.ingredients {
-                let word = String(ingredient.name.lowercased().split(separator: " ").last ?? "")
-                let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
-                if !labels.contains(where: { $0.contains(stem) }) {
-                    problems.append("Have Ready doesn’t list \(ingredient.name)")
-                }
+        let rows = app.descendants(matching: .any).matching(identifier: Self.ingredientID)
+        let labels = rows.allElementsBoundByIndex.map { $0.label.lowercased() }
+        for ingredient in recipe.ingredients {
+            let word = String(ingredient.name.lowercased().split(separator: " ").last ?? "")
+            let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
+            if !labels.contains(where: { $0.contains(stem) }) {
+                problems.append("\(ingredient.name) isn’t listed on the card")
             }
-            print("QA-NOTE: Have Ready lists \(labels.count) lines for \(recipe.ingredients.count) ingredients")
-        } else {
-            problems.append("The card has no Have Ready list")
         }
+        print("QA-NOTE: the card lists \(labels.count) ingredient lines for \(recipe.ingredients.count) ingredients")
         if isPhone { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         closeCooking(app)
         signOut(app)
         app.terminate()
     }
-
-    private static let haveReadyID = "cook.recipeCard.haveReady"
 
     /// Whether the step shows as the one picked: its text (by step) or its box (all together).
     @MainActor

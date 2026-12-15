@@ -231,13 +231,13 @@ struct RecipeCardView: View {
     /// What to gather before the first step, by step.
     @ViewBuilder
     private var haveReady: some View {
-        if !dish.ingredients.isEmpty {
+        if groups.contains(where: { $0.index == 0 }) {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(CookStepGroupTitle.text(0))
                     .font(DS.Typography.sectionTitle)
                     .foregroundStyle(DS.Colors.cardStepNumber)
                     .accessibilityAddTraits(.isHeader)
-                CookIngredientList(dish: dish, session: session, layout: .byStep, gather: true)
+                CookIngredientList(dish: dish, session: session, layout: .byStep, cardStep: 0)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier(RecipeCardIDs.haveReady)
             }
