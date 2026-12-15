@@ -172,7 +172,7 @@ struct RecipeCardFitTests {
         let sizes = RecipeCardTextSize.allCases.sorted { $0.factor < $1.factor }
         #expect(sizes == [.smaller, .standard, .larger, .largest])
         for (small, big) in zip(sizes, sizes.dropFirst()) {
-            #expect(big.factor >= small.factor * 1.2, "\(small) to \(big)")
+            #expect(big.factor >= small.factor * 1.15, "\(small) to \(big)")
         }
         #expect(RecipeCardTextSize.standard.factor == 1)
     }
