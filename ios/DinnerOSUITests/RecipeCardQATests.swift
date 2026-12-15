@@ -836,17 +836,15 @@ final class RecipeCardQATests: XCTestCase {
             if !mayScroll, !screen.insetBy(dx: -1, dy: -1).contains(box) {
                 problems.append("\(size): Step \(index)’s box isn’t whole on the screen: \(box) in \(screen)")
             }
+            // A step's text may be longer than its box: the box scrolls (issue 25), so only that
+            // it has text is checked, not that all of it is in view.
             let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
             guard text.exists, !text.frame.isEmpty else {
                 problems.append("\(size): Step \(index) has no text in its box")
                 continue
             }
             print("QA-NOTE: \(size): Step \(index)’s text at \(text.frame)")
-            if !box.insetBy(dx: -1, dy: -1).contains(text.frame) {
-                problems.append("\(size): Step \(index)’s text runs out of its box: \(text.frame) in \(box)")
-            }
-            // Nothing lies over its last lines: its ingredients start under it, and no other
-            // box overlaps it.
+            // Nothing lies over its last lines: its ingredients start under it.
             let list = app.descendants(matching: .any)[Self.stepIngredientsID(index)].firstMatch
             if list.exists, !list.frame.isEmpty, list.frame.minY < text.frame.maxY - 1 {
                 problems.append(
@@ -1656,5 +1654,137 @@ extension RecipeCardQATests {
         let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
         if text.exists { return text.isSelected }
         return app.descendants(matching: .any)[Self.stepID(index)].firstMatch.isSelected
+    }
+}
+
+// MARK: Larger text, and steps that scroll on their own (issue 25)
+
+extension RecipeCardQATests {
+    private static func scrollID(_ index: Int) -> String { "cook.recipeCard.step.\(index).scroll" }
+
+    /// How far Step `index`'s box is scrolled, read from its marker ("Scrolled 120").
+    @MainActor
+    private func scrolled(_ index: Int, in app: XCUIApplication) -> Int? {
+        let marker = app.descendants(matching: .any)[Self.scrollID(index)].firstMatch
+        guard marker.exists else { return nil }
+        return Int(marker.label.replacingOccurrences(of: "Scrolled ", with: ""))
+    }
+
+    /// Merrill's product call (issue 25): at the largest text a long step scrolls inside its own box
+    /// instead of shrinking; a drag scrolls and a tap picks; a box keeps its place when another
+    /// step is picked and when the cook goes to Step by Step and back. Runs on an iPad on its side
+    /// and upright, and on a phone on its side. Posts a shot of each at the largest size.
+    @MainActor
+    func testTheLargestTextScrollsEachStepOnItsOwnAndKeepsItsPlace() throws {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        guard isPhone || UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("No recipe card here") }
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo")
+        {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
+        let recipe = QARecipeFixture.recipeCardLongPork
+        let own = try ownHousehold("cardscroll", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app), openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        if isPhone {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+        }
+        sleep(2)
+        let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
+        guard pickTextSize("Default", in: app) else {
+            XCTFail("The card’s settings have no Default text size")
+            return
+        }
+        sleep(2)
+        let standardLine = line.frame.height
+        guard pickTextSize("Largest", in: app) else {
+            XCTFail("The card’s settings have no Largest text size")
+            return
+        }
+        sleep(2)
+        // The letters really are bigger, and not shrunk to fit.
+        if line.exists, standardLine > 0, line.frame.height < standardLine * 1.5 {
+            problems.append("Largest text is only \(line.frame.height) points against \(standardLine) at Default")
+        }
+        let device = isPhone ? "iPhone on its side" : (app.frame.width > app.frame.height ? "iPad on its side" : "iPad upright")
+        snap(app, "Cooking › Recipe Card › largest text, \(device)")
+
+        // A long step scrolls inside its box when it's dragged, and the box doesn't move or get picked.
+        var long: Int?
+        for index in 1...recipe.steps.count {
+            let box = app.descendants(matching: .any)[Self.stepID(index)].firstMatch
+            guard box.waitForExistence(timeout: 5), box.isHittable else { continue }
+            let before = box.frame
+            let marked = isMarkedStep(index, in: app)
+            box.swipeUp()
+            sleep(1)
+            if let offset = scrolled(index, in: app), offset > 0 {
+                long = index
+                if abs(box.frame.minY - before.minY) > 1 || abs(box.frame.height - before.height) > 1 {
+                    problems.append("Step \(index)’s box moved when it scrolled: \(before) to \(box.frame)")
+                }
+                if isMarkedStep(index, in: app) != marked { problems.append("Dragging Step \(index) picked it") }
+                break
+            }
+        }
+        guard let long, let place = scrolled(long, in: app) else {
+            problems.append("At the largest text, no step scrolled when dragged")
+            XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+            return
+        }
+        print("QA-NOTE: Step \(long) scrolled to \(place) at the largest text")
+        snap(app, "Cooking › Recipe Card › largest text, Step \(long) scrolled, \(device)")
+
+        // A tap picks a different step (in its corner) and the first box stays where it was.
+        let other = long == 1 ? 2 : 1
+        let otherBox = app.descendants(matching: .any)[Self.stepID(other)].firstMatch
+        if otherBox.waitForExistence(timeout: 3), !otherBox.frame.isEmpty {
+            otherBox.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: otherBox.frame.width - 4, dy: otherBox.frame.height - 4)).tap()
+            sleep(1)
+            if !isMarkedStep(other, in: app) { problems.append("Tapping Step \(other) didn’t pick it") }
+        } else {
+            problems.append("Step \(other) isn’t on the card")
+        }
+        if scrolled(long, in: app) != place {
+            problems.append("Step \(long) moved from \(place) to \(scrolled(long, in: app) ?? -1) when Step \(other) was picked")
+        }
+
+        // Step by Step and back (where the bar offers it).
+        let stepByStep = app.segmentedControls.buttons["Step by Step"].firstMatch
+        if stepByStep.exists {
+            stepByStep.tap()
+            sleep(2)
+            app.segmentedControls.buttons["Recipe Card"].firstMatch.tap()
+            sleep(2)
+        } else {
+            // A phone: the layout menu holds both views.
+            app.buttons["Ingredient Layout"].firstMatch.tap()
+            app.buttons["Step by Step"].firstMatch.tap()
+            sleep(2)
+            _ = openCard(in: app)
+            sleep(2)
+        }
+        if scrolled(long, in: app) != place {
+            problems.append("After Step by Step and back, Step \(long) is at \(scrolled(long, in: app) ?? -1), not \(place)")
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        if isPhone { XCUIDevice.shared.orientation = .portrait }
+        _ = pickTextSize("Default", in: app)
+        closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
+    @MainActor
+    private func isMarkedStep(_ index: Int, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)[Self.stepID(index)].firstMatch.isSelected
     }
 }

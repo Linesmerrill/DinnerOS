@@ -408,6 +408,7 @@ struct CookingView: View {
                 Text("Smaller").tag(RecipeCardTextSize.smaller)
                 Text("Default").tag(RecipeCardTextSize.standard)
                 Text("Larger").tag(RecipeCardTextSize.larger)
+                Text("Largest").tag(RecipeCardTextSize.largest)
             }
             Toggle("Show Photos", isOn: $cardShowsPhotos)
             // The whole app's setting, as in Household: a card on the counter at night may want
