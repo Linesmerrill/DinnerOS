@@ -13,6 +13,8 @@ enum RecipeCardIDs {
     /// A step's own ingredients, inside its box, when the ingredients are listed by step.
     static func stepIngredients(_ index: Int) -> String { "cook.recipeCard.step.\(index).ingredients" }
     static let notes = "cook.recipeCard.notes"
+    /// The side column's Have Ready list.
+    static let haveReady = "cook.recipeCard.haveReady"
     /// On a phone on its side: the top bar, and what it opens to show.
     static let topBar = "cook.recipeCard.topBar"
     static let details = "cook.recipeCard.details"
@@ -296,13 +298,15 @@ struct RecipeCardView: View {
     /// What to gather before the first step, by step.
     @ViewBuilder
     private var haveReady: some View {
-        if groups.contains(where: { $0.index == 0 }) {
+        if !dish.ingredients.isEmpty {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(CookStepGroupTitle.text(0))
                     .font(DS.Typography.sectionTitle)
                     .foregroundStyle(DS.Colors.cardStepNumber)
                     .accessibilityAddTraits(.isHeader)
-                CookIngredientList(dish: dish, session: session, layout: .byStep, cardStep: 0)
+                CookIngredientList(dish: dish, session: session, layout: .byStep, gather: true)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier(RecipeCardIDs.haveReady)
             }
         }
     }
@@ -713,6 +717,15 @@ struct RecipeCardView: View {
         .background {
             RoundedRectangle(cornerRadius: DS.Radius.large)
                 .fill(isCurrent ? DS.Colors.cardCurrent : DS.Colors.cardBox)
+                // Split by step, only the step's text marked it, so a tap on the rest of the box
+                // (its padding, or the room under a short step) did nothing: the steps with long
+                // text answered everywhere and the short ones nearly nowhere. The box's own back
+                // marks it too; an ingredient or the text, in front, still takes its own tap.
+                .contentShape(RoundedRectangle(cornerRadius: DS.Radius.large))
+                .onTapGesture {
+                    guard split else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { session.tapStep(cell.index, recipe: dish.recipe.id) }
+                }
         }
         .overlay {
             RoundedRectangle(cornerRadius: DS.Radius.large)
