@@ -71,6 +71,7 @@ type itemDoc struct {
 	Portions      int            `bson:"portions,omitempty"`
 	FrozenFrom    string         `bson:"frozenFrom,omitempty"`
 	KeptOut       string         `bson:"keptOutThrough,omitempty"`
+	OlderFrozenOn string         `bson:"olderFrozenOn,omitempty"`
 	StoredOn      string         `bson:"storedOn,omitempty"`
 	// Usage is the usage estimate's state (docs/pantry-usage.md).
 	Usage     usageItemFields `bson:",inline"`
@@ -90,7 +91,7 @@ func newItemDoc(item Item, id, householdID bson.ObjectID) (itemDoc, error) {
 		Quantity: item.Quantity, Unit: item.Unit, Status: string(item.Status), IsStaple: item.IsStaple,
 		ExpiresOn: item.ExpiresOn, Note: item.Note, AlsoCountsAs: item.AlsoCountsAs, Version: item.Version,
 		Storage: string(item.Storage), FrozenOn: item.FrozenOn, Portions: item.Portions, FrozenFrom: item.FrozenFrom,
-		KeptOut: item.KeptOutThrough, StoredOn: item.StoredOn,
+		KeptOut: item.KeptOutThrough, OlderFrozenOn: item.OlderFrozenOn, StoredOn: item.StoredOn,
 		CreatedAt: item.CreatedAt, UpdatedBy: updatedBy, UpdatedAt: item.UpdatedAt,
 		Usage: newUsageItemFields(item),
 	}
@@ -118,7 +119,7 @@ func (d itemDoc) toItem() Item {
 		Quantity: d.Quantity, Unit: d.Unit, Status: Status(d.Status), IsStaple: d.IsStaple,
 		ExpiresOn: d.ExpiresOn, Note: d.Note, AlsoCountsAs: d.AlsoCountsAs, Version: d.Version,
 		Storage: Storage(d.Storage), FrozenOn: d.FrozenOn, Portions: d.Portions, FrozenFrom: d.FrozenFrom,
-		KeptOutThrough: d.KeptOut, StoredOn: d.StoredOn,
+		KeptOutThrough: d.KeptOut, OlderFrozenOn: d.OlderFrozenOn, StoredOn: d.StoredOn,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedBy: d.UpdatedBy.Hex(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 	if d.IngredientID != nil {
@@ -309,6 +310,7 @@ func (s *MongoStore) UpdateItem(ctx context.Context, item Item) (Item, error) {
 	optional("portions", doc.Portions, doc.Portions != 0)
 	optional("frozenFrom", doc.FrozenFrom, doc.FrozenFrom != "")
 	optional("keptOutThrough", doc.KeptOut, doc.KeptOut != "")
+	optional("olderFrozenOn", doc.OlderFrozenOn, doc.OlderFrozenOn != "")
 	optional("storedOn", doc.StoredOn, doc.StoredOn != "")
 	doc.Usage.usageSet(optional)
 	update := bson.D{{Key: "$set", Value: set}}

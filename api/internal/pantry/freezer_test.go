@@ -219,3 +219,29 @@ func TestFreezeSetsTheBestByDate(t *testing.T) {
 		t.Errorf("bagged ExpiresOn = %q, want %q", res.Item.ExpiresOn, want)
 	}
 }
+
+// A second freeze lands on the same row as the first. The row has to remember
+// that older stock is under the new bag, or thaw reminders can't tell them apart.
+func TestFreezeOnTopOfOlderStockRemembersIt(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	ctx := context.Background()
+	first, err := svc.Freeze(ctx, member(testHousehold), FreezeInput{Name: "Ground Pork", Quantity: "32", Unit: "oz"})
+	if err != nil {
+		t.Fatalf("first Freeze: %v", err)
+	}
+	if first.Item.OlderFrozenOn != "" {
+		t.Fatalf("OlderFrozenOn = %q on the first bag, want none", first.Item.OlderFrozenOn)
+	}
+	second, err := svc.Freeze(ctx, member(testHousehold), FreezeInput{
+		Name: "Ground Pork", Quantity: "16", Unit: "oz", KeptOutThrough: "2026-12-20",
+	})
+	if err != nil {
+		t.Fatalf("second Freeze: %v", err)
+	}
+	if second.Item.OlderFrozenOn != first.Item.FrozenOn || second.Item.OlderFrozenOn == "" {
+		t.Errorf("OlderFrozenOn = %q, want the first bag's date %q", second.Item.OlderFrozenOn, first.Item.FrozenOn)
+	}
+	if second.Item.KeptOutThrough != "2026-12-20" {
+		t.Errorf("KeptOutThrough = %q, want it set", second.Item.KeptOutThrough)
+	}
+}

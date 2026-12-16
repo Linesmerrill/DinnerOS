@@ -10,6 +10,7 @@ import (
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
 	"github.com/Linesmerrill/DinnerOS/api/internal/notifications"
 	"github.com/Linesmerrill/DinnerOS/api/internal/pantry"
+	"github.com/Linesmerrill/DinnerOS/api/internal/recipes"
 )
 
 // testNow is 2026-09-15 18:30 UTC, which in Denver is 12:30 on Tuesday the
@@ -211,6 +212,78 @@ func TestThawDueSkipsABagFrozenAfterThisWeeksMealsWereKeptOut(t *testing.T) {
 		t.Fatalf("items = %+v (%v), want the bag once its week has passed", due.Items, err)
 	}
 }
+
+// The pantry has one row per ingredient, so a prep freeze of this week's pack
+// lands on the row that already holds last month's bag and sets KeptOutThrough
+// on all of it. A meal today that needs the older stock must still be reminded.
+func TestThawDueRemindsForOlderStockUnderThisWeeksKeptOutBag(t *testing.T) {
+	ctx := context.Background()
+	row := frozenChicken()
+	row.Item.FrozenOn, row.Item.KeptOutThrough, row.Item.OlderFrozenOn = "2026-09-13", "2026-09-17", "2026-08-01"
+	svc, _ := thawService(t, nil, row)
+	mustAdd(t, svc, hhAda, userAda, testWeek, NewEntry{RecipeID: recipeChicken, Day: "tue", Servings: 2})
+
+	due, err := svc.ThawDue(ctx, hhAda)
+	if err != nil {
+		t.Fatalf("ThawDue: %v", err)
+	}
+	if len(due.Items) != 1 {
+		t.Fatalf("items = %+v, want the older stock to be reminded", due.Items)
+	}
+	if due.Items[0].FrozenOn != "2026-08-01" {
+		t.Errorf("FrozenOn = %q, want the older stock's date for the label", due.Items[0].FrozenOn)
+	}
+}
+
+// "Pork" or "ground pork 1 lb" in the freezer is the "Ground Pork" a recipe
+// asks for, but "Pork Loin" is a different cut and "Chicken" is not pork.
+func TestThawDueMatchesMeatByLooseName(t *testing.T) {
+	cases := []struct {
+		pantry string
+		want   bool
+	}{
+		{"Ground Pork", true},
+		{"Pork", true},
+		{"ground pork 1 lb", true},
+		{"Frozen Ground Pork (2 lb bag)", true},
+		{"Pork Loin", false},
+		{"Ground Beef", false},
+		{"Chicken", false},
+	}
+	for _, c := range cases {
+		t.Run(c.pantry, func(t *testing.T) {
+			item := frozenChicken()
+			item.Item.IngredientID, item.Item.DisplayName = "", c.pantry
+			item.Keys = []string{pantry.UnresolvedKeyPrefix + "x"}
+			svc, reader := newTestService(t, newMemoryStore())
+			reader.put(porkRecipe())
+			svc.WithFreezer(fakeFreezer{items: []pantry.FrozenItem{item}},
+				fakeHouseholds{hh: households.Household{ID: hhAda, TimeZone: "America/Denver", WeekStartsOn: "mon"}},
+				&fakeThawNotifier{})
+			mustAdd(t, svc, hhAda, userAda, testWeek, NewEntry{RecipeID: recipePork, Day: "tue", Servings: 2})
+			due, err := svc.ThawDue(context.Background(), hhAda)
+			if err != nil {
+				t.Fatalf("ThawDue: %v", err)
+			}
+			if got := len(due.Items) == 1; got != c.want {
+				t.Errorf("%q matched = %v, want %v (items %+v)", c.pantry, got, c.want, due.Items)
+			}
+		})
+	}
+}
+
+const recipePork = "66e5a1f2c3b4a5d6e7f81099"
+
+func porkRecipe() recipes.Recipe {
+	return recipes.Recipe{
+		ID: recipePork, HouseholdID: hhAda, Name: "Pork Tacos", Servings: []int{2, 4},
+		Ingredients: []recipes.RecipeIngredient{
+			ingredientLine(ingPork, "Ground Pork", "meat-seafood", false, amt(2, "10", "oz"), amt(4, "20", "oz")),
+		},
+	}
+}
+
+const ingPork = "66e5a1f2c3b4a5d6e7f82099"
 
 // Every sweep leaves one line that says why a reminder did or didn't go out,
 // so a miss can be read from the logs. It carries ids and keys, no names.

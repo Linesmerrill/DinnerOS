@@ -39,3 +39,12 @@ func TestSameIngredient(t *testing.T) {
 		t.Errorf("variants = %v", v)
 	}
 }
+
+func TestChipotlePowderIsChipotleChiliPowder(t *testing.T) {
+	if got := SameIngredientKey("chipotle powder"); got != "chipotle chili powder" {
+		t.Errorf("SameIngredientKey(chipotle powder) = %q, want chipotle chili powder", got)
+	}
+	if got := SameIngredientKeys("chipotle powder"); !slices.Equal(got, []string{"chipotle chili powder", "chipotle powder"}) {
+		t.Errorf("SameIngredientKeys = %v", got)
+	}
+}

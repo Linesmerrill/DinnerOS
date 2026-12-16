@@ -42,8 +42,8 @@ func main() {
 }
 
 type options struct {
-	report, starter string
-	canned          bool
+	report, starter  string
+	canned, chipotle bool
 }
 
 func parse(args []string, getenv func(string) string, out io.Writer) (options, error) {
@@ -53,6 +53,7 @@ func parse(args []string, getenv func(string) string, out io.Writer) (options, e
 	flags.StringVar(&o.report, "report", "", "write the markdown report here")
 	flags.StringVar(&o.starter, "starter", getenv("STARTER_RECIPES_HOUSEHOLD_ID"), "starter household id")
 	flags.BoolVar(&o.canned, "canned", false, "report the recipe-canned-amounts migration instead")
+	flags.BoolVar(&o.chipotle, "chipotle", false, "report the chipotle-chili-powder migration instead")
 	return o, flags.Parse(args)
 }
 
@@ -80,6 +81,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 }
 
 func runOn(ctx context.Context, db *mongo.Database, database string, o options, out io.Writer, now func() time.Time) error {
+	if o.chipotle {
+		return runChipotle(ctx, db, o, out)
+	}
 	if o.canned {
 		return runCanned(ctx, db, database, o, out, now)
 	}
@@ -164,5 +168,23 @@ func runCanned(ctx context.Context, db *mongo.Database, database string, o optio
 		c.Docs[recipeproofread.KindStarter], c.LineTotal(recipeproofread.KindStarter), c.Steps[recipeproofread.KindStarter],
 		c.Docs[recipeproofread.KindEntry], c.LineTotal(recipeproofread.KindEntry), c.Steps[recipeproofread.KindEntry],
 		c.Docs[recipeproofread.KindCopy], c.LineTotal(recipeproofread.KindCopy), c.Steps[recipeproofread.KindCopy], len(notes))
+	return nil
+}
+
+// runChipotle is the dry run of the chipotle-chili-powder migration: how many
+// "Chipotle Powder" lines it would rename, by collection. It only reads and
+// prints counts, no recipe names.
+func runChipotle(ctx context.Context, db *mongo.Database, o options, out io.Writer) error {
+	households, err := migrations.ProofreadHouseholds(o.starter)
+	if err != nil {
+		return err
+	}
+	docs, err := migrations.ChipotlePlan(ctx, db, households)
+	if err != nil {
+		return err
+	}
+	lines, count := migrations.ChipotleCounts(docs)
+	fmt.Fprintf(out, "dry run: would rename %d lines in %d recipes and %d lines in %d Shared Recipes entries; nothing written\n",
+		lines["recipes"], count["recipes"], lines["recipe_catalog"], count["recipe_catalog"])
 	return nil
 }
