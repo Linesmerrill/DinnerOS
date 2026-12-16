@@ -477,7 +477,8 @@ struct RecipeCardView: View {
             RoundedRectangle(cornerRadius: DS.Radius.large)
                 .strokeBorder(
                     isCurrent ? DS.Colors.cardStepNumber : DS.Colors.cardHairline,
-                    lineWidth: isCurrent ? 2 : 1)
+                    lineWidth: isCurrent ? 2 : 1
+                )
                 .allowsHitTesting(false)
         }
         // The other steps fade back. Less on the light paper, where 60% left their text gray
