@@ -189,7 +189,9 @@ func (s *Service) ThawDue(ctx context.Context, householdID string) (ThawDue, err
 	// that ingredient needs thawing for them, from this bag or an older one.
 	keptOut := map[string]bool{}
 	for _, f := range stock {
-		if f.Item.KeptOutThrough != "" && out.Date <= f.Item.KeptOutThrough {
+		// A row with older stock under the new bag is not covered: the meals
+		// were kept out of this week's pack, not out of what was there before.
+		if f.Item.KeptOutThrough != "" && out.Date <= f.Item.KeptOutThrough && f.Item.OlderFrozenOn == "" {
 			for _, key := range f.Keys {
 				keptOut[key] = true
 			}
@@ -205,7 +207,14 @@ func (s *Service) ThawDue(ctx context.Context, householdID string) (ThawDue, err
 				key = thawKey("", line.Name)
 				f, ok = byKey[key]
 			}
-			if !ok || keptOut[key] {
+			if !ok {
+				// "Pork" in the freezer is the "Ground Pork" a recipe asks for.
+				if f, ok = looseThawMatch(stock, line); !ok {
+					continue
+				}
+				key = f.Keys[0]
+			}
+			if keptOut[key] {
 				continue
 			}
 			item := needed[f.Item.ID]
@@ -289,9 +298,71 @@ func thawKey(ingredientID, name string) string {
 	return unnamedKeyPrefix + ingredients.NormalizeName(name)
 }
 
+// thawNoise are words that say how a name was written, not what it is.
+var thawNoise = map[string]bool{
+	"oz": true, "ounce": true, "ounces": true, "lb": true, "lbs": true, "pound": true, "pounds": true,
+	"g": true, "kg": true, "pkg": true, "package": true, "pack": true, "bag": true, "frozen": true,
+	"fresh": true, "raw": true, "organic": true, "of": true, "x": true,
+}
+
+// thawWords is a name's meaningful words: no amounts, sizes or packaging.
+func thawWords(name string) []string {
+	var out []string
+	for _, w := range strings.Fields(ingredients.NormalizeName(name)) {
+		if thawNoise[w] || strings.Trim(w, "0123456789") == "" {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// looseThawMatch finds the freezer item a meat line means when the names
+// differ only by detail: "Pork", "ground pork 1 lb" and "Ground Pork" are one
+// bag. It is limited to meat and seafood, where a missed reminder costs a
+// dinner and the names are short, and it needs every word of the shorter name
+// to be in the longer one. Of several, the oldest bag wins.
+func looseThawMatch(stock []pantry.FrozenItem, line grocery.Line) (pantry.FrozenItem, bool) {
+	if line.Category != ingredients.CategoryMeatSeafood {
+		return pantry.FrozenItem{}, false
+	}
+	want := thawWords(line.Name)
+	if len(want) == 0 {
+		return pantry.FrozenItem{}, false
+	}
+	var best pantry.FrozenItem
+	found := false
+	for _, f := range stock {
+		have := thawWords(f.Item.DisplayName)
+		if len(have) == 0 {
+			continue
+		}
+		short, long := want, have
+		if len(short) > len(long) {
+			short, long = long, short
+		}
+		all := true
+		for _, w := range short {
+			all = all && slices.Contains(long, w)
+		}
+		if all && (!found || f.Item.FrozenOn < best.Item.FrozenOn) {
+			best, found = f, true
+		}
+	}
+	return best, found
+}
+
+// cmpOr is first unless it is empty.
+func cmpOr(first, second string) string {
+	if first != "" {
+		return first
+	}
+	return second
+}
+
 func newThawItem(f pantry.FrozenItem, date string, now time.Time) *ThawItem {
 	item := &ThawItem{
-		ItemID: f.Item.ID, Name: f.Item.DisplayName, FrozenOn: f.Item.FrozenOn, Date: date,
+		ItemID: f.Item.ID, Name: f.Item.DisplayName, FrozenOn: cmpOr(f.Item.OlderFrozenOn, f.Item.FrozenOn), Date: date,
 		Hours: f.Thaw.Hours, Measured: f.Thaw.Measured,
 	}
 	moveBy := time.Date(now.Year(), now.Month(), now.Day(), DinnerHour, 0, 0, 0, now.Location()).

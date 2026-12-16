@@ -347,6 +347,7 @@ func applyStorage(item *Item, storage Storage, storedOn string) {
 		item.FrozenOn = storedOn
 	} else {
 		item.FrozenOn, item.Portions, item.FrozenFrom, item.KeptOutThrough = "", 0, "", ""
+		item.OlderFrozenOn = ""
 	}
 }
 

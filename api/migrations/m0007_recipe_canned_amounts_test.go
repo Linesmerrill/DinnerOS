@@ -20,11 +20,11 @@ func TestRecipeCannedAmountsIsLastAndScoped(t *testing.T) {
 		t.Fatalf("no starter household: %+v", m)
 	}
 	all := All(merrillHousehold, time.Now)
-	if all[len(all)-1].ID != RecipeCannedAmountsID || RecipeCannedAmountsID != "recipe-canned-amounts" {
-		t.Errorf("last migration = %s", all[len(all)-1].ID)
+	if all[len(all)-2].ID != RecipeCannedAmountsID || RecipeCannedAmountsID != "recipe-canned-amounts" {
+		t.Errorf("second to last migration = %s", all[len(all)-2].ID)
 	}
-	if all[len(all)-2].ID != RecipeProofreadID {
-		t.Errorf("recipe-proofread must run before it: %s", all[len(all)-2].ID)
+	if all[len(all)-3].ID != RecipeProofreadID {
+		t.Errorf("recipe-proofread must run before it: %s", all[len(all)-3].ID)
 	}
 }
 

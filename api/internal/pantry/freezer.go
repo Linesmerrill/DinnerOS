@@ -141,8 +141,13 @@ func (s *Service) Freeze(ctx context.Context, actor households.Membership, in Fr
 				item.IngredientID = a.ingredientID
 			}
 		}
+		older := ""
+		if !created {
+			older = olderFrozenOn(existing[0], now)
+		}
 		freezeItem(&item, quantity, unit, in.Portions, note, ref, s.newID(), now)
 		item.KeptOutThrough = in.KeptOutThrough
+		item.OlderFrozenOn = older
 		// Raw meat frozen today is best by the FDA's freezer time for its kind.
 		item.ExpiresOn = BestByWrapped(item.FrozenOn, item.DisplayName, item.Category, in.Wrap)
 		item.UpdatedBy, item.UpdatedAt = actor.UserID, now
@@ -169,6 +174,29 @@ func (s *Service) Freeze(ctx context.Context, actor households.Membership, in Fr
 	}
 	return FreezeResult{}, ErrConflict
 }
+
+// olderFrozenOn is the date of the stock already in the freezer that a new
+// bag is about to be sealed on top of, or "" when there is none. A row with
+// only a crumb left (less than MinCarryPercent of what it started with)
+// counts as used up.
+func olderFrozenOn(existing Item, now time.Time) string {
+	if existing.Storage != StorageFreezer || existing.Status != StatusInStock {
+		return ""
+	}
+	if existing.Tracking != nil {
+		if e := estimateItem(existing, DefaultLowThresholdPercent, now); e == nil || !worthCarrying(e) {
+			return ""
+		}
+	}
+	for _, d := range []string{existing.OlderFrozenOn, existing.FrozenOn, existing.UpdatedAt.Format(DateLayout)} {
+		if d != "" && d != zeroDate {
+			return d
+		}
+	}
+	return ""
+}
+
+const zeroDate = "0001-01-01"
 
 // freezeItem applies a sealed remainder to item. The amount restocks it, so
 // the usage machinery treats the freezer exactly like a shelf: a cycle starts

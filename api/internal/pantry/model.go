@@ -155,6 +155,14 @@ type Item struct {
 	// from the fresh portion in the fridge, so until then the bag is for later
 	// weeks: no thaw reminder, and cooking doesn't count it down.
 	KeptOutThrough string
+	// OlderFrozenOn is the date (DateLayout) of the oldest stock that was
+	// already in the freezer when the latest bag was sealed on top of it, or
+	// empty when the bag went in alone. There is one pantry row per
+	// ingredient, so freezing again overwrites FrozenOn and the row can no
+	// longer say which part is old. This keeps that: stock older than the
+	// week's kept-out meals is not covered by KeptOutThrough, so those meals
+	// still get their thaw reminder.
+	OlderFrozenOn string
 
 	// StatusSource says who set Status: a person (the default for items
 	// written before usage tracking) or the usage estimate.

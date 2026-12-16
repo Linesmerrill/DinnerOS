@@ -12,6 +12,7 @@ var sameIngredients = [][]string{
 	{"soy sauce", "kikkoman traditionally brewed soy sauce"},
 	{"cream cheese", "philadelphia cream cheese"},
 	{"chicken cutlets", "organic chicken cutlets"},
+	{"chipotle chili powder", "chipotle powder"},
 	{"mini cucumber", "persian cucumber"},
 	{"pineapple", "pineapple chunks", "diced pineapple", "pineapple tidbits"},
 	{"mango", "mango chunks", "diced mango", "mango cubes", "frozen mango chunks"},
