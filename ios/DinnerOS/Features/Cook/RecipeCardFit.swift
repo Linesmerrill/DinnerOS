@@ -99,7 +99,6 @@ nonisolated enum RecipeCardFit {
         stepsHoldIngredients ? sideShareByStep : ingredientsShare
     }
 
-
     // MARK: The grid (build 143)
 
     /// A step's photo's share of its box's width, beside its text.
