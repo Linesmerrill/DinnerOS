@@ -1,7 +1,10 @@
 package planning
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/Linesmerrill/DinnerOS/api/internal/households"
@@ -281,3 +284,31 @@ func porkRecipe() recipes.Recipe {
 }
 
 const ingPork = "66e5a1f2c3b4a5d6e7f82099"
+
+// Every sweep leaves one line that says why a reminder did or didn't go out,
+// so a miss can be read from the logs. It carries ids and keys, no names.
+func TestRefreshLogsWhyAMealWasDropped(t *testing.T) {
+	ctx := context.Background()
+	var buf bytes.Buffer
+	fresh := frozenChicken()
+	fresh.Item.ID, fresh.Item.FrozenOn, fresh.Item.KeptOutThrough = "66e5a1f2c3b4a5d6e7f84002", "2026-09-13", "2026-09-17"
+	svc, notifier := thawService(t, nil, fresh)
+	svc.logger = slog.New(slog.NewTextHandler(&buf, nil))
+	mustAdd(t, svc, hhAda, userAda, testWeek, NewEntry{RecipeID: recipeChicken, Day: "tue", Servings: 2})
+
+	if err := svc.Refresh(ctx, hhAda); err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if len(notifier.created) != 0 {
+		t.Fatalf("created %d reminders, want none while the meal was kept out", len(notifier.created))
+	}
+	line := buf.String()
+	for _, want := range []string{"thaw check", "freezerItems=1", "mealsToday=1", "droppedKeptOut", "droppedKeptOut=[" + ingChicken + "]", "due=0"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("log line %q is missing %q", line, want)
+		}
+	}
+	if strings.Contains(line, "Chicken") {
+		t.Errorf("log line %q carries a name; ids and keys only", line)
+	}
+}
