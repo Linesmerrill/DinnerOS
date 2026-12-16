@@ -3,6 +3,7 @@ package planning
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
@@ -99,6 +100,21 @@ type ThawDue struct {
 	Hour int
 	// Items are today's frozen items, by name. Never nil.
 	Items []ThawItem
+
+	// diag records what the check saw and dropped, for the sweep's log line.
+	diag thawDiag
+}
+
+// thawDiag is the thaw check's working, kept so a missed reminder can be
+// diagnosed from the logs. It holds ids, counts and keys, never names.
+type thawDiag struct {
+	stock, today, answered, tooLate int
+	// matched are the ingredient keys a freezer bag was found for.
+	matched []string
+	// noMatch are today's recipe line keys with no freezer bag.
+	noMatch []string
+	// keptOut are matched keys held back because a bag's meals were kept out.
+	keptOut []string
 }
 
 // ThawDue returns the frozen pantry items today's planned meals need. It is
@@ -123,6 +139,7 @@ func (s *Service) ThawDue(ctx context.Context, householdID string) (ThawDue, err
 	if err != nil {
 		return ThawDue{}, fmt.Errorf("list frozen pantry items: %w", err)
 	}
+	out.diag.stock = len(stock)
 	if len(stock) == 0 {
 		return out, nil
 	}
@@ -141,6 +158,12 @@ func (s *Service) ThawDue(ctx context.Context, householdID string) (ThawDue, err
 			todayIDs = append(todayIDs, e.RecipeID)
 		}
 	}
+	for _, e := range plan.Entries {
+		if plan.DateOf(e.Day) == out.Date && answered[e.ID] {
+			out.diag.answered++
+		}
+	}
+	out.diag.today = len(todayIDs)
 	if len(todayIDs) == 0 {
 		return out, nil
 	}
@@ -205,8 +228,20 @@ func (s *Service) ThawDue(ctx context.Context, householdID string) (ThawDue, err
 				key = thawKey("", line.Name)
 				f, ok = byKey[key]
 			}
-			if !ok || keptOut[key] {
+			if !ok {
+				if !slices.Contains(out.diag.noMatch, key) {
+					out.diag.noMatch = append(out.diag.noMatch, key)
+				}
 				continue
+			}
+			if keptOut[key] {
+				if !slices.Contains(out.diag.keptOut, key) {
+					out.diag.keptOut = append(out.diag.keptOut, key)
+				}
+				continue
+			}
+			if !slices.Contains(out.diag.matched, key) {
+				out.diag.matched = append(out.diag.matched, key)
 			}
 			item := needed[f.Item.ID]
 			if item == nil {
@@ -223,6 +258,7 @@ func (s *Service) ThawDue(ctx context.Context, householdID string) (ThawDue, err
 	for id, item := range needed {
 		if item.Overnight && now.Hour() >= thawTooLateHour {
 			delete(needed, id)
+			out.diag.tooLate++
 		}
 	}
 	for _, item := range needed {
@@ -384,16 +420,24 @@ func (s *Service) Refresh(ctx context.Context, householdID string) error {
 	if err != nil {
 		return err
 	}
-	if len(due.Items) == 0 {
-		return nil
-	}
 	hh, err := s.households.GetHousehold(ctx, householdID)
 	if err != nil {
 		return fmt.Errorf("get household: %w", err)
 	}
 	// Before the household's hour there is nothing to say yet; the errand is
 	// theirs to do when they are up.
-	if s.now().In(thawLocation(hh.TimeZone)).Hour() < due.Hour {
+	beforeHour := s.now().In(thawLocation(hh.TimeZone)).Hour() < due.Hour
+	d := due.diag
+	logger := s.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.InfoContext(ctx, "thaw check",
+		"householdId", householdID, "date", due.Date, "hour", due.Hour,
+		"freezerItems", d.stock, "mealsToday", d.today, "mealsAnswered", d.answered,
+		"matchedKeys", d.matched, "droppedNoMatch", d.noMatch, "droppedKeptOut", d.keptOut,
+		"droppedTooLate", d.tooLate, "beforeHour", beforeHour, "due", len(due.Items))
+	if len(due.Items) == 0 || beforeHour {
 		return nil
 	}
 	for _, item := range due.Items {
