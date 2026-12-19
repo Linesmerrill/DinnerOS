@@ -98,6 +98,13 @@ nonisolated enum DSMenuPlacement {
         max(0, trailingEdge - leadingInset - DS.Space.s)
     }
 
+    /// The card's width: as wide as its widest row (`ideal`), but never past `maxWidth` or the
+    /// width it's offered (`proposed`, nil when none). A row's title that's longer wraps instead
+    /// of widening the card, so the card can't run off the screen's leading edge.
+    static func cardWidth(ideal: CGFloat, proposed: CGFloat?, maxWidth: CGFloat) -> CGFloat {
+        min(ideal, maxWidth, proposed ?? .infinity)
+    }
+
     /// The card's tallest: from its top to the bottom of the safe area, less a margin. A longer
     /// menu (the Menu's week menu on the iPhone Duo's cover screen) scrolls inside the card.
     static func maxHeight(top: CGFloat, containerHeight: CGFloat, bottomInset: CGFloat) -> CGFloat {
@@ -254,6 +261,7 @@ private struct DSMenuLayer: View {
                         .accessibilityHidden(true)
                     DSMenuCard(
                         items: items,
+                        maxWidth: DSMenuPlacement.maxWidth(trailingEdge: trailing, leadingInset: insets.leading),
                         maxHeight: flips
                             ? max(DS.Size.tapTarget, roomBottom - insets.top)
                             : DSMenuPlacement.maxHeight(
@@ -291,9 +299,35 @@ private struct DSMenuLayer: View {
     }
 }
 
+/// Sizes the card to its widest row, up to `maxWidth`, and hands the rows that width so a long
+/// title wraps. `fixedSize()` on both axes gave the rows their full one-line width, which a
+/// frame outside could not narrow (a 60-character meal name ran the card off the left edge).
+private struct DSMenuWidthLayout: Layout {
+    let maxWidth: CGFloat
+
+    private func width(_ subview: LayoutSubview, _ proposal: ProposedViewSize) -> CGFloat {
+        let ideal = subview.sizeThatFits(ProposedViewSize(width: nil, height: nil)).width
+        return DSMenuPlacement.cardWidth(ideal: ideal, proposed: proposal.width, maxWidth: maxWidth)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let width = width(subview, proposal)
+        let size = subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+        return CGSize(width: width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
 /// The card: one row per item on an opaque surface, the destructive one in red.
 private struct DSMenuCard: View {
     let items: [DSMenuItem]
+    let maxWidth: CGFloat
     let maxHeight: CGFloat
     let close: () -> Void
     /// The submenu shown in the card's place, by its row's id.
@@ -305,10 +339,10 @@ private struct DSMenuCard: View {
         // As tall as its rows when they fit, and scrolling inside the tallest it may be when
         // they don't: a scroll view alone always took the whole height.
         ViewThatFits(in: .vertical) {
-            card(rows.fixedSize())
+            card(sized(rows))
             card(
                 ScrollView {
-                    rows.fixedSize()
+                    sized(rows)
                 }
                 .scrollBounceBehavior(.basedOnSize))
         }
@@ -338,6 +372,13 @@ private struct DSMenuCard: View {
             close()
             item.action()
         }
+    }
+
+    /// The rows at the card's width: their widest, no wider than `maxWidth`, as tall as they
+    /// need (a long title wraps).
+    private func sized(_ content: some View) -> some View {
+        DSMenuWidthLayout(maxWidth: maxWidth) { content }
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The opaque card around the rows, as wide as its widest row.
@@ -370,6 +411,7 @@ private struct DSMenuCard: View {
                     DSIconRow(systemImage: item.systemImage, tint: tint(item)) {
                         HStack(spacing: DS.Space.m) {
                             Text(item.title).foregroundStyle(tint(item))
+                                .lineLimit(2).truncationMode(.middle)
                                 .fontWeight(item.isBackRow ? .semibold : nil)
                             if item.isChecked || item.opensSubmenu {
                                 Spacer(minLength: 0)
