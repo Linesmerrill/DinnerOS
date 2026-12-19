@@ -31,24 +31,28 @@ struct TimerTraySortAndOneEachTests {
         for t in timers.timers { timers.remove(t.id) }
     }
 
-    @Test func aStepGetsOneTimer() {
+    @Test func everyTapOnTheSameTimeIsItsOwnTimer() {
         let timers = CookTimers(now: { self.start })
-        let first = timers.start(label: "Step 2", seconds: 300)
-        let again = timers.start(label: "Step 2", seconds: 600)
-        #expect(again.id == first.id)
-        #expect(timers.timers.count == 1)
-        // Another step still gets its own.
-        timers.start(label: "Step 3", seconds: 300)
-        #expect(timers.timers.count == 2)
-        // A paused one is kept too.
-        timers.pause(first.id)
-        timers.start(label: "Step 2", seconds: 300)
-        #expect(timers.timers.count == 2)
-        // A finished one starts over, still one timer for the step.
+        let first = timers.start(label: "Ginger", seconds: 30)
+        let second = timers.start(label: "Ginger", seconds: 30)
+        let third = timers.start(label: "Ginger", seconds: 30)
+        #expect(Set([first.id, second.id, third.id]).count == 3)
+        #expect(timers.timers.map(\.label) == ["Ginger", "Ginger (2)", "Ginger (3)"])
+        // A different length keeps its plain name.
+        #expect(timers.start(label: "Ginger", seconds: 60).label == "Ginger")
+        // A finished one doesn't stop the next tap from starting a new timer.
         timers.finish(first.id)
-        let restarted = timers.start(label: "Step 2", seconds: 300)
-        #expect(restarted.id != first.id)
-        #expect(timers.timers.filter { $0.label == "Step 2" }.count == 1)
+        #expect(timers.start(label: "Ginger", seconds: 30).label == "Ginger (4)")
+        for t in timers.timers { timers.remove(t.id) }
+    }
+
+    @Test func aNumberedLabelStaysWithinTheLimit() {
+        let timers = CookTimers(now: { self.start })
+        let long = String(repeating: "a", count: 80)
+        timers.start(label: long, seconds: 30)
+        let second = timers.start(label: long, seconds: 30)
+        #expect(second.label.count == CookTimers.labelLimit)
+        #expect(second.label.hasSuffix("… (2)"))
         for t in timers.timers { timers.remove(t.id) }
     }
 }
@@ -59,10 +63,9 @@ struct TimerTraySortAndOneEachTests {
 struct EveryTappedTimerIsItsOwnTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
 
-    private func tap(_ timers: CookTimers, step: Int, low: Int, subject: String?, dish: String = "Test pasta") {
+    private func tap(_ timers: CookTimers, step: Int, low: Int, subject: String?) {
         let request = CookTimerRequest(step: step, lowSeconds: low, highSeconds: low, subject: subject)
-        timers.start(
-            label: request.subject ?? "Step \(step)", seconds: low, key: "\(dish)|\(request.id)")
+        timers.start(label: request.subject ?? "Step \(step)", seconds: low)
     }
 
     @Test func twoStepsCookingTheSameThingAreTwoTimers() {
@@ -82,11 +85,11 @@ struct EveryTappedTimerIsItsOwnTests {
         for t in timers.timers { timers.remove(t.id) }
     }
 
-    @Test func tappingTheExactSameTimeAgainReusesIt() {
+    @Test func tappingTheExactSameTimeAgainStartsAnother() {
         let timers = CookTimers(now: { self.start })
         tap(timers, step: 2, low: 600, subject: "Pasta")
         tap(timers, step: 2, low: 600, subject: "Pasta")
-        #expect(timers.timers.count == 1)
+        #expect(timers.timers.map(\.label) == ["Pasta", "Pasta (2)"])
         for t in timers.timers { timers.remove(t.id) }
     }
 }

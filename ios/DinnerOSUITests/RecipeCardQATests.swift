@@ -1367,14 +1367,72 @@ extension RecipeCardQATests {
         if !tapTime("4 minutes") { problems.append("Couldn’t start the “4 minutes” timer") }
         if pills() != 4 { problems.append("Two times in one step: the tray holds \(pills()) timers, not 4") }
         snap(app, "Cooking › Recipe Card › four tapped timers")
-        // The pasta's first time again: its timer, not a fifth.
-        if !tapTime("8 minutes") {
-            // A running timer's time may give it back without asking how long; nothing to start.
-            dismissPopover(app)
-        }
-        if pills() != 4 { problems.append("The same time tapped again: the tray holds \(pills()) timers, not 4") }
+        // The pasta's first time again: its own timer, a fifth (Merrill, build 154).
+        if !tapTime("8 minutes") { problems.append("Couldn’t start the “8 minutes” timer a second time") }
+        if pills() != 5 { problems.append("The same time tapped again: the tray holds \(pills()) timers, not 5") }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         app.terminate()
+    }
+
+    /// Merrill, build 154: the same time tapped again starts another timer. Three taps on one
+    /// time, with sync on, are three timers in the tray, told apart by number, and all three are
+    /// still there after the app is opened again.
+    @MainActor
+    func testTappingTheSameTimeThreeTimesStartsThreeTimers() throws {
+        let recipe = QARecipeFixture.timerTwins
+        let own = try ownHousehold("timerthrice", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        guard let app = openCard(recipe, as: own, timers: 0) else {
+            XCTFail("The card didn’t open")
+            return
+        }
+        var problems: [String] = []
+        let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
+        func labels(_ app: XCUIApplication) -> [String] {
+            app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer")
+                .allElementsBoundByIndex.map(\.label)
+        }
+        for tap in 1...3 {
+            let link = app.links.matching(NSPredicate(
+                format: "identifier BEGINSWITH %@", "dinneros-timer://start?step=1&low=480&")).firstMatch
+            guard link.waitForExistence(timeout: 5) else {
+                problems.append("The time wasn’t there for tap \(tap)")
+                break
+            }
+            if tray.exists, tray.frame.intersects(link.frame) {
+                let up = link.frame.midY > app.frame.midY
+                tray.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).press(
+                    forDuration: 0.8,
+                    thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: up ? 0.3 : 0.85)))
+                sleep(2)
+            }
+            link.tap()
+            let start = app.buttons["Start Timer"].firstMatch
+            guard start.waitForExistence(timeout: 5) else {
+                problems.append("Tap \(tap) didn’t ask how long")
+                break
+            }
+            start.tap()
+            _ = waitGone(start, timeout: 5)
+            sleep(1)
+        }
+        if labels(app).count != 3 { problems.append("The tray holds \(labels(app).count) timers, not 3") }
+        snap(app, "Cooking › Recipe Card › the same time tapped three times")
+        // Given time to reach the kitchen, then the app is opened again.
+        sleep(5)
+        app.terminate()
+        if let again = openCard(recipe, as: own, timers: 0) {
+            sleep(5)
+            let back = labels(again)
+            if back.count != 3 { problems.append("Opened again, the tray holds \(back.count) timers, not 3") }
+            if Set(back.map { $0.components(separatedBy: " timer").first ?? $0 }).count != 3 {
+                problems.append("The three timers can’t be told apart: \(back)")
+            }
+        } else {
+            problems.append("The card didn’t open again after the relaunch")
+        }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
     }
 
     /// Merrill's build 148 review: timers of uneven widths, unevenly spaced. Each is as wide as
