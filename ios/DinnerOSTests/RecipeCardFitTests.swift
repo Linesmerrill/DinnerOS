@@ -47,21 +47,6 @@ struct RecipeCardFitTests {
         #expect(CookStepsView.launchOverride(environment: ["QA_COOK_VIEW": "card"]) == "card")
     }
 
-    @Test func theIngredientsSitBesideTheStepsOnAWideScreenOnly() {
-        #expect(RecipeCardFit.ingredientsBeside(width: padLandscape.width, height: padLandscape.height))
-        #expect(!RecipeCardFit.ingredientsBeside(width: padPortrait.width, height: padPortrait.height))
-        #expect(!RecipeCardFit.ingredientsBeside(width: phone.width, height: phone.height))
-    }
-
-    // MARK: Ingredients by step (build 140)
-
-    @Test func stepsThatHoldTheirIngredientsGetMoreOfTheWidth() {
-        #expect(RecipeCardFit.sideShare(stepsHoldIngredients: true) < RecipeCardFit.ingredientsShare)
-        #expect(RecipeCardFit.sideShare(stepsHoldIngredients: false) == RecipeCardFit.ingredientsShare)
-    }
-
-    // MARK: A phone on its side (build 142)
-
     @Test func onlyAPhoneOnItsSideGetsTheSlimTopBar() {
         #expect(RecipeCardFit.slimTopBar(isPhone: true, width: 832, height: 330))
         #expect(!RecipeCardFit.slimTopBar(isPhone: true, width: phone.width, height: phone.height))
@@ -98,28 +83,143 @@ struct RecipeCardFitTests {
     // A 13-inch iPad on its side.
     private let bigPadLandscape = CGSize(width: 1376, height: 960)
 
-    @Test func anythingOnItsSideHasThreeColumns() {
-        for screen in [padLandscape, bigPadLandscape, phoneLandscape, seLandscape] {
-            for steps in 3...12 {
-                #expect(
-                    RecipeCardFit.gridColumns(steps: steps, width: screen.width, height: screen.height) == 3,
-                    "\(screen), \(steps) steps")
-            }
+    /// The printed card's grid (issue 33): 4 steps are 2 by 2, 6 are 3 by 2, 5 are 3 and 2.
+    @Test func theGridIsFixedByHowManyStepsThereAre() {
+        let wide = [1: (1, 1), 2: (2, 1), 3: (3, 1), 4: (2, 2), 5: (3, 2), 6: (3, 2), 7: (3, 3), 9: (3, 3), 10: (4, 3)]
+        for (steps, (columns, rows)) in wide {
+            #expect(RecipeCardFit.columns(steps: steps, wide: true) == columns, "\(steps) steps")
+            #expect(RecipeCardFit.gridRows(steps: steps, columns: columns) == rows, "\(steps) steps")
+        }
+        let upright = [1: 1, 2: 2, 4: 2, 6: 2, 8: 2, 9: 3]
+        for (steps, columns) in upright { #expect(RecipeCardFit.columns(steps: steps, wide: false) == columns) }
+        #expect(RecipeCardFit.columns(steps: 0, wide: true) == 1)
+    }
+
+    // A step whose text wraps: its area is `size` at a scale of 1.
+    private func fit(_ areas: [CGFloat], photos: Bool = true, most: CGFloat = 1, cell: CGSize) -> RecipeCardFit.Fit {
+        RecipeCardFit.fit(
+            cell: cell, photos: areas.map { _ in photos }, shares: RecipeCardFit.photoShares(rows: 2), most: most,
+            floor: RecipeCardFit.floor(isPhone: false)
+        ) { i, width in areas[i] / width }
+    }
+
+    @Test func theTextIsTheSizePickedWhenEveryStepFits() {
+        let cell = CGSize(width: 300, height: 400)
+        let short = fit([20_000, 30_000], cell: cell)
+        #expect(short == RecipeCardFit.Fit(scale: 1, photoShare: 0.42))
+        #expect(fit([20_000], most: 1.35, cell: cell).scale == 1.35)
+    }
+
+    @Test func theLongestStepShrinksEveryStepsTextAlike() {
+        let cell = CGSize(width: 300, height: 400)
+        let found = fit([10_000, 90_000], cell: cell)
+        #expect(found.photoShare == 0.42)
+        // It just fits: 90,000 × scale² over 300 points wide is 58% of 400.
+        let ideal = (0.58 * 400 * 300 / 90_000 as CGFloat).squareRoot()
+        #expect(found.scale <= ideal && found.scale > ideal - 0.01, "\(found.scale) for \(ideal)")
+        // A bigger pick can't make it any bigger, and never smaller.
+        #expect(abs(fit([10_000, 90_000], most: 1.8, cell: cell).scale - found.scale) < 0.02)
+    }
+
+    @Test func photosGiveUpRoomOnlyAtTheSmallestText() {
+        let cell = CGSize(width: 300, height: 400)
+        let found = fit([130_000], cell: cell)
+        #expect(found.photoShare < 0.42)
+        #expect(found.scale >= RecipeCardFit.floor(isPhone: false))
+        // No photo: the text has the whole box.
+        #expect(fit([120_000], photos: false, cell: cell).scale > fit([120_000], cell: cell).scale)
+    }
+
+    @Test func aBiggerPickTakesItsRoomFromThePhotos() {
+        let shares = RecipeCardTextSize.allCases.map { RecipeCardFit.photoShares(rows: 2, size: $0) }
+        #expect(shares.map(\.first) == [0.42, 0.42, 0.34, 0.26])
+        #expect(shares.allSatisfy { $0.last == 0.26 })
+        #expect(RecipeCardFit.photoShares(rows: 4, size: .standard) == [0])
+        func scale(_ size: RecipeCardTextSize) -> CGFloat {
+            RecipeCardFit.fit(
+                cell: CGSize(width: 300, height: 400), photos: [true],
+                shares: RecipeCardFit.photoShares(rows: 2, size: size), most: size.factor,
+                floor: RecipeCardFit.floor(isPhone: false)
+            ) { _, width in 90_000 / width }.scale
+        }
+        #expect(scale(.smaller) <= scale(.standard))
+        #expect(scale(.larger) > scale(.standard) + 0.03)
+        #expect(scale(.largest) > scale(.larger) + 0.03)
+    }
+
+    @Test func aStepTooLongAtTheSmallestTextStopsThere() {
+        let found = fit([900_000, 1000], cell: CGSize(width: 300, height: 400))
+        #expect(found.scale == RecipeCardFit.floor(isPhone: false))
+        #expect(found.scale * RecipeCardFit.bodySize == 13)
+        #expect(RecipeCardFit.floor(isPhone: true) * RecipeCardFit.bodySize == 11)
+    }
+
+    @Test func theBacksColumnsShareTheListInOrder() {
+        #expect(RecipeCardFit.split([1, 1, 1, 1], columns: 1) == [0..<4])
+        #expect(RecipeCardFit.split([1, 1, 1, 1], columns: 2) == [0..<2, 2..<4])
+        #expect(RecipeCardFit.split([5, 1, 1, 1, 1, 1], columns: 2) == [0..<1, 1..<6])
+        #expect(RecipeCardFit.split([], columns: 2) == [0..<0])
+        for columns in 1...3 {
+            let runs = RecipeCardFit.split([2, 1, 3, 1, 1, 4, 1], columns: columns)
+            #expect(runs.flatMap { Array($0) } == Array(0..<7))
+        }
+        #expect(RecipeCardFit.ingredientColumns(width: 900, scale: 1) == 2)
+        #expect(RecipeCardFit.ingredientColumns(width: 900, scale: 1.8) == 1)
+        #expect(RecipeCardFit.ingredientColumns(width: 380, scale: 1) == 1)
+    }
+
+    @MainActor @Test func theCardRemembersItsSideAndEachSidesPlace() {
+        let memory = CardScrollMemory()
+        #expect(!memory.showsBack(recipe: "a"))
+        memory.flip(recipe: "a")
+        #expect(memory.showsBack(recipe: "a") && !memory.showsBack(recipe: "b"))
+        memory.setPage(80, "a|back")
+        #expect(memory.pageOffset("a|back") == 80 && memory.pageOffset("a") == 0)
+        memory.flip(recipe: "a")
+        #expect(!memory.showsBack(recipe: "a") && memory.pageOffset("a|back") == 80)
+    }
+
+    // MARK: Bullets
+
+    private func bullets(_ text: String) -> [String] {
+        StepBlocks.bullets([InstructionSegment(kind: .text, text: text)]).map {
+            $0.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 
-    @Test func anUprightIPadHasTwoColumnsAndAnUprightPhoneOne() {
-        for steps in 2...12 {
-            #expect(RecipeCardFit.gridColumns(steps: steps, width: padPortrait.width, height: padPortrait.height) == 2)
-            #expect(RecipeCardFit.gridColumns(steps: steps, width: phone.width, height: phone.height) == 1)
-        }
+    @Test func aStepIsABulletPerSentenceWithShortOnesKeptTogether() {
+        #expect(
+            bullets(
+                "Add the potatoes to the boiling water and cook until tender. Drain. Mash with the butter and the sour cream until smooth."
+            )
+                == [
+                    "Add the potatoes to the boiling water and cook until tender. Drain.",
+                    "Mash with the butter and the sour cream until smooth.",
+                ])
     }
 
-    @Test func aShortRecipeHasAColumnPerStepAndNeverNone() {
-        #expect(RecipeCardFit.gridColumns(steps: 2, width: padLandscape.width, height: padLandscape.height) == 2)
-        #expect(RecipeCardFit.gridColumns(steps: 1, width: padLandscape.width, height: padLandscape.height) == 1)
-        #expect(RecipeCardFit.gridColumns(steps: 0, width: padLandscape.width, height: padLandscape.height) == 1)
-        #expect(RecipeCardFit.gridColumns(steps: 6, width: 0, height: 0) == 1)
+    @Test func aTipIsItsOwnBullet() {
+        let lines = bullets("Cook the pork until browned on both sides. TIP: Lower the heat.")
+        #expect(lines == ["Cook the pork until browned on both sides.", "TIP: Lower the heat."])
+        #expect(StepBlocks.isTip([InstructionSegment(kind: .text, text: "TIP: Lower the heat.")]))
+        #expect(!StepBlocks.isTip([InstructionSegment(kind: .text, text: "Tip the rice into a bowl.")]))
+    }
+
+    // MARK: What the server sends for the card
+
+    @Test func theCardsFieldsDecodeAndAreEmptyFromAnOlderServer() throws {
+        let new = Data(
+            """
+            {"steps":[{"index":1,"title":"Cook Pasta","text":"Boil it."}],
+             "card":{"tip":"Salt the water.","tools":["Large pot"],"staples":[{"name":"Butter","amountText":"2 Tbsp"},{"name":"Salt"}]}}
+            """.utf8)
+        let now = try JSONDecoder().decode(RecipeInstructions.self, from: new)
+        #expect(now.steps.first?.title == "Cook Pasta")
+        #expect(now.card.tip == "Salt the water." && now.card.tools == ["Large pot"])
+        #expect(now.card.staples == [.init(name: "Butter", amountText: "2 Tbsp"), .init(name: "Salt")])
+        let older = try JSONDecoder().decode(
+            RecipeInstructions.self, from: Data(#"{"steps":[{"index":1,"text":"Boil it."}]}"#.utf8))
+        #expect(older.steps.first?.title == "" && older.card.isEmpty)
     }
 
     @Test func theRowsHoldEveryStep() {
@@ -153,17 +253,6 @@ struct RecipeCardFitTests {
         // Never no size.
         let none = RecipeCardFit.cellSize(area: .zero, columns: 3, rows: 2, spacing: 12)
         #expect(none.width >= 1 && none.height >= 1)
-    }
-
-    @Test func aStepThatSaysEveryAmountListsNamesOnly() {
-        let text = "Add 1 ½ cups penne and 2 Tbsp olive oil to the pot."
-        #expect(RecipeCardFit.textGivesEveryAmount(text, amounts: ["1 ½ cups", "2 Tbsp"]))
-        // An amount written with a no-break space, and one with no amount at all.
-        #expect(RecipeCardFit.textGivesEveryAmount(text, amounts: ["1\u{00A0}½ cups", nil, ""]))
-        #expect(RecipeCardFit.textGivesEveryAmount(text, amounts: []))
-        // One amount the text doesn't give keeps the amounts in the list.
-        #expect(!RecipeCardFit.textGivesEveryAmount(text, amounts: ["1 ½ cups", "1 tsp"]))
-        #expect(!RecipeCardFit.textGivesEveryAmount("Add the penne.", amounts: ["8 oz"]))
     }
 
     // MARK: Text size and scrolling steps (issue 25)

@@ -16,15 +16,17 @@ final class HaveItStaysQATests: XCTestCase {
     private let stirFry = "Szechuan Pork Noodle Stir-Fry"
     private let soup = "Chicken Noodle Soup"
 
+    @MainActor
     private func makeHousehold(_ name: String) throws -> QAOwnHousehold {
-        try ownHousehold(name) { own in
+        let (stirFry, soup) = (stirFry, soup)
+        return try ownHousehold(name) { own in
             try await own.shopAtWalmart()
             let first = try await own.addRecipe(
-                self.stirFry,
+                stirFry,
                 ingredients: [("Carrots", "2", nil), ("Ground Pork", "1", "lb"), ("Udon Noodles", "8", "oz")],
                 steps: ["Brown the pork.", "Stir-fry the carrots.", "Toss with the noodles."])
             let second = try await own.addRecipe(
-                self.soup,
+                soup,
                 ingredients: [("Carrots", "3", nil), ("Chicken Thighs", "1", "lb"), ("Egg Noodles", "8", "oz")],
                 steps: ["Simmer the chicken and carrots.", "Add the noodles."])
             let lastWeek = own.week(weeksAhead: -1)
@@ -85,7 +87,8 @@ final class HaveItStaysQATests: XCTestCase {
             for: after, evaluatedWith: app.staticTexts.matching(identifier: "Already have"))
         XCTWaiter().wait(for: [grew], timeout: 5)
         XCTAssertGreaterThan(
-            app.staticTexts.matching(identifier: "Already have").count, before, "Already have it showed nothing at once")
+            app.staticTexts.matching(identifier: "Already have").count, before, "Already have it showed nothing at once"
+        )
 
         // Pull to refresh: still Already have. The moved meal's question stays gone.
         let held = app.staticTexts.matching(identifier: "Already have").count

@@ -10,7 +10,12 @@ import XCTest
 final class RecipeCardQATests: XCTestCase {
     private static let cardID = "cook.recipeCard"
     private static func stepID(_ index: Int) -> String { "cook.recipeCard.step.\(index)" }
-    private static func stepIngredientsID(_ index: Int) -> String { "cook.recipeCard.step.\(index).ingredients" }
+    private static func stepTitleID(_ index: Int) -> String { "cook.recipeCard.step.\(index).title" }
+    /// The card's two sides, the button that turns it over, and the front's side panel (issue 33).
+    private static let frontID = "cook.recipeCard.front"
+    private static let backID = "cook.recipeCard.back"
+    private static let flipID = "cook.recipeCard.flip"
+    private static let panelID = "cook.recipeCard.panel"
     private static let notesID = "cook.recipeCard.notes"
     private static let ingredientID = "cook.ingredient"
     /// The note saved before the test, shown on the card (build 140).
@@ -22,7 +27,8 @@ final class RecipeCardQATests: XCTestCase {
     private static let textLineID = "cook.recipeCard.textLine"
     private static func stepTextID(_ index: Int) -> String { "cook.recipeCard.step.\(index).text" }
     private static let topBarID = "cook.recipeCard.topBar"
-    private static let detailsID = "cook.recipeCard.details"
+    /// How far down the side that's showing is scrolled ("Scrolled 240").
+    private static let pageScrollID = "cook.recipeCard.pageScroll"
     /// Says whether the card's paper is light or dark ("Appearance: Light").
     private static let paperID = "cook.recipeCard.paper"
 
@@ -46,9 +52,8 @@ final class RecipeCardQATests: XCTestCase {
     }
 
     /// On an iPad on its side: the card by default, every step whole on the screen with its text,
-    /// a timer to tap, and a pick that's kept after the app is closed and opened again. Listed by
-    /// step (a new install's layout), each step's box holds its own ingredients; all together,
-    /// they're one list beside the steps. My Notes shows on the card either way (build 140).
+    /// a timer to tap, and a pick that's kept after the app is closed and opened again. The back has
+    /// the ingredients, by step or all together, and My Notes (issue 33).
     @MainActor
     func testTheRecipeCardFitsAnIPadOnItsSide() throws {
         guard isLandscapePad else { throw XCTSkip("The recipe card opens by default on an iPad on its side") }
@@ -70,20 +75,16 @@ final class RecipeCardQATests: XCTestCase {
         sleep(2)
         snap(app, "Cooking › Recipe Card")
         problems += checkEveryStepShows(recipe, in: app)
-        problems += checkStepsHoldTheirIngredients(recipe, in: app)
+        problems += checkTheBackHasTheIngredients(recipe, in: app)
         problems += checkNotesShow(in: app)
+        if !turn(toBack: false, in: app) { problems.append("The card didn’t turn back to its steps") }
         let cardChoice = app.segmentedControls.buttons["Recipe Card"].firstMatch
         if !(cardChoice.exists && cardChoice.isSelected) {
             problems.append("Recipe Card isn’t picked in the bar")
         }
 
-        // A time in a step opens its timer, as in Step by Step. By step, a time's reported place
-        // in a step split around its ingredients is off from where it's drawn (none at all on an
-        // 11-inch iPad; 130 points to the side on a 13-inch), though a tap where it's drawn opens
-        // its timer (build 140, checked by hand), so it's noted here and checked all together.
-        for problem in checkATimerOpens(in: app, shot: "Cooking › Recipe Card › a step’s timer") {
-            print("QA-NOTE: by step: \(problem)")
-        }
+        // A time in a step opens its timer, as in Step by Step.
+        problems += checkATimerOpens(in: app, shot: "Cooking › Recipe Card › a step’s timer")
 
         // Settings: text size and photos, in a small menu.
         let settings = app.buttons["Card Settings"].firstMatch
@@ -101,22 +102,14 @@ final class RecipeCardQATests: XCTestCase {
             problems.append("The recipe card has no settings")
         }
 
-        // All together: one list beside the steps, which still fit, and no step holds its own.
+        // All together: the back is one list with no step headings, and the front is the same.
         if pickIngredientLayout("All Together", in: app) {
-            sleep(2)
-            snap(app, "Cooking › Recipe Card › ingredients all together")
+            sleep(1)
             problems += checkEveryStepShows(recipe, in: app).map { "All together: \($0)" }
+            problems += checkTheBackHasTheIngredients(recipe, in: app).map { "All together: \($0)" }
+            snap(app, "Cooking › Recipe Card › back, ingredients all together")
             problems += checkNotesShow(in: app).map { "All together: \($0)" }
-            // As by step: since the fixed grid (build 143), the text sits beside the step's photo
-            // and a time's reported place is off from where it's drawn here too, so it's noted.
-            for problem in checkATimerOpens(in: app, shot: nil) { print("QA-NOTE: all together: \(problem)") }
-            if !app.links.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinneros-timer")).firstMatch.exists
-            {
-                problems.append("All together: the card’s steps have no times to tap")
-            }
-            if app.descendants(matching: .any)[Self.stepIngredientsID(1)].firstMatch.exists {
-                problems.append("All together, Step 1 still lists its own ingredients")
-            }
+            _ = turn(toBack: false, in: app)
             if !pickIngredientLayout("By Step", in: app) { problems.append("By Step couldn’t be picked again") }
             sleep(1)
         } else {
@@ -227,9 +220,9 @@ final class RecipeCardQATests: XCTestCase {
     }
 
     /// The card's text size (Merrill on a phone, build 140: Smaller and Larger changed nothing).
-    /// Smaller and Larger change the size of a step's text and of an ingredient row, the card fits
-    /// the screen again after each, and the pick is kept after the app is opened again. Run on a
-    /// phone, where the card always scrolls, and on an iPad on its side, where it fits.
+    /// Smaller and Larger change the size of an ingredient row on the back, and of the steps' text
+    /// wherever there's room: the size is the most the steps get, so where they all have to fit
+    /// (issue 33) a bigger pick is never smaller. The pick is kept after the app is opened again.
     @MainActor
     func testTheTextSizeChangesTheCardsText() throws {
         let recipe = QARecipeFixture.recipeCardPenne
@@ -242,7 +235,6 @@ final class RecipeCardQATests: XCTestCase {
             XCTFail("\(recipe.name)’s recipe card didn’t open")
             return
         }
-        let words = recipe.steps[0].split(separator: " ").prefix(4).joined(separator: " ")
         func sizes(_ name: String) -> (step: CGFloat, row: CGFloat)? {
             guard pickTextSize(name, in: app) else {
                 problems.append("The card’s settings have no \(name) text size")
@@ -250,19 +242,23 @@ final class RecipeCardQATests: XCTestCase {
             }
             sleep(2)
             let card = app.descendants(matching: .any)[Self.cardID].firstMatch
-            let step = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
-            let text = step.descendants(matching: .staticText)
-                .matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            let row = card.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
-            guard text.exists, row.exists else {
-                problems.append("\(name): the card has no Step 1 text or ingredient row")
+            let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
+            print("QA-NOTE: \(name): \(line.label)")
+            let lineHeight = line.frame.height
+            guard turn(toBack: true, in: app) else {
+                problems.append("\(name): the card didn’t turn over")
                 return nil
             }
-            print("QA-NOTE: \(name): \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
-            print("QA-NOTE: \(name): Step 1’s text \(text.frame), first ingredient “\(row.label)” \(row.frame)")
+            defer { _ = turn(toBack: false, in: app) }
+            let row = card.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+            guard lineHeight > 0, row.exists else {
+                problems.append("\(name): the card has no step text or ingredient row")
+                return nil
+            }
+            print("QA-NOTE: \(name): a line of the steps \(lineHeight), first ingredient “\(row.label)” \(row.frame)")
             // Default is the card as it opens, shot already (“Cooking › Recipe Card…”).
-            if name != "Default" { snap(app, "Cooking › Recipe Card › \(name) text") }
-            return (text.frame.height, row.frame.height)
+            if name != "Default" { snap(app, "Cooking › Recipe Card › back, \(name) text") }
+            return (lineHeight, row.frame.height)
         }
         let smaller = sizes("Smaller")
         let standard = sizes("Default")
@@ -278,9 +274,12 @@ final class RecipeCardQATests: XCTestCase {
                 problems.append(
                     "Larger ingredient rows are barely bigger than Smaller: \(smaller.row) to \(larger.row)")
             }
-            if !(smaller.step < standard.step - 1 && standard.step < larger.step - 1) {
+            // An upright phone's steps scroll, so they always take the size picked.
+            let scrolls = UIDevice.current.userInterfaceIdiom == .phone
+            let least: CGFloat = scrolls ? 1 : -0.25
+            if !(smaller.step < standard.step - least && standard.step < larger.step - least) {
                 problems.append(
-                    "Step 1’s text size doesn’t follow the text size: \(smaller.step), \(standard.step), \(larger.step)"
+                    "The steps’ text size doesn’t follow the text size: \(smaller.step), \(standard.step), \(larger.step)"
                 )
             }
         }
@@ -298,6 +297,7 @@ final class RecipeCardQATests: XCTestCase {
                 print(
                     "QA-NOTE: Larger, opened again: \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)"
                 )
+                _ = turn(toBack: true, in: app)
                 let row = app.descendants(matching: .any)[Self.cardID].firstMatch
                     .descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
                 if !row.exists || abs(row.frame.height - larger.row) > 2 {
@@ -316,8 +316,8 @@ final class RecipeCardQATests: XCTestCase {
     }
 
     /// A phone on its side (Merrill, build 142): only the recipe card turns. It shows three or
-    /// more columns of steps inside the safe area, under a slim top bar that opens to show the
-    /// rest. A tick survives the turn, and leaving the card (Step by Step, or Done) stands the app
+    /// more columns of steps inside the safe area, under a slim top bar, with the rest on
+    /// its back. A tick survives the turn, and leaving the card (Step by Step, or Done) stands the app
     /// upright again with the phone still on its side.
     @MainActor
     func testTheCardTurnsOnAPhonesSide() throws {
@@ -394,48 +394,35 @@ final class RecipeCardQATests: XCTestCase {
         }
         snap(app, "Cooking › Recipe Card › iPhone on its side")
 
-        // The bar opens to show what to have ready and My Notes, and closes again.
-        if bar.exists && bar.isHittable {
-            bar.tap()
-            let details = app.descendants(matching: .any)[Self.detailsID].firstMatch
-            if details.waitForExistence(timeout: 3) {
+        // Its back has the ingredients and My Notes. A tick survives the turn back, on the same side.
+        if turn(toBack: true, in: app) {
+            snap(app, "Cooking › Recipe Card › iPhone on its side, back")
+            problems += checkNotesShow(in: app)
+            let row = app.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+            if row.waitForExistence(timeout: 3) && row.isHittable {
+                let name = row.label
+                row.tap()
                 sleep(1)
-                let notes = app.descendants(matching: .any)[Self.notesID].firstMatch
-                if !notes.waitForExistence(timeout: 5) {
-                    problems.append("The open top bar doesn’t show My Notes")
+                if !row.isSelected { problems.append("Ticking “\(name)” on its side didn’t tick it") }
+                XCUIDevice.shared.orientation = .portrait
+                sleep(3)
+                if !isUpright() { problems.append("The card didn’t stand up again with the phone: \(window.frame)") }
+                if !app.descendants(matching: .any)[Self.backID].firstMatch.exists {
+                    problems.append("Standing the phone up turned the card over")
                 }
-                if !details.staticTexts["Have Ready"].firstMatch.exists {
-                    problems.append("The open top bar doesn’t show Have Ready")
+                let after = app.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
+                if !(after.exists && after.isSelected) {
+                    problems.append("“\(name)” wasn’t still ticked after the phone stood up again")
                 }
-                snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open")
-                bar.tap()
-                if !waitGone(details, timeout: 3) { problems.append("A second tap didn’t close the top bar") }
+                if after.exists && after.isHittable { after.tap() }
+                XCUIDevice.shared.orientation = .landscapeLeft
+                sleep(3)
             } else {
-                problems.append("Tapping the top bar didn’t open it")
+                problems.append("On its side, the back has no ingredient to tick")
             }
-        }
-
-        // A tick survives the turn back.
-        let list = app.descendants(matching: .any)[Self.stepIngredientsID(1)].firstMatch
-        let row = list.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
-        if row.waitForExistence(timeout: 3) && row.isHittable {
-            let name = row.label
-            row.tap()
-            sleep(1)
-            if !row.isSelected { problems.append("Ticking “\(name)” on its side didn’t tick it") }
-            XCUIDevice.shared.orientation = .portrait
-            sleep(3)
-            if !isUpright() { problems.append("The card didn’t stand up again with the phone: \(window.frame)") }
-            let after = app.descendants(matching: .any)[Self.stepIngredientsID(1)].firstMatch
-                .descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
-            if !(after.exists && after.isSelected) {
-                problems.append("“\(name)” wasn’t still ticked after the phone stood up again")
-            }
-            if after.exists && after.isHittable { after.tap() }
-            XCUIDevice.shared.orientation = .landscapeLeft
-            sleep(3)
+            if !turn(toBack: false, in: app) { problems.append("On its side, the card didn’t turn back") }
         } else {
-            problems.append("On its side, Step 1 has no ingredient to tick")
+            problems.append("On its side, the card didn’t turn over")
         }
 
         // Step by Step stands the app upright, with the phone still on its side.
@@ -508,14 +495,14 @@ final class RecipeCardQATests: XCTestCase {
             sleep(3)
         }
         sleep(2)
-        problems += checkEvenGrid(recipe, in: app, size: "Default")
+        problems += checkEvenGrid(recipe, in: app, size: "Default", mayScroll: isPhone)
 
         // A step marked as the one you're on: its box is highlighted, the grid stays even.
         let second = app.descendants(matching: .any)[Self.stepTextID(2)].firstMatch
         if second.exists && second.isHittable {
             second.tap()
             sleep(1)
-            problems += checkEvenGrid(recipe, in: app, size: "Step 2 marked")
+            problems += checkEvenGrid(recipe, in: app, size: "Step 2 marked", mayScroll: isPhone)
             snap(
                 app,
                 isPhone
@@ -532,9 +519,7 @@ final class RecipeCardQATests: XCTestCase {
             if pickTextSize(size, in: app) {
                 sleep(2)
                 print("QA-NOTE: \(size): \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
-                // On a phone on its side, Default's text is already at the smallest readable size,
-                // so Larger, a tenth bigger, may grow the boxes and scroll.
-                problems += checkEvenGrid(recipe, in: app, size: size, mayScroll: isPhone && size == "Larger")
+                problems += checkEvenGrid(recipe, in: app, size: size, mayScroll: isPhone)
             } else {
                 problems.append("The card’s settings have no \(size) text size")
             }
@@ -550,11 +535,11 @@ final class RecipeCardQATests: XCTestCase {
         app.terminate()
     }
 
-    /// A long recipe (Merrill, build 143): its fifth step runs long, with a list of what it stirs
-    /// in and "Taste and season with". At every text size the grid stays even and on the screen
-    /// with every word of every step inside its box, and the letters really change size: Larger
-    /// at least a tenth bigger than Default, Smaller at least a tenth smaller. Before, the longest
-    /// step set one size for all three, and the last lines of step 5 were cut.
+    /// A long recipe (Merrill, build 143): its fifth step runs long. At every text size the grid
+    /// stays even and on the screen. The size is the most the text gets (issue 33): on an iPad the
+    /// letters shrink until every word of every step is in its box, all of them alike and never
+    /// under 13 points, so a bigger pick is never smaller. A phone's text stops at 11 points, and
+    /// the longest steps scroll in their own boxes.
     @MainActor
     func testTheCardIsAnEvenGridOnALongRecipe() throws {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -589,12 +574,8 @@ final class RecipeCardQATests: XCTestCase {
             sleep(2)
             let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
             print("QA-NOTE: Long recipe, \(size): \(line.label)")
-            // Only Larger may grow its boxes and scroll, and only when a step can't fit any
-            // other way: its photo gone and its list folded to one line, at Larger's least.
-            // On a phone on its side, this step doesn't fit at the smallest readable size even
-            // folded, so Default scrolls too, and Smaller, which is smaller still.
-            let mayScroll = size == "Larger" || isPhone
-            problems += checkEvenGrid(recipe, in: app, size: "Long recipe, \(size)", mayScroll: mayScroll)
+            problems += checkEvenGrid(recipe, in: app, size: "Long recipe, \(size)", mayScroll: isPhone)
+            problems += checkFloor(in: app, size: "Long recipe, \(size)")
             if line.exists, line.frame.height > 0 {
                 lines[size] = line.frame.height
                 print("QA-NOTE: Long recipe, \(size): a line of step text is \(line.frame.height) points tall")
@@ -611,11 +592,8 @@ final class RecipeCardQATests: XCTestCase {
         }
         if let smaller = lines["Smaller"], let standard = lines["Default"], let larger = lines["Larger"] {
             // Within a quarter point, for the frames' rounding.
-            if larger < standard * 1.1 - 0.25 {
-                problems.append("Larger’s text is less than a tenth bigger than Default’s: \(standard) to \(larger)")
-            }
-            if smaller > standard * 0.9 + 0.25 {
-                problems.append("Smaller’s text is less than a tenth smaller than Default’s: \(standard) to \(smaller)")
+            if larger < standard - 0.25 || standard < smaller - 0.25 {
+                problems.append("A bigger text size is smaller: \(smaller), \(standard), \(larger)")
             }
         }
         _ = pickTextSize("Default", in: app)
@@ -636,7 +614,7 @@ final class RecipeCardQATests: XCTestCase {
     /// what the device shows. Then Light once more and Done: Household's Appearance row reads
     /// Light too, as the menu sets the same app-wide setting, and Match device is set back there.
     /// On an iPad on its side and on a phone turned on its side, with a
-    /// step marked and, on the phone, the top bar open, so the shots show every part of the card.
+    /// step marked, and both of the card's sides shot.
     @MainActor
     func testTheCardsAaMenuSwitchesLightAndDark() throws {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -672,7 +650,7 @@ final class RecipeCardQATests: XCTestCase {
         let device = paper.label
         print("QA-NOTE: the card opens on \(device)")
 
-        // The step you're on and a ticked box, so their greens show in both shots (step 3, as
+        // The step you're on and its green shows in both shots (step 3, as
         // the even-grid test shoots step 2 marked).
         let third = app.descendants(matching: .any)[Self.stepTextID(3)].firstMatch
         if third.waitForExistence(timeout: 3) && third.isHittable {
@@ -681,9 +659,6 @@ final class RecipeCardQATests: XCTestCase {
         } else {
             problems.append("Step 3’s text can’t be tapped to mark it")
         }
-        let ticked = app.descendants(matching: .any)
-            .matching(identifier: Self.ingredientID).allElementsBoundByIndex.first { $0.isHittable }
-        ticked?.tap()
         sleep(1)
         let place = isPhone ? "iPhone on its side, " : ""
         for (choice, light) in [("Light", true), ("Dark", false)] {
@@ -708,23 +683,9 @@ final class RecipeCardQATests: XCTestCase {
             if opposite {
                 snap(app, "Cooking › Recipe Card › \(place)paper set opposite the device")
             }
-            if isPhone && opposite {
-                // The side column, in the top bar, on the paper the device isn't.
-                let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch
-                let details = app.descendants(matching: .any)[Self.detailsID].firstMatch
-                if bar.exists && bar.isHittable {
-                    bar.tap()
-                    if details.waitForExistence(timeout: 3) {
-                        sleep(1)
-                        snap(app, "Cooking › Recipe Card › iPhone on its side, top bar open on the opposite paper")
-                        bar.tap()
-                        _ = waitGone(details, timeout: 3)
-                    } else {
-                        problems.append("Tapping the top bar didn’t open it in \(choice)")
-                    }
-                } else {
-                    problems.append("The top bar can’t be tapped in \(choice)")
-                }
+            if opposite, turn(toBack: true, in: app) {
+                snap(app, "Cooking › Recipe Card › \(place)back on the opposite paper")
+                if !turn(toBack: false, in: app) { problems.append("The card didn’t turn back in \(choice)") }
             }
         }
         if pickInCardSettings("Match device", in: app) {
@@ -735,7 +696,6 @@ final class RecipeCardQATests: XCTestCase {
         } else {
             problems.append("The card’s Aa menu has no Match device")
         }
-        ticked?.tap()
         if third.exists && third.isHittable { third.tap() }
         // Light once more, for the rest of the app: the card's menu sets the same Appearance as
         // Household, so after Done, Household's row reads Light and the app is light.
@@ -798,8 +758,7 @@ final class RecipeCardQATests: XCTestCase {
             {
                 problems.append("Step \(index) isn’t whole on the screen: \(frame), the bar ends at \(bar)")
             }
-            // Its title and its words: the first few words of the step as written. A step that
-            // holds its ingredients is split around them, so its parts carry the words.
+            // Its title and its words: the first few words of the step as written.
             let words = text.split(separator: " ").prefix(4).joined(separator: " ")
             let labels = ([step.label] + step.descendants(matching: .any).allElementsBoundByIndex.map(\.label))
                 .map { $0.replacingOccurrences(of: "\u{00A0}", with: " ") }
@@ -816,10 +775,12 @@ final class RecipeCardQATests: XCTestCase {
 
     /// The steps are an even grid: every box the same width and height (within a point), three
     /// across (or one per step for fewer), read across, the whole grid on the screen, nothing that
-    /// scrolls when it's swiped, and every step's text whole inside its box.
+    /// scrolls when it's swiped, and every step's text whole inside its box (with `mayScroll`, a
+    /// step may be longer than its box, and then it says it scrolls).
     @MainActor
     private func checkEvenGrid(
-        _ recipe: QARecipeFixture, in app: XCUIApplication, size: String, mayScroll: Bool = false
+        _ recipe: QARecipeFixture, in app: XCUIApplication, size: String, mayScroll: Bool = false,
+        columns wanted: Int = 3
     ) -> [String] {
         var problems: [String] = []
         let screen = app.windows.firstMatch.frame
@@ -833,22 +794,25 @@ final class RecipeCardQATests: XCTestCase {
             let box = step.frame
             boxes.append(box)
             print("QA-NOTE: \(size): Step \(index)’s box at \(box)")
-            if !mayScroll, !screen.insetBy(dx: -1, dy: -1).contains(box) {
+            if !screen.insetBy(dx: -1, dy: -1).contains(box) {
                 problems.append("\(size): Step \(index)’s box isn’t whole on the screen: \(box) in \(screen)")
             }
-            // A step's text may be longer than its box: the box scrolls (issue 25), so only that
-            // it has text is checked, not that all of it is in view.
             let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
             guard text.exists, !text.frame.isEmpty else {
                 problems.append("\(size): Step \(index) has no text in its box")
                 continue
             }
             print("QA-NOTE: \(size): Step \(index)’s text at \(text.frame)")
-            // Nothing lies over its last lines: its ingredients start under it.
-            let list = app.descendants(matching: .any)[Self.stepIngredientsID(index)].firstMatch
-            if list.exists, !list.frame.isEmpty, list.frame.minY < text.frame.maxY - 1 {
-                problems.append(
-                    "\(size): Step \(index)’s ingredients lie over its text: \(list.frame) over \(text.frame)")
+            let title = app.descendants(matching: .any)[Self.stepTitleID(index)].firstMatch
+            if !title.exists || title.frame.maxY > text.frame.minY + 1 && scrolled(index, in: app) == nil {
+                problems.append("\(size): Step \(index) has no title over its text")
+            }
+            let whole = box.insetBy(dx: -1, dy: -1).contains(text.frame)
+            let scrolls = scrolled(index, in: app) != nil
+            if scrolls { print("QA-NOTE: \(size): Step \(index) scrolls in its box") }
+            if scrolls && !mayScroll { problems.append("\(size): Step \(index) scrolls instead of fitting") }
+            if !whole && !scrolls {
+                problems.append("\(size): Step \(index)’s text is cut: \(text.frame) in \(box)")
             }
         }
         guard boxes.count == recipe.steps.count else { return problems }
@@ -860,11 +824,11 @@ final class RecipeCardQATests: XCTestCase {
             problems.append("\(size): the boxes aren’t all one height: \(heights)")
         }
         let columns = Set(boxes.map { Int($0.minX.rounded()) }).count
-        if columns != min(3, recipe.steps.count) {
-            problems.append("\(size): \(columns) columns of steps, not 3")
+        if columns != min(wanted, recipe.steps.count) {
+            problems.append("\(size): \(columns) columns of steps, not \(wanted)")
         }
         // Read across: 1, 2, 3 in the first row, 4 under 1.
-        if recipe.steps.count >= 4 {
+        if wanted == 3, recipe.steps.count >= 4 {
             if abs(boxes[1].minY - boxes[0].minY) > 1 || boxes[1].minX <= boxes[0].minX {
                 problems.append("\(size): Step 2 isn’t beside Step 1: \(boxes[1]) and \(boxes[0])")
             }
@@ -875,13 +839,7 @@ final class RecipeCardQATests: XCTestCase {
         let grid = app.descendants(matching: .any)[Self.gridID].firstMatch
         if grid.exists {
             print("QA-NOTE: \(size): the grid at \(grid.frame) on \(screen)")
-            // Where scrolling is allowed, say whether it happened, so the report can list exactly
-            // which devices and sizes scroll (Hark, build 146).
-            if mayScroll {
-                let fits = grid.frame.maxY <= screen.maxY + 1
-                print("QA-NOTE: \(size): \(fits ? "fits the screen" : "scrolls, the grid is \(Int(grid.frame.maxY - screen.maxY)) points taller than the screen")")
-            }
-            if !mayScroll, grid.frame.maxY > screen.maxY + 1 {
+            if grid.frame.maxY > screen.maxY + 1 {
                 problems.append("\(size): the grid runs past the screen’s bottom: \(grid.frame) on \(screen)")
             }
         } else {
@@ -896,11 +854,7 @@ final class RecipeCardQATests: XCTestCase {
             sleep(1)
             let after = app.descendants(matching: .any)[Self.stepID(1)].firstMatch.frame
             if abs(after.minY - before.minY) > 1 {
-                if mayScroll {
-                    print("QA-NOTE: \(size): the card scrolls, its boxes grown to hold the longest step")
-                } else {
-                    problems.append("\(size): the card scrolled: Step 1 moved from \(before) to \(after)")
-                }
+                problems.append("\(size): the card scrolled: Step 1 moved from \(before) to \(after)")
                 app.descendants(matching: .any)[Self.gridID].firstMatch.swipeDown()
                 sleep(1)
             }
@@ -910,33 +864,55 @@ final class RecipeCardQATests: XCTestCase {
         return problems
     }
 
-    /// By step, a step's ingredients are inside its box: Step 1's first ingredient is in
-    /// Step 1's box, whole on the screen, and it can be ticked.
+    /// The steps' text is never under 13 points on an iPad, or 11 on a phone (issue 33): body text
+    /// is 17 points at a scale of 1.
     @MainActor
-    private func checkStepsHoldTheirIngredients(_ recipe: QARecipeFixture, in app: XCUIApplication) -> [String] {
+    private func checkFloor(in app: XCUIApplication, size: String) -> [String] {
+        let label = app.descendants(matching: .any)[Self.textLineID].firstMatch.label
+        guard let words = label.components(separatedBy: "scale ").last, let scale = Double(words) else {
+            return ["\(size): the steps’ text has no scale: “\(label)”"]
+        }
+        let least = UIDevice.current.userInterfaceIdiom == .phone ? 11.0 : 13
+        return scale * 17 < least - 0.05 ? ["\(size): the steps’ text is \(scale * 17) points, under \(least)"] : []
+    }
+
+    /// Turns the card over by its button, unless that side shows already.
+    @MainActor
+    private func turn(toBack: Bool, in app: XCUIApplication) -> Bool {
+        let side = app.descendants(matching: .any)[toBack ? Self.backID : Self.frontID].firstMatch
+        if side.exists { return true }
+        let button = app.buttons[Self.flipID].firstMatch
+        guard button.waitForExistence(timeout: 5) else { return false }
+        button.tap()
+        let turned = side.waitForExistence(timeout: 5)
+        sleep(1)
+        return turned
+    }
+
+    /// Turns the card to its back: every ingredient is there, and the first can be ticked. Leaves
+    /// the back showing.
+    @MainActor
+    private func checkTheBackHasTheIngredients(_ recipe: QARecipeFixture, in app: XCUIApplication) -> [String] {
+        guard turn(toBack: true, in: app) else { return ["The card doesn’t turn over to its ingredients"] }
         var problems: [String] = []
-        let step = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
-        let list = app.descendants(matching: .any)[Self.stepIngredientsID(1)].firstMatch
-        guard step.exists, list.waitForExistence(timeout: 5) else {
-            return ["Listed by step, Step 1’s box has no ingredients"]
+        let rows = app.descendants(matching: .any).matching(identifier: Self.ingredientID)
+        let labels = rows.allElementsBoundByIndex.map { $0.label.lowercased() }
+        print("QA-NOTE: the back lists \(labels.count) lines for \(recipe.ingredients.count) ingredients")
+        for ingredient in recipe.ingredients {
+            let word = String(ingredient.name.lowercased().split(separator: " ").last ?? "")
+            let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
+            if !labels.contains(where: { $0.contains(stem) }) {
+                problems.append("\(ingredient.name) isn’t on the card’s back")
+            }
         }
-        let rows = list.descendants(matching: .any).matching(identifier: Self.ingredientID)
         let row = rows.firstMatch
-        guard row.exists else { return ["Listed by step, Step 1’s box has no ingredient rows"] }
-        print("QA-NOTE: Step 1 lists \(rows.count) ingredients, first “\(row.label)” at \(row.frame)")
-        if !step.frame.insetBy(dx: -1, dy: -1).contains(row.frame) {
-            problems.append("Step 1’s ingredient “\(row.label)” isn’t inside its box: \(row.frame) in \(step.frame)")
-        }
-        // Every step that names an amount lists something; the last step at least.
-        let last = app.descendants(matching: .any)[Self.stepIngredientsID(recipe.steps.count)].firstMatch
-        if !last.exists { problems.append("Listed by step, the last step’s box has no ingredients") }
-        if row.isHittable {
+        if row.exists, row.isHittable {
             row.tap()
             sleep(1)
-            if !row.isSelected { problems.append("Ticking Step 1’s “\(row.label)” on the card didn’t tick it") }
+            if !row.isSelected { problems.append("Ticking “\(row.label)” on the card didn’t tick it") }
             row.tap()
         } else {
-            problems.append("Step 1’s ingredient “\(row.label)” can’t be tapped")
+            problems.append("The first ingredient on the back can’t be tapped")
         }
         return problems
     }
@@ -982,13 +958,15 @@ final class RecipeCardQATests: XCTestCase {
         return []
     }
 
-    /// The note saved before the test shows on the card, whole on the screen.
+    /// The note saved before the test shows on the card's back, whole on the screen once scrolled to.
     @MainActor
     private func checkNotesShow(in app: XCUIApplication) -> [String] {
         let notes = app.descendants(matching: .any)[Self.notesID].firstMatch
         guard notes.waitForExistence(timeout: 5) else { return ["My Notes doesn’t show on the recipe card"] }
         let text = notes.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", Self.note)).firstMatch
         if !text.exists { return ["My Notes on the card doesn’t show the saved note"] }
+        let back = app.descendants(matching: .any)[Self.backID].firstMatch
+        for _ in 0..<4 where notes.frame.maxY > app.frame.maxY { back.swipeUp() }
         let frame = notes.frame
         print("QA-NOTE: My Notes at \(frame)")
         if frame.isEmpty || frame.maxY > app.frame.maxY + 1 || frame.minY < CookingQAChecks.barBottom(app) - 1 {
@@ -1148,7 +1126,8 @@ extension RecipeCardQATests {
 
     /// The card's grid, its letters' size, and Step 1's text: what a timer must never change.
     @MainActor
-    private func cardLayout(in app: XCUIApplication) -> (grid: CGRect, line: String, lineHeight: CGFloat, step: CGRect) {
+    private func cardLayout(in app: XCUIApplication) -> (grid: CGRect, line: String, lineHeight: CGFloat, step: CGRect)
+    {
         let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
         return (
             app.descendants(matching: .any)[Self.gridID].firstMatch.frame, line.label, line.frame.height,
@@ -1179,14 +1158,18 @@ extension RecipeCardQATests {
             }
             let now = cardLayout(in: app)
             let tray = app.descendants(matching: .any)[Self.trayID].firstMatch
-            print("QA-NOTE: \(count) timers: tray \(tray.exists ? "\(tray.frame)" : "none"), grid \(now.grid), \(now.line), Step 1 \(now.step)")
+            print(
+                "QA-NOTE: \(count) timers: tray \(tray.exists ? "\(tray.frame)" : "none"), grid \(now.grid), \(now.line), Step 1 \(now.step)"
+            )
             if now.grid.isEmpty { problems.append("\(count) timers: no grid to measure") }
             if count == 0 {
                 none = now
                 if tray.exists { problems.append("With no timers there’s a tray") }
             } else if let none {
                 if !tray.exists { problems.append("\(count) timers: no timer tray") }
-                if !timerButton(count, in: app).exists { problems.append("\(count) timers: timer \(count) isn’t in the tray") }
+                if !timerButton(count, in: app).exists {
+                    problems.append("\(count) timers: timer \(count) isn’t in the tray")
+                }
                 if !Self.same(now.grid, none.grid) {
                     problems.append("\(count) timers moved the grid: \(none.grid) to \(now.grid)")
                 }
@@ -1213,7 +1196,8 @@ extension RecipeCardQATests {
                     .filter { $0.intersects(tray.frame) && !tray.frame.insetBy(dx: -1, dy: -1).contains($0) }
                 let peeks = cut.filter { $0.minY > tray.frame.midY && tray.frame.maxY - $0.minY <= $0.height * 0.5 + 1 }
                 if cut.count != 1 || peeks.count != 1 {
-                    problems.append("With 25 timers, \(cut.count) show cut by the tray’s edge, not just the top of the next one")
+                    problems.append(
+                        "With 25 timers, \(cut.count) show cut by the tray’s edge, not just the top of the next one")
                 }
                 let last = timerButton(25, in: app)
                 func showsLast() -> Bool { tray.frame.contains(CGPoint(x: last.frame.midX, y: last.frame.midY)) }
@@ -1251,9 +1235,13 @@ extension RecipeCardQATests {
     @MainActor
     private func checkTimersReachable(_ count: Int) {
         let recipe = QARecipeFixture.recipeCardPenne
-        guard let own = try? ownHousehold("timertrayreach\(count)", recipe: "", setup: { own in
-            _ = try await own.importRecipe(recipe)
-        }) else {
+        guard
+            let own = try? ownHousehold(
+                "timertrayreach\(count)", recipe: "",
+                setup: { own in
+                    _ = try await own.importRecipe(recipe)
+                })
+        else {
             XCTFail("Couldn’t set up the household")
             return
         }
@@ -1300,7 +1288,9 @@ extension RecipeCardQATests {
             let pills = app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").count
             if pills != count { note("\(here): the tray holds \(pills) timers") }
             let shown = (1...min(count, 4)).filter(inTray).count
-            if shown != min(count, 3) { note("\(here): \(shown) timers show whole without scrolling, not \(min(count, 3))") }
+            if shown != min(count, 3) {
+                note("\(here): \(shown) timers show whole without scrolling, not \(min(count, 3))")
+            }
             // Three timers are the "3 timers" shot testTimersNeverChangeTheCard keeps already: the
             // same screen twice stopped build 152's screenshots.
             if index == 0, count != 3 { snap(app, "Cooking › Recipe Card › \(count) running timers") }
@@ -1330,11 +1320,14 @@ extension RecipeCardQATests {
         func pills() -> Int { app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").count }
         // By the link's step and time: its words read "8 minutes" with a no-break space.
         func tapTime(_ words: String) -> Bool {
-            let (step, minutes) = [
-                "8 minutes": (1, 8), "2 minutes": (2, 2), "3 minutes": (3, 3), "4 minutes": (3, 4),
-            ][words] ?? (0, 0)
-            let link = app.links.matching(NSPredicate(
-                format: "identifier BEGINSWITH %@", "dinneros-timer://start?step=\(step)&low=\(minutes * 60)&")).firstMatch
+            let (step, minutes) =
+                [
+                    "8 minutes": (1, 8), "2 minutes": (2, 2), "3 minutes": (3, 3), "4 minutes": (3, 4),
+                ][words] ?? (0, 0)
+            let link = app.links.matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@", "dinneros-timer://start?step=\(step)&low=\(minutes * 60)&")
+            ).firstMatch
             guard link.waitForExistence(timeout: 5) else { return false }
             // On a small phone the tray can sit over the time: drag it to the other half of the
             // screen, as a cook would.
@@ -1356,11 +1349,18 @@ extension RecipeCardQATests {
         // Pasta in step 1, pasta in step 2, and step 3's first time: two share the name "Pasta".
         for (words, expected) in [("8 minutes", 1), ("2 minutes", 2), ("3 minutes", 3)] {
             if !tapTime(words) { problems.append("Couldn’t start the “\(words)” timer") }
-            if pills() != expected { problems.append("After “\(words)” the tray holds \(pills()) timers, not \(expected)") }
+            if pills() != expected {
+                problems.append("After “\(words)” the tray holds \(pills()) timers, not \(expected)")
+            }
         }
-        print("QA-NOTE: timers \(app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex.map(\.label))")
-        let shown = !tray.exists ? 0 : app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer")
-            .allElementsBoundByIndex.filter { tray.frame.contains($0.frame.insetBy(dx: 1, dy: 1)) }.count
+        print(
+            "QA-NOTE: timers \(app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer").allElementsBoundByIndex.map(\.label))"
+        )
+        let shown =
+            !tray.exists
+            ? 0
+            : app.descendants(matching: .any).matching(identifier: "cook.timerTray.timer")
+                .allElementsBoundByIndex.filter { tray.frame.contains($0.frame.insetBy(dx: 1, dy: 1)) }.count
         if shown != 3 { problems.append("\(shown) of 3 timers show whole without scrolling, tray at \(tray.frame)") }
         snap(app, "Cooking › Recipe Card › three tapped timers")
         // Step 3's second time: the same step, its own timer.
@@ -1438,7 +1438,9 @@ extension RecipeCardQATests {
                 problems.append("Dragging the tray to the \(name) opened a timer’s controls")
             }
             let frame = tray.frame, screen = app.frame
-            if (frame.midX < screen.midX) != corner.contains("Leading") || (frame.midY < screen.midY) != corner.hasPrefix("top") {
+            if (frame.midX < screen.midX) != corner.contains("Leading")
+                || (frame.midY < screen.midY) != corner.hasPrefix("top")
+            {
                 problems.append("In the \(name), the tray is drawn at \(frame)")
             }
             // The bottom right is the "3 timers" shot already, so it isn't taken twice.
@@ -1549,7 +1551,9 @@ extension RecipeCardQATests {
             }
             let line = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             if !line.exists { problems.append("“\(title)” doesn’t say “\(words)”") }
-            if !app.frame.contains(heading.frame) { problems.append("“\(title)” is off the screen at \(heading.frame)") }
+            if !app.frame.contains(heading.frame) {
+                problems.append("“\(title)” is off the screen at \(heading.frame)")
+            }
             // The first page is the welcome screen ScreensQATests already keeps as "Cooking ›
             // Welcome": a second shot of it is the same screen twice, which never publishes.
             if index > 0 { snap(app, "Cooking › Guide › \(title)") }
@@ -1572,9 +1576,9 @@ extension RecipeCardQATests {
 extension RecipeCardQATests {
     /// Merrill's build 156, an iPad on its side: only the middle column's steps answered a tap.
     /// Every step's box is tapped in its
-    /// padding, the corner no step's text or ingredients reach, so a short step answers there as
-    /// well as a long one, and every ingredient is still listed on the card. Runs on an iPad on
-    /// its side, an upright iPad and a phone on its side (the phone's Have Ready is in its top bar).
+    /// padding, the corner no step's text reaches, so a short step answers there as
+    /// well as a long one, and every ingredient is on the back. Runs on an iPad on
+    /// its side, an upright iPad and a phone on its side.
     @MainActor
     func testEveryStepCanBePicked() throws {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -1621,21 +1625,7 @@ extension RecipeCardQATests {
             }
         }
 
-        // By step, each ingredient is listed once: under its step, or in Have Ready when it has a
-        // prep note. Have Ready is opened from the top bar on a phone on its side. Every
-        // ingredient must be somewhere on the card, and every step still lists its own.
-        let bar = app.descendants(matching: .any)[Self.topBarID].firstMatch
-        if bar.exists { bar.tap() }
-        let rows = app.descendants(matching: .any).matching(identifier: Self.ingredientID)
-        let labels = rows.allElementsBoundByIndex.map { $0.label.lowercased() }
-        for ingredient in recipe.ingredients {
-            let word = String(ingredient.name.lowercased().split(separator: " ").last ?? "")
-            let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
-            if !labels.contains(where: { $0.contains(stem) }) {
-                problems.append("\(ingredient.name) isn’t listed on the card")
-            }
-        }
-        print("QA-NOTE: the card lists \(labels.count) ingredient lines for \(recipe.ingredients.count) ingredients")
+        problems += checkTheBackHasTheIngredients(recipe, in: app)
         if isPhone { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         closeCooking(app)
@@ -1643,12 +1633,10 @@ extension RecipeCardQATests {
         app.terminate()
     }
 
-    /// Whether the step shows as the one picked: its text (by step) or its box (all together).
+    /// Whether the step shows as the one picked.
     @MainActor
     private func isMarked(_ index: Int, in app: XCUIApplication) -> Bool {
-        let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
-        if text.exists { return text.isSelected }
-        return app.descendants(matching: .any)[Self.stepID(index)].firstMatch.isSelected
+        app.descendants(matching: .any)[Self.stepID(index)].firstMatch.isSelected
     }
 }
 
@@ -1665,19 +1653,19 @@ extension RecipeCardQATests {
         return Int(marker.label.replacingOccurrences(of: "Scrolled ", with: ""))
     }
 
-    /// Merrill's product call (issue 25): at the largest text a long step scrolls inside its own box
-    /// instead of shrinking; a drag scrolls and a tap picks; a box keeps its place when another
-    /// step is picked and when the cook goes to Step by Step and back. Runs on an iPad on its side
-    /// and upright, and on a phone on its side. Posts a shot of each at the largest size.
+    /// Merrill's product call (issue 25): a step too long for its box even at the smallest text
+    /// scrolls inside it. A drag scrolls and a tap picks. Its place, the back's place and the side
+    /// that shows are all kept when another step is picked, on turning the card over, after Step by
+    /// Step and back, and after leaving the cooking screen (issue 33).
     @MainActor
     func testTheLargestTextScrollsEachStepOnItsOwnAndKeepsItsPlace() throws {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        guard isPhone || UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("No recipe card here") }
         if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo")
         {
             throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
         }
-        let recipe = QARecipeFixture.recipeCardLongPork
+        let recipe = QARecipeFixture.recipeCardVeryLong
+        let long = QARecipeFixture.veryLongStep
         let own = try ownHousehold("cardscroll", recipe: "") { own in
             _ = try await own.importRecipe(recipe)
         }
@@ -1687,91 +1675,187 @@ extension RecipeCardQATests {
             XCTFail("\(recipe.name)’s recipe card didn’t open")
             return
         }
-        if isPhone {
-            XCUIDevice.shared.orientation = .landscapeLeft
-            sleep(3)
-        }
+        if isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+        sleep(3)
+        if !pickTextSize("Largest", in: app) { problems.append("The card’s settings have no Largest text size") }
         sleep(2)
-        let line = app.descendants(matching: .any)[Self.textLineID].firstMatch
-        guard pickTextSize("Default", in: app) else {
-            XCTFail("The card’s settings have no Default text size")
-            return
-        }
-        sleep(2)
-        let standardLine = line.frame.height
-        guard pickTextSize("Largest", in: app) else {
-            XCTFail("The card’s settings have no Largest text size")
-            return
-        }
-        sleep(2)
-        // The letters really are bigger, and not shrunk to fit.
-        if line.exists, standardLine > 0, line.frame.height < standardLine * 1.5 {
-            problems.append("Largest text is only \(line.frame.height) points against \(standardLine) at Default")
-        }
-        let device = isPhone ? "iPhone on its side" : (app.frame.width > app.frame.height ? "iPad on its side" : "iPad upright")
-        snap(app, "Cooking › Recipe Card › largest text, \(device)")
+        let device =
+            isPhone ? "iPhone on its side" : (app.frame.width > app.frame.height ? "iPad on its side" : "iPad upright")
+        problems += checkFloor(in: app, size: "Largest")
 
-        // A long step scrolls inside its box when it's dragged, and the box doesn't move or get picked.
-        var long: Int?
-        for index in 1...recipe.steps.count {
-            let box = app.descendants(matching: .any)[Self.stepID(index)].firstMatch
-            guard box.waitForExistence(timeout: 5), box.isHittable else { continue }
-            let before = box.frame
-            let marked = isMarkedStep(index, in: app)
-            box.swipeUp()
-            sleep(1)
-            if let offset = scrolled(index, in: app), offset > 0 {
-                long = index
-                if abs(box.frame.minY - before.minY) > 1 || abs(box.frame.height - before.height) > 1 {
-                    problems.append("Step \(index)’s box moved when it scrolled: \(before) to \(box.frame)")
+        // Dragged, the long step scrolls inside its box, which doesn't move or get picked.
+        let box = app.descendants(matching: .any)[Self.stepID(long)].firstMatch
+        let before = box.frame
+        box.swipeUp()
+        sleep(2)
+        guard let place = scrolled(long, in: app), place > 0 else {
+            XCTFail("Step \(long) didn’t scroll when dragged")
+            return
+        }
+        if !Self.same(box.frame, before) {
+            problems.append("Step \(long)’s box moved as it scrolled: \(before) to \(box.frame)")
+        }
+        if isMarkedStep(long, in: app) { problems.append("Dragging Step \(long) picked it") }
+        snap(app, "Cooking › Recipe Card › a very long step scrolled, \(device)")
+
+        // The back, scrolled down where there's more than fits.
+        func backPlace() -> Int {
+            let marker = app.descendants(matching: .any)[Self.pageScrollID].firstMatch
+            return Int(marker.label.replacingOccurrences(of: "Scrolled ", with: "")) ?? -1
+        }
+        guard turn(toBack: true, in: app) else {
+            XCTFail("The card didn’t turn over")
+            return
+        }
+        app.descendants(matching: .any)[Self.backID].firstMatch.swipeUp()
+        sleep(2)
+        let down = backPlace()
+        print("QA-NOTE: Step \(long) at \(place), the back at \(down)")
+        if isPhone, down <= 0 { problems.append("The back didn’t scroll at the largest text") }
+
+        /// The side given shows, and turning over finds both sides where they were left.
+        func checkPlaces(_ when: String, onBack: Bool) {
+            let side = app.descendants(matching: .any)[onBack ? Self.backID : Self.frontID].firstMatch
+            if !side.waitForExistence(timeout: 5) {
+                problems.append("\(when), the card shows its \(onBack ? "front" : "back")")
+            }
+            for back in [onBack, !onBack, onBack] {
+                guard turn(toBack: back, in: app) else {
+                    problems.append("\(when), the card doesn’t turn over")
+                    return
                 }
-                if isMarkedStep(index, in: app) != marked { problems.append("Dragging Step \(index) picked it") }
-                break
+                let now = back ? backPlace() : (scrolled(long, in: app) ?? -1)
+                if abs(now - (back ? down : place)) > 1 {
+                    problems.append(
+                        "\(when), \(back ? "the back" : "Step \(long)") is at \(now), not \(back ? down : place)")
+                }
             }
         }
-        guard let long, let place = scrolled(long, in: app) else {
-            problems.append("At the largest text, no step scrolled when dragged")
-            XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        /// Step by Step and back: from the bar on an iPad, the layout menu on a phone.
+        func stepByStepAndBack() {
+            let stepByStep = app.segmentedControls.buttons["Step by Step"].firstMatch
+            if stepByStep.exists {
+                stepByStep.tap()
+                sleep(2)
+                app.segmentedControls.buttons["Recipe Card"].firstMatch.tap()
+            } else {
+                app.buttons["Ingredient Layout"].firstMatch.tap()
+                app.buttons["Step by Step"].firstMatch.tap()
+                sleep(2)
+                _ = openCard(in: app)
+            }
+            sleep(3)
+        }
+        stepByStepAndBack()
+        checkPlaces("After Step by Step and back from the ingredients", onBack: true)
+
+        // Leaving the cooking screen and coming back.
+        app.buttons["Done"].firstMatch.tap()
+        let start = app.buttons["Start Cooking"].firstMatch
+        if start.waitForExistence(timeout: 10) {
+            sleep(1)
+            start.tap()
+            if openedCooking(recipe.name, in: app), openCard(in: app) {
+                if isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+                sleep(4)
+                checkPlaces("After Done and Start Cooking", onBack: true)
+            } else {
+                problems.append("The recipe card didn’t open again")
+            }
+        } else {
+            problems.append("Done didn’t go back to the recipe")
+        }
+
+        // Picking another step, then Step by Step and back from the steps.
+        _ = turn(toBack: false, in: app)
+        let other = app.descendants(matching: .any)[Self.stepID(1)].firstMatch
+        other.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: other.frame.width - 4, dy: other.frame.height - 4)).tap()
+        sleep(1)
+        if !isMarkedStep(1, in: app) { problems.append("Tapping Step 1 didn’t pick it") }
+        checkPlaces("After picking Step 1", onBack: false)
+        stepByStepAndBack()
+        checkPlaces("After Step by Step and back from the steps", onBack: false)
+
+        if isPhone { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        _ = pickTextSize("Default", in: app)
+        closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
+    /// The card is like a printed one (issue 33): the steps on the front, the ingredients on the
+    /// back, turned over by a swipe either way or by the button. At Default and Larger, on an iPad
+    /// on its side and upright and a phone on its side, every step of a long six-step recipe shows
+    /// at once in even boxes with its photo and title, beside a tip, the tools and the pantry
+    /// staples, with no ingredient list on that side. On an iPad nothing scrolls. Each side is shot.
+    @MainActor
+    func testTheCardTurnsOverBySwipeAndByButton() throws {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo")
+        {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
+        let recipe = QARecipeFixture.recipeCardLongPork
+        let own = try ownHousehold("cardflip", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        var problems: [String] = []
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app), openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
             return
         }
-        print("QA-NOTE: Step \(long) scrolled to \(place) at the largest text")
-        snap(app, "Cooking › Recipe Card › largest text, Step \(long) scrolled, \(device)")
-
-        // A tap picks a different step (in its corner) and the first box stays where it was.
-        let other = long == 1 ? 2 : 1
-        let otherBox = app.descendants(matching: .any)[Self.stepID(other)].firstMatch
-        if otherBox.waitForExistence(timeout: 3), !otherBox.frame.isEmpty {
-            otherBox.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: otherBox.frame.width - 4, dy: otherBox.frame.height - 4)).tap()
+        if isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+        sleep(4)
+        let upright = app.frame.height > app.frame.width
+        let device = isPhone ? "iPhone on its side" : (upright ? "iPad upright" : "iPad on its side")
+        let front = app.descendants(matching: .any)[Self.frontID].firstMatch
+        let back = app.descendants(matching: .any)[Self.backID].firstMatch
+        func swipe(left: Bool, toBack: Bool) {
+            // Across a step's own text, where a cook's thumb is.
+            if left { (front.exists ? front : back).swipeLeft() } else { (front.exists ? front : back).swipeRight() }
             sleep(1)
-            if !isMarkedStep(other, in: app) { problems.append("Tapping Step \(other) didn’t pick it") }
-        } else {
-            problems.append("Step \(other) isn’t on the card")
+            if !(toBack ? back : front).waitForExistence(timeout: 5) || (toBack ? front : back).exists {
+                problems.append(
+                    "A swipe \(left ? "left" : "right") didn’t turn the card to its \(toBack ? "back" : "front")")
+            }
         }
-        if scrolled(long, in: app) != place {
-            problems.append("Step \(long) moved from \(place) to \(scrolled(long, in: app) ?? -1) when Step \(other) was picked")
+        for size in ["Default", "Larger"] {
+            if !pickTextSize(size, in: app) { problems.append("The card’s settings have no \(size) text size") }
+            sleep(2)
+            if !front.exists { problems.append("\(size): the card doesn’t open on its steps") }
+            print("QA-NOTE: \(size): \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
+            problems += checkFloor(in: app, size: size)
+            problems += checkEvenGrid(recipe, in: app, size: size, mayScroll: isPhone, columns: upright ? 2 : 3)
+            let panel = app.descendants(matching: .any)[Self.panelID].firstMatch
+            for part in ["Tip", "Tools", "Pantry Staples"] where !panel.staticTexts[part].firstMatch.exists {
+                // The recipe's own words decide whether it has a tip.
+                if part == "Tip" {
+                    print("QA-NOTE: the panel has no tip")
+                } else {
+                    problems.append("\(size): the side panel has no \(part)")
+                }
+            }
+            if !upright, panel.exists, abs(panel.frame.width / app.frame.width - 0.21) > 0.04 {
+                problems.append("\(size): the side panel is \(panel.frame.width) of \(app.frame.width) points wide")
+            }
+            if app.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch.exists {
+                problems.append("\(size): the ingredients are on the steps’ side")
+            }
+            // A phone's long steps are at the smallest text at either size, so the two are one screen.
+            if size == "Default" || !isPhone { snap(app, "Cooking › Recipe Card › front, \(size) text, \(device)") }
+            problems += checkTheBackHasTheIngredients(recipe, in: app).map { "\(size): \($0)" }
+            snap(app, "Cooking › Recipe Card › back, \(size) text, \(device)")
+            if !turn(toBack: false, in: app) { problems.append("\(size): the button didn’t turn the card back") }
+            swipe(left: true, toBack: true)
+            swipe(left: false, toBack: false)
+            swipe(left: false, toBack: true)
+            swipe(left: true, toBack: false)
         }
-
-        // Step by Step and back (where the bar offers it).
-        let stepByStep = app.segmentedControls.buttons["Step by Step"].firstMatch
-        if stepByStep.exists {
-            stepByStep.tap()
-            sleep(2)
-            app.segmentedControls.buttons["Recipe Card"].firstMatch.tap()
-            sleep(2)
-        } else {
-            // A phone: the layout menu holds both views.
-            app.buttons["Ingredient Layout"].firstMatch.tap()
-            app.buttons["Step by Step"].firstMatch.tap()
-            sleep(2)
-            _ = openCard(in: app)
-            sleep(2)
-        }
-        if scrolled(long, in: app) != place {
-            problems.append("After Step by Step and back, Step \(long) is at \(scrolled(long, in: app) ?? -1), not \(place)")
-        }
-        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         if isPhone { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
         _ = pickTextSize("Default", in: app)
         closeCooking(app)
         signOut(app)
@@ -1809,6 +1893,10 @@ extension RecipeCardQATests {
                 problems.append("\(name): the card didn’t open")
                 continue
             }
+            // Step by Step stood a phone upright as the app opened.
+            XCUIDevice.shared.orientation = .portrait
+            XCUIDevice.shared.orientation = orientation
+            sleep(3)
             let links = app.links.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinneros-timer"))
             _ = links.firstMatch.waitForExistence(timeout: 5)
             // The time nearest the top of the screen is in the top row.
@@ -1826,7 +1914,9 @@ extension RecipeCardQATests {
             let parts: [XCUIElement] = [
                 start, app.buttons["Less time"].firstMatch, app.buttons["More time"].firstMatch,
                 app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The recipe says")).firstMatch,
-                app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}(:[0-9]{2})?")).firstMatch,
+                app.staticTexts.matching(
+                    NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}(:[0-9]{2})?|[0-9]+.minutes?")
+                ).firstMatch,
             ]
             let window = app.windows.firstMatch.frame
             // The status bar and home bar are inside the window's frame; keep clear of both.

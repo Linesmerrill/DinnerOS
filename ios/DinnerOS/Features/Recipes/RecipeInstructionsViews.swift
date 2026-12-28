@@ -16,18 +16,25 @@ struct InstructionStepText: View {
     let step: InstructionStep
     /// On the cooking screen, times in the step ("8-10 minutes") are tappable timers.
     var showsTimers = false
-    /// Where room is short (the recipe card on a phone on its side), what a sentence adds runs on
-    /// in it, as written, instead of a list under its verb. Steps still start on their own lines.
-    var listsInline = false
+    /// On the recipe card: each sentence as written, on a bullet of its own, with a tip in green.
+    var bulleted = false
 
     @Environment(\.cookPalette) private var palette
 
     var body: some View {
         // A step that is really several ("Heat the oil. • Stir in the garlic.") reads as separate
         // paragraphs, and a sentence that adds several things at once as a list under its verb.
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
+        VStack(alignment: .leading, spacing: bulleted ? DS.Space.xs : DS.Space.sm) {
             ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
                 switch run.block {
+                case .prose(let segments) where bulleted:
+                    // The bullet lies over the text's own margin, not beside it: a time in text set
+                    // beside something reported its place off by that much, so a tap missed it.
+                    composed(segments, timersBefore: run.timersBefore)
+                        .foregroundStyle(StepBlocks.isTip(segments) ? palette.accent : palette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, DS.Space.m)
+                        .overlay(alignment: .topLeading) { Text(verbatim: "•") }
                 case .prose(let segments):
                     composed(segments, timersBefore: run.timersBefore)
                         .fixedSize(horizontal: false, vertical: true)
@@ -46,13 +53,16 @@ struct InstructionStepText: View {
         .accessibilityLabel(Text(step.spokenText))
     }
 
+    /// The stopwatch before a time: smaller on the card, where a tall one pushes its lines apart.
+    private var glyph: Font { bulleted ? CookTimerText.cardGlyph : CookTimerText.glyph }
+
     /// The step's blocks in reading order, each with how many times came before it, so each
     /// block's times line up with the server's timers for the step.
     private var runs: [(block: StepBlock, timersBefore: Int)] {
         let segments = step.segments.isEmpty ? [InstructionSegment(kind: .text, text: step.text)] : step.segments
         var out: [(block: StepBlock, timersBefore: Int)] = []
         var timers = 0
-        for block in StepBlocks.steps(segments, listsInline: listsInline) {
+        for block in bulleted ? StepBlocks.bullets(segments).map(StepBlock.prose) : StepBlocks.steps(segments) {
             out.append((block, timers))
             switch block {
             case .prose(let segments): timers += Self.timerCount(in: segments)
@@ -108,7 +118,7 @@ struct InstructionStepText: View {
                 // A time the card didn't write (a pan heating): a timer to tap on the cooking
                 // screen, never words in the step.
                 if showsTimers, let timer = segment.timer {
-                    text = text + CookTimerText.chip(timer, step: step.index, color: palette.timer)
+                    text = text + CookTimerText.chip(timer, step: step.index, color: palette.timer, glyph: glyph)
                 }
             } else if segment.isIngredient {
                 text = text + Self.text(for: segment, palette: palette)
@@ -130,7 +140,7 @@ struct InstructionStepText: View {
                             guard step.timers.indices.contains(timerIndex), step.timers[timerIndex].text == written
                             else { return nil }
                             return step.timers[timerIndex]
-                        }, color: palette.timer)
+                        }, color: palette.timer, glyph: glyph)
             } else {
                 text = text + Self.text(for: segment, palette: palette)
             }

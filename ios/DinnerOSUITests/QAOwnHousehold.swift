@@ -728,6 +728,33 @@ struct QARecipeFixture {
         return pork
     }()
 
+    /// The step of `recipeCardVeryLong` that's too long for its box at the smallest text.
+    static let veryLongStep = 4
+
+    /// A made-up recipe whose fourth step is about 450 words, taller than a 13-inch iPad at the
+    /// largest text, so its box scrolls inside; the rest are ordinary (issue 33).
+    static let recipeCardVeryLong = QARecipeFixture(
+        name: "Imaginary Sunday Stew",
+        imageURL: lemonPenne.imageURL,
+        ingredients: [
+            .init(name: "Carrots", quantity: 3, unit: "unit"),
+            .init(name: "Potatoes", quantity: 12, unit: "ounce"),
+            .init(name: "Butter", quantity: 2, unit: "tablespoon"),
+            .init(name: "Salt", quantity: nil, unit: ""),
+        ],
+        steps: [
+            "Peel and slice 3 carrots. Peel 12 oz potatoes and cut them into 1-inch pieces.",
+            "Melt 2 Tbsp butter in a large pot over medium heat. Add the carrots and cook, stirring, 5 minutes.",
+            "Add the potatoes and a big pinch of salt. Pour in enough water to cover everything.",
+            Array(
+                repeating: "Stir the pot slowly from the bottom so nothing sticks, then taste the broth and add a "
+                    + "little salt if it needs it. Lower the heat when it bubbles hard, and raise it when it stops.",
+                count: 12
+            ).joined(separator: " "),
+            "Cover and let it rest off the heat, 10 minutes. Skim anything that has risen to the top.",
+            "Spoon the stew into bowls and serve.",
+        ])
+
     /// The recipe card (build 139): Chicken Penne al Limone's six steps, each with a photo of its
     /// own but the fourth, so a step without one is laid out beside the rest.
     static let recipeCardPenne: QARecipeFixture = {
