@@ -1890,6 +1890,57 @@ extension RecipeCardQATests {
         app.terminate()
     }
 
+    /// The printed card with seven steps (issue 33 addendum): on an iPad on its side the side panel is
+    /// the first box of a 4 by 2 grid, the size of a step's, steps 1 to 3 beside it and 4 to 7 under,
+    /// all seven in view with nothing scrolling at Default. Both sides are shot.
+    @MainActor
+    func testTheSevenStepCardHasThePanelInItsFirstBox() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("The panel-in-a-box grid is an iPad's") }
+        let recipe = QARecipeFixture.recipeCardSeven
+        let own = try ownHousehold("cardseven", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchSignedIn(as: own, environment: ["QA_COOK_VIEW": "reset"])
+        guard startCooking(recipe.name, in: app), openCard(in: app) else {
+            XCTFail("\(recipe.name)’s recipe card didn’t open")
+            return
+        }
+        sleep(4)
+        _ = pickTextSize("Default", in: app)
+        sleep(2)
+        var problems: [String] = []
+        problems += checkEvenGrid(recipe, in: app, size: "Default", columns: 4)
+        let panel = app.descendants(matching: .any)[Self.panelID].firstMatch
+        func box(_ i: Int) -> CGRect { app.descendants(matching: .any)[Self.stepID(i)].firstMatch.frame }
+        if !panel.exists {
+            problems.append("The seven-step card has no side panel")
+        } else {
+            let first = box(1)
+            if abs(panel.frame.minY - first.minY) > 1 || panel.frame.maxX > first.minX + 1 {
+                problems.append("The panel isn’t the box before Step 1: \(panel.frame) and \(first)")
+            }
+            if abs(panel.frame.width - first.width) > 2 || abs(panel.frame.height - first.height) > 2 {
+                problems.append("The panel isn’t a step’s size: \(panel.frame) and \(first)")
+            }
+            for i in 2...3 where abs(box(i).minY - first.minY) > 1 {
+                problems.append("Step \(i) isn’t in the top row")
+            }
+            for i in 4...7 where box(i).minY <= first.maxY - 1 {
+                problems.append("Step \(i) isn’t in the bottom row")
+            }
+            if abs(box(4).minX - panel.frame.minX) > 1 { problems.append("Step 4 isn’t under the panel") }
+        }
+        snap(app, "Cooking › Recipe Card › 7 steps, front, Default text, iPad on its side")
+        problems += checkTheBackHasTheIngredients(recipe, in: app)
+        snap(app, "Cooking › Recipe Card › 7 steps, back, Default text, iPad on its side")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        closeCooking(app)
+        signOut(app)
+        app.terminate()
+    }
+
     @MainActor
     private func isMarkedStep(_ index: Int, in app: XCUIApplication) -> Bool {
         app.descendants(matching: .any)[Self.stepID(index)].firstMatch.isSelected

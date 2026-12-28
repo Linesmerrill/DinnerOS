@@ -83,6 +83,23 @@ struct RecipeCardFitTests {
     // A 13-inch iPad on its side.
     private let bigPadLandscape = CGSize(width: 1376, height: 960)
 
+    /// The printed card with 7 steps: the panel is the first box of a 4 by 2 grid (issue 33).
+    @Test func theSidePanelIsABoxOfTheGridForFiveSevenAndEightSteps() {
+        let area = bigPadLandscape
+        func plan(_ steps: Int, wide: Bool = true, panel: Bool = true) -> RecipeCardFit.Plan {
+            RecipeCardFit.plan(steps: steps, wide: wide, hasPanel: panel, area: area, panelWidth: 300, gap: 12)
+        }
+        #expect(plan(7) == .init(panelInGrid: true, columns: 4))
+        #expect(RecipeCardFit.gridRows(steps: 8, columns: 4) == 2)
+        #expect(plan(5) == .init(panelInGrid: true, columns: 3))
+        #expect(plan(8).columns == 5 || plan(8) == .init(panelInGrid: false, columns: 4))
+        // The panel stays down the side for 4 and 6, and when there's none or the screen is upright.
+        #expect(plan(6) == .init(panelInGrid: false, columns: 3))
+        #expect(plan(4) == .init(panelInGrid: false, columns: 2))
+        #expect(!plan(7, panel: false).panelInGrid)
+        #expect(!plan(7, wide: false).panelInGrid)
+    }
+
     /// The printed card's grid (issue 33): 4 steps are 2 by 2, 6 are 3 by 2, 5 are 3 and 2.
     @Test func theGridIsFixedByHowManyStepsThereAre() {
         let wide = [1: (1, 1), 2: (2, 1), 3: (3, 1), 4: (2, 2), 5: (3, 2), 6: (3, 2), 7: (3, 3), 9: (3, 3), 10: (4, 3)]

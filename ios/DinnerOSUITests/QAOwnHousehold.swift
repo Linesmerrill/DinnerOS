@@ -741,6 +741,26 @@ struct QARecipeFixture {
         return pork
     }()
 
+    /// Seven steps with two long ones (4 and 5, three short paragraphs each): the printed card's
+    /// 4 by 2 grid, with the side panel as its first box (issue 33).
+    static let recipeCardSeven: QARecipeFixture = {
+        var pork = recipeCardTwoLong
+        pork.steps = [
+            pork.steps[0],
+            pork.steps[1],
+            "Pat 12 oz pork chops dry and season all over with salt and pepper.",
+            "Heat a drizzle of oil in a large pan over medium-high heat. Add pork and cook until browned, "
+                + "4 to 6 minutes per side.\nMove to a plate and keep warm.\nWipe the pan out and put it back on "
+                + "the heat for the gravy.",
+            pork.steps[4],
+            "Heat a drizzle of oil in a second pan over medium-high heat. Add green beans and cook, stirring, "
+                + "until browned and tender, 5 to 7 minutes. Season with salt and pepper.",
+            pork.steps[5],
+        ]
+        pork.stepImageURLs = (0..<7).map { pork.stepImageURLs.indices.contains($0) ? pork.stepImageURLs[$0] : nil }
+        return pork
+    }()
+
     /// The step of `recipeCardVeryLong` that's too long for its box at the smallest text.
     static let veryLongStep = 4
 

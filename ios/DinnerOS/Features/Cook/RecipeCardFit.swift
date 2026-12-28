@@ -120,6 +120,31 @@ nonisolated enum RecipeCardFit {
         }
     }
 
+    /// How the front is laid out on a screen on its side (issue 33, the printed card). With 5, 7 or
+    /// 8 steps the side panel is one box of the grid, the first, the same size as a step's, and
+    /// the steps follow in reading order: 7 steps are 4 by 2. With 8 it is that (5 by 2) or the
+    /// panel down the whole side with 4 by 2 beside it, whichever gives bigger boxes. Anything
+    /// else keeps the panel down the side.
+    struct Plan: Equatable {
+        var panelInGrid: Bool
+        var columns: Int
+    }
+
+    static func plan(steps: Int, wide: Bool, hasPanel: Bool, area: CGSize, panelWidth: CGFloat, gap: CGFloat) -> Plan {
+        let alone = Plan(panelInGrid: false, columns: columns(steps: steps, wide: wide))
+        guard wide, hasPanel else { return alone }
+        switch steps {
+        case 5, 7:
+            return Plan(panelInGrid: true, columns: (steps + 2) / 2)
+        case 8:
+            let inGrid = (area.width - gap * 4) / 5
+            let beside = (area.width - panelWidth - gap - gap * 3) / 4
+            return inGrid >= beside ? Plan(panelInGrid: true, columns: 5) : Plan(panelInGrid: false, columns: 4)
+        default:
+            return alone
+        }
+    }
+
     /// Rows of steps, read across: enough for every step.
     static func gridRows(steps: Int, columns: Int) -> Int {
         let columns = max(1, columns)

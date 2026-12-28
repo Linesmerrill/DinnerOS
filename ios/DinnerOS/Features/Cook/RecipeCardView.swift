@@ -203,20 +203,30 @@ struct RecipeCardView: View {
             width: wide && panelWidth > 0 ? area.width - panelWidth - gap : area.width,
             height: strip > 0 ? area.height - strip - gap : area.height)
         let cells = stepCells
-        let columns = RecipeCardFit.columns(steps: cells.count, wide: wide)
-        let rows = RecipeCardFit.gridRows(steps: cells.count, columns: columns)
-        let cell = RecipeCardFit.cellSize(area: gridArea, columns: columns, rows: rows, spacing: gap)
+        let plan = RecipeCardFit.plan(
+            steps: cells.count, wide: wide, hasPanel: panelWidth > 0, area: area, panelWidth: panelWidth, gap: gap)
+        let inGrid = plan.panelInGrid
+        let columns = plan.columns
+        // The panel is a box of the grid: the whole width is the grid's.
+        let fullArea = inGrid ? CGSize(width: area.width, height: area.height) : gridArea
+        let rows = RecipeCardFit.gridRows(steps: cells.count + (inGrid ? 1 : 0), columns: columns)
+        let cell = RecipeCardFit.cellSize(area: fullArea, columns: columns, rows: rows, spacing: gap)
         let shown = zoom * pinch
         return CardPageScroll(page: recipeID, zoom: zoom) {
             (wide
                 ? AnyLayout(HStackLayout(alignment: .top, spacing: gap))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: gap))) {
-                    if panelWidth > 0 {
+                    if panelWidth > 0 && !inGrid {
                         panel(
                             slim: slim, wide: wide, scale: panelScale, width: panelWidth,
                             height: wide ? area.height : strip)
                     }
-                    grid(cells, columns: columns, cell: cell, gap: gap)
+                    grid(
+                        cells, columns: columns, cell: cell, gap: gap,
+                        leading: inGrid
+                            ? AnyView(
+                                panel(slim: slim, wide: true, scale: panelScale, width: cell.width, height: cell.height)
+                            ) : nil)
                 }
                 .padding(margin)
                 .frame(width: screen.width, height: screen.height, alignment: .topLeading)
@@ -257,18 +267,28 @@ struct RecipeCardView: View {
     }
 
     /// The steps read across, every box the same size. What's left of the last row shows the dish.
-    private func grid(_ cells: [StepCell], columns: Int, cell: CGSize, gap: CGFloat) -> some View {
-        let rows = stride(from: 0, to: cells.count, by: columns).map {
-            Array(cells[$0..<min($0 + columns, cells.count)])
+    private func grid(
+        _ cells: [StepCell], columns: Int, cell: CGSize, gap: CGFloat, leading: AnyView? = nil
+    ) -> some View {
+        // With the panel in the first box, the first row has one step fewer.
+        var rows: [[StepCell]] = []
+        var next = 0
+        while next < cells.count {
+            let room = columns - (rows.isEmpty && leading != nil ? 1 : 0)
+            rows.append(Array(cells[next..<min(next + max(room, 1), cells.count)]))
+            next += max(room, 1)
         }
         return VStack(alignment: .leading, spacing: gap) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                let first = row.first?.id == cells.first?.id
+                let used = row.count + (first && leading != nil ? 1 : 0)
                 HStack(alignment: .top, spacing: gap) {
+                    if first, let leading { leading }
                     ForEach(row) { step in
                         stepBox(step, size: cell)
                     }
-                    if row.count < columns, showsPhotos, let url = dish.recipe.imageURL {
-                        let left = CGFloat(columns - row.count)
+                    if used < columns, showsPhotos, let url = dish.recipe.imageURL {
+                        let left = CGFloat(columns - used)
                         let width = cell.width * left + gap * (left - 1)
                         RecipePhoto(
                             url: url, aspectRatio: width / cell.height, pointWidth: width, cornerRadius: DS.Radius.large
