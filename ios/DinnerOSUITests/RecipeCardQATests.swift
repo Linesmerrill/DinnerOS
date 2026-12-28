@@ -1783,3 +1783,68 @@ extension RecipeCardQATests {
         app.descendants(matching: .any)[Self.stepID(index)].firstMatch.isSelected
     }
 }
+
+// MARK: The timer setup stays on the screen (issue 31)
+
+extension RecipeCardQATests {
+    /// Merrill, Dec 27, iPad landscape: a time in a top-row step opened its timer setup above the
+    /// step, off the top of the screen and over the Step by Step / Recipe Card switch. Run on each
+    /// device in the matrix (iPad 13-inch, a large iPhone): the time in the first row opens the
+    /// setup, and its digits, the minus and plus, the caption and Start all sit inside the
+    /// window, clear of the toolbar's switch, in each orientation the device turns to.
+    @MainActor
+    func testTimerSetupOpensWhollyOnScreen() throws {
+        let recipe = QARecipeFixture.timerTwins
+        let own = try ownHousehold("timeronscreen", recipe: "") { own in
+            _ = try await own.importRecipe(recipe)
+        }
+        let orientations: [(String, UIDeviceOrientation)] =
+            UIDevice.current.userInterfaceIdiom == .pad
+            ? [("landscape", .landscapeLeft), ("portrait", .portrait)]
+            : [("landscape", .landscapeLeft)]
+        var problems: [String] = []
+        for (name, orientation) in orientations {
+            XCUIDevice.shared.orientation = orientation
+            guard let app = openCard(recipe, as: own, timers: 0) else {
+                problems.append("\(name): the card didn’t open")
+                continue
+            }
+            let links = app.links.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dinneros-timer"))
+            _ = links.firstMatch.waitForExistence(timeout: 5)
+            // The time nearest the top of the screen is in the top row.
+            let topmost = links.allElementsBoundByIndex
+                .filter { !$0.frame.isEmpty && $0.isHittable }
+                .min { $0.frame.minY < $1.frame.minY }
+            guard let topmost else { problems.append("\(name): no time to tap"); continue }
+            topmost.tap()
+            let start = app.buttons["Start Timer"].firstMatch
+            guard start.waitForExistence(timeout: 5) else {
+                problems.append("\(name): tapping the time didn’t open its timer")
+                continue
+            }
+            sleep(1)
+            let parts: [XCUIElement] = [
+                start, app.buttons["Less time"].firstMatch, app.buttons["More time"].firstMatch,
+                app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The recipe says")).firstMatch,
+                app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}(:[0-9]{2})?")).firstMatch,
+            ]
+            let window = app.windows.firstMatch.frame
+            // The status bar and home bar are inside the window's frame; keep clear of both.
+            let safe = window.inset(by: UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0))
+            let toggle = app.segmentedControls.firstMatch
+            for part in parts {
+                guard part.exists else { problems.append("\(name): part of the timer is missing"); continue }
+                if !safe.contains(part.frame) {
+                    problems.append("\(name): \(part.label) at \(part.frame) is outside \(safe)")
+                }
+                if toggle.exists, part.frame.intersects(toggle.frame) {
+                    problems.append("\(name): \(part.label) covers the toolbar switch")
+                }
+            }
+            snap(app, "Cooking › Recipe Card › timer setup, \(name)")
+            dismissPopover(app)
+        }
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+    }
+}

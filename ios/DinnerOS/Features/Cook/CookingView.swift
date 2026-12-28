@@ -1486,7 +1486,11 @@ struct CookStepTap: ViewModifier {
             .popover(
                 item: Binding(
                     get: { timerRequest?.step == index ? timerRequest : nil },
-                    set: { if $0 == nil, timerRequest?.step == index { timerRequest = nil } })
+                    set: { if $0 == nil, timerRequest?.step == index { timerRequest = nil } }),
+                // Opens below the step. A step in the grid's top row has no room above it (the
+                // popover ran off the screen and over the toolbar, build 156); the system still
+                // flips it up for steps near the bottom.
+                arrowEdge: .top
             ) { request in
                 CookTimerSetup(request: request, label: request.subject ?? timerLabel(index)) { seconds in
                     startTimer(request, seconds)
