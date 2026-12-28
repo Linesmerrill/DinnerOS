@@ -210,15 +210,15 @@ struct RecipeCardFitTests {
     @Test func theCardsFieldsDecodeAndAreEmptyFromAnOlderServer() throws {
         let new = Data(
             """
-            {"steps":[{"index":1,"title":"Cook Pasta","text":"Boil it."}],
+            {"recipeId":"r1","steps":[{"index":1,"title":"Cook Pasta","text":"Boil it."}],
              "card":{"tip":"Salt the water.","tools":["Large pot"],"staples":[{"name":"Butter","amountText":"2 Tbsp"},{"name":"Salt"}]}}
             """.utf8)
-        let now = try JSONDecoder().decode(RecipeInstructions.self, from: new)
+        let now = try JSONCoding.makeDecoder().decode(RecipeInstructions.self, from: new)
         #expect(now.steps.first?.title == "Cook Pasta")
         #expect(now.card.tip == "Salt the water." && now.card.tools == ["Large pot"])
         #expect(now.card.staples == [.init(name: "Butter", amountText: "2 Tbsp"), .init(name: "Salt")])
-        let older = try JSONDecoder().decode(
-            RecipeInstructions.self, from: Data(#"{"steps":[{"index":1,"text":"Boil it."}]}"#.utf8))
+        let older = try JSONCoding.makeDecoder().decode(
+            RecipeInstructions.self, from: Data(#"{"recipeId":"r1","steps":[{"index":1,"text":"Boil it."}]}"#.utf8))
         #expect(older.steps.first?.title == "" && older.card.isEmpty)
     }
 
