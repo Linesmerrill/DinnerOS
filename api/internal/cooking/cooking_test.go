@@ -117,3 +117,43 @@ func TestIntegrationTimerChangesKeepEveryTimer(t *testing.T) {
 		t.Errorf("timers = %v (%+v), want a (paused), b, c", ids, got.Timers)
 	}
 }
+
+// Timers that share a label and a length are still separate timers: tapping the
+// same time again starts another, and the kitchen never merges or replaces them.
+// A change to one leaves its twin alone.
+func TestIntegrationTimersWithTheSameLabelAndLengthBothPersist(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	date := "2026-12-14"
+	ends := time.Now().Add(30 * time.Second).UTC().Truncate(time.Millisecond)
+	for _, tm := range []Timer{
+		{ID: "one", Label: "Ginger 30 sec", TotalSeconds: 30, EndsAt: &ends},
+		{ID: "two", Label: "Ginger 30 sec (2)", TotalSeconds: 30, EndsAt: &ends},
+		{ID: "three", Label: "Ginger 30 sec (2)", TotalSeconds: 30, EndsAt: &ends},
+	} {
+		if _, err := s.Apply(ctx, hh, "dinner", date, []Op{{Kind: "timer", Timer: &tm}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := 10
+	paused := Timer{ID: "two", Label: "Ginger 30 sec (2)", TotalSeconds: 30, RemainingSeconds: &left}
+	got, err := s.Apply(ctx, hh, "dinner", date, []Op{{Kind: "timer", Timer: &paused}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, tm := range got.Timers {
+		ids = append(ids, tm.ID)
+	}
+	if len(ids) != 3 || ids[0] != "one" || ids[1] != "two" || ids[2] != "three" {
+		t.Fatalf("timers = %v, want one, two, three", ids)
+	}
+	if got.Timers[1].RemainingSeconds == nil || got.Timers[2].RemainingSeconds != nil || got.Timers[0].RemainingSeconds != nil {
+		t.Errorf("pausing two changed its twins: %+v", got.Timers)
+	}
+	// Seen from another dish on the same day, the same three.
+	other, err := s.Get(ctx, hh, "other", date)
+	if err != nil || len(other.Timers) != 3 {
+		t.Errorf("another dish sees %d timers (err %v), want 3", len(other.Timers), err)
+	}
+}

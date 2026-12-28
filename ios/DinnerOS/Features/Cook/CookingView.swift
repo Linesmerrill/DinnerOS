@@ -303,8 +303,7 @@ struct CookingView: View {
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
                 timers.start(
-                    label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds,
-                    key: "\(dish.recipe.name)|\(request.id)")
+                    label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
                 timerRequest = nil
             })
     }
@@ -492,8 +491,7 @@ struct CookingView: View {
             timerLabel: { timerLabel(step: $0, dish: dish) },
             startTimer: { request, seconds in
                 timers.start(
-                    label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds,
-                    key: "\(dish.recipe.name)|\(request.id)")
+                    label: request.subject ?? timerLabel(step: request.step, dish: dish), seconds: seconds)
                 timerRequest = nil
             }
         )

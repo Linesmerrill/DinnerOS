@@ -61,8 +61,6 @@ final class CookTimers {
     /// elsewhere. One this device started that never got there (still on its way, turned away,
     /// or missing from a check that left before it) stays.
     @ObservationIgnored private var onServer: Set<UUID> = []
-    /// What each timer this device started was for, so tapping the very same time again finds it.
-    @ObservationIgnored private var startKeys: [UUID: String] = [:]
 
     private func shared(_ id: UUID) {
         guard let timer = timers.first(where: { $0.id == id }) else { return }
@@ -102,7 +100,6 @@ final class CookTimers {
         for local in timers where byID[local.id] == nil {
             guard onServer.contains(local.id) else { continue }
             onServer.remove(local.id)
-            startKeys[local.id] = nil
             unwatch(local.id)
             timers.removeAll { $0.id == local.id }
             stopChime(local.id)
@@ -149,25 +146,34 @@ final class CookTimers {
             .map(\.element)
     }
 
-    /// Starts a timer, unless the very same one is already running or paused: tapping the same
-    /// time again gives back its timer, not a second one (Merrill's build 148 review). A finished
-    /// one is stopped and started over. `key` says which timer this is (the step and the time
-    /// tapped); two timers that only share a name, like two steps cooking the pasta, stay two.
+    /// Starts a timer. Every tap is its own timer, even for the same step and time: two 30 second
+    /// timers can run side by side (Merrill, build 154). Ones that would read the same get a
+    /// number, "Ginger" then "Ginger (2)", so they can be told apart in the tray and the list.
     @discardableResult
-    func start(label: String, seconds: Int, key: String? = nil) -> CookTimer {
-        let key = key ?? label
-        if let same = timers.first(where: { startKeys[$0.id] == key }) {
-            guard same.state == .finished else { return same }
-            remove(same.id)
-        }
+    func start(label: String, seconds: Int) -> CookTimer {
         let timer = CookTimer(
-            id: UUID(), label: label, total: TimeInterval(seconds),
+            id: UUID(), label: uniqueLabel(label, seconds: seconds), total: TimeInterval(seconds),
             state: .running(endsAt: now().addingTimeInterval(TimeInterval(seconds))))
         timers.append(timer)
-        startKeys[timer.id] = key
         watch(timer)
         shared(timer.id)
         return timer
+    }
+
+    /// Labels stay within the 80 characters the kitchen keeps: the name is cut short, not the number.
+    static let labelLimit = 80
+
+    private func uniqueLabel(_ label: String, seconds: Int) -> String {
+        let taken = Set(timers.filter { Int($0.total) == seconds }.map(\.label))
+        func fit(_ base: String, suffix: String) -> String {
+            let room = Self.labelLimit - suffix.count
+            return (base.count > room ? String(base.prefix(room - 1)) + "…" : base) + suffix
+        }
+        let first = fit(label, suffix: "")
+        guard taken.contains(first) else { return first }
+        var n = 2
+        while taken.contains(fit(label, suffix: " (\(n))")) { n += 1 }
+        return fit(label, suffix: " (\(n))")
     }
 
     func pause(_ id: UUID) {
@@ -230,7 +236,6 @@ final class CookTimers {
         stopChime(id)
         let existed = timers.contains { $0.id == id }
         timers.removeAll { $0.id == id }
-        startKeys[id] = nil
         onServer.remove(id)
         if existed { onRemove?(id.uuidString, recipe) }
     }

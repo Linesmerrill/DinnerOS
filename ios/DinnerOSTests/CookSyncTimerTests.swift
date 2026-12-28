@@ -98,7 +98,8 @@ struct CookSyncTimerTests {
     }
 
     private func start(_ timers: CookTimers, _ label: String, _ seconds: Int, step: Int) {
-        timers.start(label: label, seconds: seconds, key: "Dinner|\(step)-\(seconds)-\(seconds)-\(label)")
+        _ = step
+        timers.start(label: label, seconds: seconds)
     }
 
     /// The whole morning at once: a slow check in flight while the timers start, quick taps, a
@@ -121,6 +122,19 @@ struct CookSyncTimerTests {
         #expect(labels == ["Rice", "Meatballs", "Ginger"], "Shown: \(labels.sorted())")
         #expect(kitchen.rejected >= 1)
         #expect(sync.pending == 0, "Changes still waiting: \(sync.pending)")
+    }
+
+    /// Merrill, build 154: the same chip tapped three times is three timers, with sync on, and
+    /// none is merged or replaced by the kitchen.
+    @Test func theSameTimeTappedThreeTimesStaysThreeTimers() async {
+        let kitchen = FakeKitchen()
+        let clock = Clock()
+        let (timers, sync) = make(kitchen, clock: clock)
+        defer { sync.stop() }
+        for _ in 0..<3 { start(timers, "Ginger", 30, step: 2) }
+        await poll30Seconds(clock)
+        #expect(timers.timers.map(\.label) == ["Ginger", "Ginger (2)", "Ginger (3)"])
+        #expect(kitchen.timers.count == 3)
     }
 
     /// The morning's own names: the server called both the 30-second ginger and the meatballs'
@@ -184,15 +198,32 @@ struct CookSyncTimerTests {
         let clock = Clock()
         let (timers, sync) = make(kitchen, clock: clock)
         defer { sync.stop() }
-        let long = "Step 3, Sweet Chili Glazed Chicken Thighs with Garlicky Green Beans and Jasmine Rice"
-        #expect(long.count > 80)
-        start(timers, long, 960, step: 3)
+        // A long name is now cut to fit before it is sent, so it no longer gets turned away.
+        // The kitchen turns this one away instead, as it would any timer it can't take.
+        let rejected = "Meatballs"
+        kitchen.rejectNext = 1
+        start(timers, rejected, 960, step: 3)
         await settle()
         start(timers, "Rice", 1080, step: 2)
         await poll30Seconds(clock)
-        #expect(Set(timers.timers.map(\.label)) == [long, "Rice"], "Shown: \(timers.timers.map(\.label))")
+        #expect(Set(timers.timers.map(\.label)) == [rejected, "Rice"], "Shown: \(timers.timers.map(\.label))")
         #expect(kitchen.timers.map(\.label) == ["Rice"], "The kitchen holds \(kitchen.timers.map(\.label))")
         #expect(sync.pending == 0, "Changes still waiting: \(sync.pending)")
+    }
+
+    /// A name too long for the kitchen is cut to fit, so the timer is kept there too.
+    @Test func aLongNameIsCutToFitAndStillSyncs() async {
+        let kitchen = FakeKitchen()
+        let clock = Clock()
+        let (timers, sync) = make(kitchen, clock: clock)
+        defer { sync.stop() }
+        let long = "Step 3, Sweet Chili Glazed Chicken Thighs with Garlicky Green Beans and Jasmine Rice"
+        #expect(long.count > 80)
+        start(timers, long, 960, step: 3)
+        await poll30Seconds(clock)
+        #expect(timers.timers.first?.label.count == 80)
+        #expect(kitchen.timers.count == 1)
+        #expect(kitchen.rejected == 0)
     }
 
     /// Stopped on another device: gone here too, once the kitchen no longer has it.
