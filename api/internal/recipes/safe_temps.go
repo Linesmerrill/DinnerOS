@@ -43,7 +43,8 @@ var (
 // safeTempFor returns the temperature for an ingredient name, and false when
 // it isn't raw meat or seafood.
 func safeTempFor(name string) (fahrenheit, rest int, ok bool) {
-	if notRawMeatRe.MatchString(name) {
+	// "For the chicken:" heads a group of lines; it isn't one.
+	if notRawMeatRe.MatchString(name) || ingredientHeading(name) {
 		return 0, 0, false
 	}
 	switch {

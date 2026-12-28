@@ -463,6 +463,13 @@ Two things happen that the plain recipe doesn't do:
   household makes from store ingredients (`specialtyName`, `optionName`,
   `type`, and `parts` with amounts for `servings`), so the ingredient list can
   clump a component and cross out what's left out without matching names.
+- **`steps[].title`** is the step in one to three words ("Prep", "Cook
+  Pasta", "Make Sauce"), and **`card`** is what the app's Recipe Card shows
+  beside the steps: `{tip, tools, staples: [{name, amountText}]}`. Fixed rules
+  read them from the recipe (`card.go`): a title the recipe wrote itself wins,
+  `tools` are the recipe's utensils or the cookware its steps name, and `tip`
+  is the recipe's own tip or how hot to cook its meat. Any of them can be
+  empty.
 - **`saveForLater`** says what this meal shares with the week's meals still
   to come (decision 663): `{ingredientIndex, ingredientKey, name, text,
   short}`, where `text` is "Use 4 oz. Save 4 oz for Beef Stir Fry on
