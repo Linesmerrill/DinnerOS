@@ -22,6 +22,12 @@ enum RecipeCardIDs {
     static let details = "cook.recipeCard.details"
     /// For the UI tests: whether the card's paper is light or dark ("Appearance: Light").
     static let paper = "cook.recipeCard.paper"
+    /// The ingredients panel beside (or above) the steps, when it's showing.
+    static let ingredients = "cook.recipeCard.ingredients"
+    /// The bar button that hides or shows the ingredients panel.
+    static let ingredientsButton = "cook.recipeCard.ingredientsButton"
+    /// The tab on the screen's edge that brings a hidden panel back.
+    static let ingredientsTab = "cook.recipeCard.ingredientsTab"
 }
 
 /// Every step on one screen, like the back of a meal-kit recipe card, with the ingredients beside
@@ -49,6 +55,9 @@ struct RecipeCardView: View {
     let showsPhotos: Bool
     @Binding var zoom: CGFloat
     @Binding var timerRequest: CookTimerRequest?
+    /// Whether the ingredients panel is tucked away so the steps get the room. The cooking screen
+    /// keeps it, so it survives a trip to Step by Step and back.
+    var hidesIngredients: Binding<Bool> = .constant(false)
     /// The screen's bar buttons, shown in the slim top bar on a phone on its side, where the
     /// screen's own bar is hidden.
     var barLeading: AnyView? = nil
@@ -82,6 +91,9 @@ struct RecipeCardView: View {
                         .zIndex(1)
                 }
                 fittedCard(slim: slim)
+                    .overlay(alignment: .leading) {
+                        if !slim && hidesIngredients.wrappedValue { ingredientsTab }
+                    }
                     .overlay { floating }
                     .overlay(alignment: .top) {
                         if slim && showsDetails { details }
@@ -98,6 +110,45 @@ struct RecipeCardView: View {
         .tint(DS.Colors.cardTimer)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(RecipeCardIDs.card)
+    }
+
+    // MARK: Hiding the ingredients
+
+    private func setIngredientsHidden(_ hidden: Bool) {
+        withAnimation(.snappy(duration: 0.3)) { hidesIngredients.wrappedValue = hidden }
+    }
+
+    /// A swipe toward the edge tucks the panel away; one the other way, or a tap, brings it back.
+    private func swipe(hideWhen leftward: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                let across = value.translation.width, down = value.translation.height
+                guard abs(across) > 60, abs(across) > abs(down) * 1.5 else { return }
+                if (across < 0) == leftward { setIngredientsHidden(leftward) }
+            }
+    }
+
+    /// The tab on the left edge that brings the ingredients back.
+    private var ingredientsTab: some View {
+        Button {
+            setIngredientsHidden(false)
+        } label: {
+            Image(systemName: "chevron.right")
+                .font(.headline)
+                .foregroundStyle(DS.Colors.onAccent)
+                .frame(width: 28, height: 72)
+                .background(
+                    UnevenRoundedRectangle(bottomTrailingRadius: DS.Radius.medium, topTrailingRadius: DS.Radius.medium)
+                        .fill(DS.Colors.cardStepNumber))
+                // A bigger touch area than the tab looks.
+                .frame(width: 44, height: 88, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(swipe(hideWhen: false))
+        .accessibilityLabel("Show Ingredients")
+        .accessibilityIdentifier(RecipeCardIDs.ingredientsTab)
+        .transition(.move(edge: .leading).combined(with: .opacity))
     }
 
     // MARK: Where everything goes
@@ -128,8 +179,10 @@ struct RecipeCardView: View {
         let fills = RecipeCardFit.gridFillsScreen(width: screen.width, height: screen.height)
         // The text is the size picked, never fitted to the screen.
         let scale = factor(textSize)
-        let beside = !slim && RecipeCardFit.ingredientsBeside(width: screen.width, height: screen.height)
-        let above = !slim && !beside
+        let wide = RecipeCardFit.ingredientsBeside(width: screen.width, height: screen.height)
+        let hidden = hidesIngredients.wrappedValue
+        let beside = !slim && wide && !hidden
+        let above = !slim && !wide && !hidden
         let steps = max(1, stepCells.count)
         let columns = RecipeCardFit.gridColumns(steps: steps, width: screen.width, height: screen.height)
         let rows = RecipeCardFit.gridRows(steps: steps, columns: columns)
@@ -332,6 +385,10 @@ struct RecipeCardView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: plan.frontWidth, height: max(plan.frontHeight, 1), alignment: .top)
+        .simultaneousGesture(swipe(hideWhen: true))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(RecipeCardIDs.ingredients)
+        .transition(.move(edge: .leading).combined(with: .opacity))
     }
 
     /// The card's front: the dish, its serves and time, the ingredient checklist, and My Notes.

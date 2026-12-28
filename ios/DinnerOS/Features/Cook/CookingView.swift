@@ -50,6 +50,9 @@ struct CookingView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.device.rawValue
     /// The recipe card's pinch zoom: 1 fits the screen.
     @State private var cardZoom: CGFloat = 1
+    /// Whether the card's ingredients panel is tucked away. Kept here, not in the card, so it's
+    /// still hidden after a trip to Step by Step and back.
+    @State private var cardHidesIngredients = false
     /// The screen's size, which picks the view on an iPad until the person picks one.
     @State private var screenSize = CGSize.zero
     /// The walkthrough shows once, the first time the cooking screen opens.
@@ -184,6 +187,9 @@ struct CookingView: View {
             ToolbarItem(placement: .principal) { stepsViewPicker }
         }
         if stepsView == .card {
+            if !slimCardBar {
+                ToolbarItem(placement: .primaryAction) { ingredientsToggle }
+            }
             ToolbarItem(placement: .primaryAction) { cardSettings }
         }
         ToolbarItem(placement: .topBarLeading) { helpButton }
@@ -401,6 +407,17 @@ struct CookingView: View {
         .fixedSize()
     }
 
+    /// Hides or shows the card's ingredients, so the steps can have the room.
+    private var ingredientsToggle: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.3)) { cardHidesIngredients.toggle() }
+        } label: {
+            Image(systemName: "sidebar.leading")
+        }
+        .accessibilityLabel(cardHidesIngredients ? "Show Ingredients" : "Hide Ingredients")
+        .accessibilityIdentifier(RecipeCardIDs.ingredientsButton)
+    }
+
     /// Text size, photos, light or dark, and a way back from a zoom.
     private var cardSettings: some View {
         Menu {
@@ -445,6 +462,7 @@ struct CookingView: View {
             dish: dish, session: session, layout: layout, textSize: cardTextSize,
             showsPhotos: cardShowsPhotos,
             zoom: $cardZoom, timerRequest: $timerRequest,
+            hidesIngredients: $cardHidesIngredients,
             barLeading: AnyView(
                 HStack(spacing: DS.Space.s) {
                     switcherButton
