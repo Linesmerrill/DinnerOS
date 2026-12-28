@@ -33,7 +33,7 @@ struct CookWelcome: View {
                 title: "Two Ways to Read a Recipe",
                 lines: [
                     "Step by Step shows each step with its ingredients.",
-                    "Recipe Card fits the whole recipe on one screen, like a card on the counter.",
+                    "Recipe Card fits the whole recipe on one screen. Swipe to turn it over for the ingredients.",
                     isPad ? "Switch between them at the top." : "Switch between them with the list button at the top.",
                 ],
                 drawing: .views),

@@ -82,6 +82,23 @@ type InstructionsResponse struct {
 	// come this week: how much to use and what to keep (decision 663). Empty
 	// when it shares nothing or the plan couldn't be read.
 	SaveForLater []SaveForLaterResponse `json:"saveForLater"`
+	// Card is what the Recipe Card shows beside the steps: a tip, the tools to
+	// get out, and the pantry staples with their amounts.
+	Card CardResponse `json:"card"`
+}
+
+// CardResponse is the Recipe Card's side panel. Any part may be empty.
+type CardResponse struct {
+	Tip     string               `json:"tip"`
+	Tools   []string             `json:"tools"`
+	Staples []CardStapleResponse `json:"staples"`
+}
+
+// CardStapleResponse is one pantry staple; AmountText is empty when the recipe
+// gives none.
+type CardStapleResponse struct {
+	Name       string `json:"name"`
+	AmountText string `json:"amountText"`
 }
 
 // SafeTemperatureResponse is one ingredient's safe minimum internal
@@ -184,6 +201,9 @@ type ComponentResponse struct {
 // InstructionStepResponse is one step ready to read.
 type InstructionStepResponse struct {
 	Index int `json:"index"`
+	// Title is the step in one to three words ("Cook Pasta"), empty when
+	// nothing in it says what it's for.
+	Title string `json:"title,omitempty"`
 	// Text is the whole step, and equals every segment's text joined in order.
 	Text string `json:"text"`
 	// OriginalText is the recipe's own wording, present only when a
@@ -331,6 +351,13 @@ func newInstructionsResponse(in Instructions) InstructionsResponse {
 		UnchosenSpecialties: make([]SpecialtyRefResponse, 0, len(in.Unchosen)),
 		LeftOutApplied:      in.LeftOutApplied,
 		Ingredients:         make([]IngredientStateResponse, 0, len(in.Ingredients)),
+		Card: CardResponse{
+			Tip: copytext.Ranges(in.Card.Tip), Tools: orEmpty(in.Card.Tools),
+			Staples: make([]CardStapleResponse, 0, len(in.Card.Staples)),
+		},
+	}
+	for _, s := range in.Card.Staples {
+		resp.Card.Staples = append(resp.Card.Staples, CardStapleResponse{Name: copytext.IngredientName(s.Name), AmountText: s.Amount})
 	}
 	for _, st := range in.Ingredients {
 		sr := IngredientStateResponse{Index: st.Index, IngredientKey: st.IngredientKey, Name: copytext.IngredientName(st.Name), SwapName: copytext.IngredientName(st.SwapName)}
@@ -361,7 +388,7 @@ func newInstructionsResponse(in Instructions) InstructionsResponse {
 	}
 	for _, step := range in.Steps {
 		sr := InstructionStepResponse{
-			Index: step.Index, Text: copytext.Ranges(step.Text), OriginalText: copytext.Ranges(step.Original), ImageURL: step.ImageURL, LeftOut: step.LeftOut,
+			Index: step.Index, Title: step.Title, Text: copytext.Ranges(step.Text), OriginalText: copytext.Ranges(step.Original), ImageURL: step.ImageURL, LeftOut: step.LeftOut,
 			Segments: make([]StepSegmentResponse, 0, len(step.Segments)),
 			Notes:    make([]InstructionNoteResponse, 0, len(step.Notes)),
 			Timers:   make([]StepTimerResponse, 0, len(step.Timers)),

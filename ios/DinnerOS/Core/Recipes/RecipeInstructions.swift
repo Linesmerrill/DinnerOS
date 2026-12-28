@@ -36,12 +36,14 @@ nonisolated struct RecipeInstructions: Decodable, Equatable, Sendable {
     /// What this meal shares with the week's meals still to come: how much to use and what to
     /// keep. Empty from an older server, or when it shares nothing.
     var saveForLater: [InstructionSaveForLater] = []
+    /// What the Recipe Card shows beside the steps. Empty from an older server.
+    var card = InstructionCard()
 
     private enum CodingKeys: String, CodingKey {
         case recipeID = "recipeId"
         case recipeName, servings, servingOptions, specialtiesApplied, steps, substitutions
         case unchosenSpecialties, leftOutApplied, ingredients, checklist
-        case safeTemperatures, safeTemperaturesSource, saveForLater
+        case safeTemperatures, safeTemperaturesSource, saveForLater, card
     }
 
     static let empty = RecipeInstructions(
@@ -168,12 +170,57 @@ nonisolated extension RecipeInstructions {
         safeTemperatures = container.decodeLossyArray(InstructionSafeTemperature.self, forKey: .safeTemperatures)
         safeTemperaturesSource = (try? container.decode(String.self, forKey: .safeTemperaturesSource)) ?? ""
         saveForLater = container.decodeLossyArray(InstructionSaveForLater.self, forKey: .saveForLater)
+        card = container.decodeLenient(InstructionCard.self, forKey: .card) ?? InstructionCard()
     }
 
     /// The note for the recipe ingredient keyed `key`, when there is one.
     func saveForLater(ingredientKey key: String?) -> InstructionSaveForLater? {
         guard let key, !key.isEmpty else { return nil }
         return saveForLater.first { $0.ingredientKey == key }
+    }
+}
+
+/// The Recipe Card's side panel: a tip, the tools to get out, and the pantry staples.
+nonisolated struct InstructionCard: Decodable, Equatable, Sendable {
+    struct Staple: Decodable, Equatable, Sendable, Identifiable {
+        let name: String
+        /// "2 Tbsp"; empty when the recipe gives none.
+        let amountText: String
+        var id: String { name }
+
+        private enum CodingKeys: String, CodingKey { case name, amountText }
+
+        init(name: String, amountText: String = "") {
+            self.name = name
+            self.amountText = amountText
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decode(String.self, forKey: .name)
+            amountText = container.decodeLenient(String.self, forKey: .amountText) ?? ""
+        }
+    }
+
+    var tip = ""
+    var tools: [String] = []
+    var staples: [Staple] = []
+
+    var isEmpty: Bool { tip.isEmpty && tools.isEmpty && staples.isEmpty }
+
+    private enum CodingKeys: String, CodingKey { case tip, tools, staples }
+
+    init(tip: String = "", tools: [String] = [], staples: [Staple] = []) {
+        self.tip = tip
+        self.tools = tools
+        self.staples = staples
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tip = container.decodeLenient(String.self, forKey: .tip) ?? ""
+        tools = container.decodeLossyArray(String.self, forKey: .tools)
+        staples = container.decodeLossyArray(Staple.self, forKey: .staples)
     }
 }
 
@@ -201,6 +248,9 @@ nonisolated struct InstructionSafeTemperature: Decodable, Equatable, Sendable, I
 nonisolated struct InstructionStep: Decodable, Equatable, Sendable, Identifiable {
     /// 1-based.
     let index: Int
+    /// The step in one to three words ("Cook Pasta"); empty from an older server, or when nothing
+    /// in it says what it's for.
+    var title = ""
     /// The whole step, the same string the segments join to.
     let text: String
     /// The recipe's own wording, `nil` unless a substitution changed the step.
@@ -217,7 +267,7 @@ nonisolated struct InstructionStep: Decodable, Equatable, Sendable, Identifiable
     var imageURL: URL? { imageURLString.flatMap { URL(string: $0) } }
 
     private enum CodingKeys: String, CodingKey {
-        case index, text, originalText, segments, notes, leftOut, timers
+        case index, title, text, originalText, segments, notes, leftOut, timers
         case imageURLString = "imageUrl"
     }
 
@@ -245,6 +295,7 @@ nonisolated struct InstructionStep: Decodable, Equatable, Sendable, Identifiable
             notes: container.decodeLossyArray(InstructionNote.self, forKey: .notes),
             leftOut: container.decodeLenientBool(forKey: .leftOut) ?? false)
         timers = container.decodeLossyArray(InstructionTimer.self, forKey: .timers)
+        title = container.decodeLenient(String.self, forKey: .title) ?? ""
     }
 }
 

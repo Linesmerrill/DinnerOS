@@ -47,6 +47,38 @@ nonisolated enum StepBlocks {
         return listsInline ? paragraphs.map { .prose($0) } : paragraphs.flatMap(blocks)
     }
 
+    /// The step as a printed card's short bullets: a sentence each, with a very short one kept on the
+    /// bullet before it ("…10 minutes. Drain."), and one that isn't really a new sentence ("4 oz. of
+    /// rice", "; then stir") never cut off.
+    static func bullets(_ segments: [InstructionSegment]) -> [[InstructionSegment]] {
+        paragraphs(segments).flatMap { paragraph in
+            var out: [[InstructionSegment]] = []
+            for sentence in sentences(paragraph) {
+                guard let last = out.last else {
+                    out.append(sentence)
+                    continue
+                }
+                let before = last.map(\.text).joined(), text = sentence.map(\.text).joined()
+                let words = text.trimmingCharacters(in: .whitespaces)
+                let goesOn = sentence.first?.isTimer == true || words.isEmpty || words.first?.isLowercase == true
+                let short = words.count < 30 && before.count + words.count < 110 && !isTip(sentence)
+                let abbreviated = [" oz. ", " tsp. ", " tbsp. ", " lb. ", " min. ", " approx. "]
+                    .contains { before.lowercased().hasSuffix($0) }
+                if goesOn || short || abbreviated, !isTip(last) {
+                    out[out.count - 1] += sentence
+                } else {
+                    out.append(sentence)
+                }
+            }
+            return out
+        }
+    }
+
+    /// Whether a bullet is a tip in the recipe's own words: "TIP: Lower the heat if…".
+    static func isTip(_ bullet: [InstructionSegment]) -> Bool {
+        bullet.map(\.text).joined().trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("tip:")
+    }
+
     /// Whether any sentence of the step reads as a list under its verb.
     static func hasList(_ segments: [InstructionSegment]) -> Bool {
         steps(segments).contains {

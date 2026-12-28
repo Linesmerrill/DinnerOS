@@ -333,6 +333,8 @@ type StepNote struct {
 // InstructionStep is one step ready to read.
 type InstructionStep struct {
 	Index int
+	// Title is the step in one to three words ("Cook Pasta"), or "" (card.go).
+	Title string
 	// Text is the rendered step: the recipe's own text with substituted names
 	// and amounts in place.
 	Text string
@@ -464,6 +466,8 @@ type Instructions struct {
 	// SafeTemps are the safe internal temperatures for the meat and seafood
 	// the household cooks (safe_temps.go).
 	SafeTemps []SafeTemp
+	// Card is what the Recipe Card shows beside the steps (card.go).
+	Card Card
 }
 
 // GroceryLines returns the recipe's ingredient lines for servings in the form
@@ -744,6 +748,7 @@ func AnnotateMeal(r Recipe, servings int, specs grocery.Specialties, applied boo
 	}
 	out.Checklist = buildChecklist(r, out)
 	out.SafeTemps = safeTemps(out.Ingredients)
+	withCard(r, &out)
 	sort.SliceStable(out.Substitutions, func(i, j int) bool { return out.Substitutions[i].Name < out.Substitutions[j].Name })
 	sort.SliceStable(out.Unchosen, func(i, j int) bool { return out.Unchosen[i].Name < out.Unchosen[j].Name })
 	return out

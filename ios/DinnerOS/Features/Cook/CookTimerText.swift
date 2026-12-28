@@ -4,12 +4,15 @@ import SwiftUI
 /// link the cooking screen opens as "start a timer for this".
 enum CookTimerText {
     static let scheme = "dinneros-timer"
+    static let glyph = Font.title2.weight(.black)
+    static let cardGlyph = Font.body.weight(.black)
 
     /// `subject` is what the step is cooking by then ("Zucchini"), which names the timer. `server`
     /// is the server's timer for a time, when it named one; its name and start time win.
     static func text(
         _ string: String, step: Int, subject: (String) -> String? = { _ in nil },
-        server: (CookDuration, String) -> InstructionTimer? = { _, _ in nil }, color: Color = .accentColor
+        server: (CookDuration, String) -> InstructionTimer? = { _, _ in nil }, color: Color = .accentColor,
+        glyph glyphFont: Font = glyph
     ) -> Text {
         let durations = CookDurations.find(in: string)
         guard !durations.isEmpty else { return Text(verbatim: RecipeFormat.unbroken(string)) }
@@ -21,7 +24,7 @@ enum CookTimerText {
             // moves to the next line whole and any of the green is a tap target.
             let written = String(string[duration.range])
             var glyph = AttributedString("\u{23F1}\u{FE0E}")
-            glyph.font = .title2.weight(.black)
+            glyph.font = glyphFont
             var link =
                 glyph
                 + AttributedString(
@@ -43,9 +46,11 @@ enum CookTimerText {
 
     /// A timer the step's words don't give ("Heat pan, 5 min" after "over medium-high heat"),
     /// drawn like a written time: green, bold, the timer glyph, and a link that opens it.
-    static func chip(_ timer: InstructionTimer, step: Int, color: Color = .accentColor) -> Text {
+    static func chip(_ timer: InstructionTimer, step: Int, color: Color = .accentColor, glyph glyphFont: Font = glyph)
+        -> Text
+    {
         var glyph = AttributedString("\u{23F1}\u{FE0E}")
-        glyph.font = .title2.weight(.black)
+        glyph.font = glyphFont
         var link =
             glyph
             + AttributedString(

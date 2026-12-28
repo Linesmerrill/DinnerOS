@@ -184,9 +184,12 @@ struct CookingView: View {
             ToolbarItem(placement: .principal) { stepsViewPicker }
         }
         if stepsView == .card {
+            ToolbarItem(placement: .primaryAction) { flipButton }
             ToolbarItem(placement: .primaryAction) { cardSettings }
         }
-        ToolbarItem(placement: .topBarLeading) { helpButton }
+        if !helpInCardSettings {
+            ToolbarItem(placement: .topBarLeading) { helpButton }
+        }
         // On iPhone Duo's cover screen the top bar hides as the page scrolls, taking
         // Done with it, so Done sits beside the dish's name there instead (build 122). The
         // recipe card has no such spot, so it keeps Done in the bar (build 142: the Duo's card
@@ -201,6 +204,12 @@ struct CookingView: View {
     private var slimCardBar: Bool {
         stepsView == .card && dish != nil
             && RecipeCardFit.slimTopBar(isPhone: !isPad, width: screenSize.width, height: screenSize.height)
+    }
+
+    /// Whether help is in the recipe card's settings menu: a small phone held upright has room for
+    /// five buttons, and with six the bar put Done and the settings behind a "…" (issue 33).
+    private var helpInCardSettings: Bool {
+        stepsView == .card && !isPad && !slimCardBar && !hasSideColumn && screenSize.width < 390
     }
 
     /// The help button, in the bar or in the card's slim top bar.
@@ -401,6 +410,23 @@ struct CookingView: View {
         .fixedSize()
     }
 
+    /// Turns the card over, and says what's on the other side. Its words fit beside the other
+    /// buttons everywhere but on an upright phone.
+    private var flipButton: some View {
+        let toSteps = CardScrollMemory.shared.showsBack(recipe: recipeID)
+        return Button {
+            RecipeCardView.flip(recipeID)
+        } label: {
+            if isPad || slimCardBar {
+                Text(toSteps ? "Steps" : "Ingredients")
+            } else {
+                Image(systemName: toSteps ? "list.number" : "carrot")
+            }
+        }
+        .accessibilityLabel(toSteps ? "Show Steps" : "Show Ingredients")
+        .accessibilityIdentifier(RecipeCardIDs.flip)
+    }
+
     /// Text size, photos, light or dark, and a way back from a zoom.
     private var cardSettings: some View {
         Menu {
@@ -411,6 +437,9 @@ struct CookingView: View {
                 Text("Largest").tag(RecipeCardTextSize.largest)
             }
             Toggle("Show Photos", isOn: $cardShowsPhotos)
+            if helpInCardSettings {
+                Button("How the Cooking Screen Works", systemImage: "questionmark.circle") { showsWelcome = true }
+            }
             // The whole app's setting, as in Household: a card on the counter at night may want
             // dark, and in the day its paper (issue 3).
             // Three buttons, not a Picker: in this menu a Picker's last choice, Dark, did nothing
@@ -452,7 +481,8 @@ struct CookingView: View {
                     helpButton
                 }),
             barTrailing: AnyView(
-                HStack(spacing: DS.Space.m) {
+                HStack(spacing: DS.Space.l) {
+                    flipButton
                     cardSettings
                     doneButton
                 }),
@@ -675,17 +705,11 @@ struct CookIngredientList: View {
     let dish: CookDish
     let session: CookSession
     var layout: CookIngredientLayout = .all
-    /// On the recipe card: only this step's rows from the by-step list (0 for Have Ready), set
-    /// closer together, with no title or heading, since the step's box already says its number.
-    var cardStep: Int? = nil
-    /// In a recipe card step's box: its rows in two columns, compact, with the amount before the
-    /// name and any prep or Save Some for Later as a small line under it (build 143).
-    var compact = false
-    /// The step's text already says every amount, so the compact rows show names only.
-    var namesOnly = false
-    /// In a recipe card step's box whose text needs the room: one line of names to tick, which
-    /// scrolls sideways when there are more than fit (build 144).
-    var chips = false
+    /// On the recipe card's back, which has one title over its columns: which of them this is, each
+    /// with its share of the list.
+    var titled = true
+    var column = 0
+    var columns = 1
 
     /// The amount column, left-aligned and wide enough for "1 ½ Tbsp"; it grows with the text.
     @ScaledMetric(relativeTo: .subheadline) private var amountWidth: CGFloat = 64
@@ -699,217 +723,30 @@ struct CookIngredientList: View {
     private var partInset: CGFloat { CookCircle.size / 2 }
 
     var body: some View {
-        if let cardStep, chips {
-            chipRow(step: cardStep)
-        } else if let cardStep, compact {
-            compactRows(step: cardStep)
-        } else if let cardStep {
-            cardRows(step: cardStep)
-        } else {
-            list
-        }
+        list
     }
 
-    /// One step's rows on the recipe card: the same rows as the by-step list, with their shares,
-    /// what's left over, and what to save for later.
-    @ViewBuilder
-    private func cardRows(step: Int) -> some View {
-        let groups = CookStepGroups.shown(dish.stepGroups)
-        let reminders = CookStepGroups.saveReminderRows(groups, notes: dish.saveForLater)
-        if let group = groups.first(where: { $0.index == step }) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(group.items) { item in
-                    stepItemRow(item, showsSave: reminders.contains(item.id))
-                    ForEach(Array(item.parts.enumerated()), id: \.offset) { index, part in
-                        stepPartRow(part, index: index, of: item, isLast: index == item.parts.count - 1)
-                    }
-                    if item.id != group.items.last?.id {
-                        Divider().padding(.leading, nameInset)
-                    }
-                }
-            }
-        }
-    }
-
-    /// One step's rows in a recipe card's box: two columns, read across, each row the check, the
-    /// amount and name on one line, and a small line under it for prep or what to save.
-    @ViewBuilder
-    private func compactRows(step: Int) -> some View {
-        let groups = CookStepGroups.shown(dish.stepGroups)
-        let reminders = CookStepGroups.saveReminderRows(groups, notes: dish.saveForLater)
-        if let group = groups.first(where: { $0.index == step }) {
-            let pairs = stride(from: 0, to: group.items.count, by: 2).map {
-                Array(group.items[$0..<min($0 + 2, group.items.count)])
-            }
-            VStack(alignment: .leading, spacing: DS.Space.xs) {
-                ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
-                    HStack(alignment: .top, spacing: DS.Space.m) {
-                        ForEach(pair) { item in
-                            compactItem(item, showsSave: reminders.contains(item.id))
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                        }
-                        if pair.count == 1 {
-                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// One step's ingredients on one line in a recipe card's box: each a small check and its
-    /// name, read across, scrolling sideways when they don't all fit.
-    @ViewBuilder
-    private func chipRow(step: Int) -> some View {
-        let groups = CookStepGroups.shown(dish.stepGroups)
-        if let group = groups.first(where: { $0.index == step }) {
-            ScrollView(.horizontal) {
-                HStack(spacing: DS.Space.xs) {
-                    ForEach(group.items) { item in
-                        chip(item)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        }
-    }
-
-    private func chip(_ item: CookStepItem) -> some View {
-        let isChecked = session.isChecked(item.id, recipe: dish.recipe.id)
-        let quiet = isChecked || item.isLeftOut
-        let split = RecipeFormat.splitOrAmount(item.amountText)
-        let name = RecipeFormat.displayName(RecipeFormat.countedName(item.name, amount: split.amount))
-        return Button {
-            session.toggle(item, recipe: dish.recipe.id)
-        } label: {
-            HStack(spacing: DS.Space.xxs) {
-                CookCircle(isChecked: isChecked, small: true)
-                    .scaleEffect(0.8)
-                    .frame(width: CookCircle.smallSize * 0.8, height: CookCircle.smallSize * 0.8)
-                Text(name)
-                    .font(DS.Typography.caption.weight(.semibold))
-                    .strikethrough(quiet)
-                    .foregroundStyle(quiet ? palette.secondaryText : palette.text)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .padding(.vertical, DS.Space.xxs)
-            .padding(.horizontal, DS.Space.xs)
-            .background(Capsule().strokeBorder(palette.hairline, lineWidth: 1))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(item.isLeftOut)
-        .accessibilityElement(children: .ignore)
-        .accessibilityIdentifier(QAMarkers.cookIngredient)
-        .accessibilityLabel(Text(name))
-        .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
-    }
-
-    private func compactItem(_ item: CookStepItem, showsSave: Bool) -> some View {
-        let isChecked = session.isChecked(item.id, recipe: dish.recipe.id)
-        let quiet = isChecked || item.isLeftOut
-        let save = showsSave ? dish.instructions?.saveForLater(ingredientKey: item.ingredientKey) : nil
-        let split = RecipeFormat.splitOrAmount(item.amountText)
-        let note = RecipeFormat.cookNote(or: split.or, prep: item.prep)
-        let amount = namesOnly ? nil : split.amount.flatMap { $0.isEmpty ? nil : $0 }
-        let name = RecipeFormat.countedName(item.name, amount: split.amount)
-        var line = Text(verbatim: "")
-        if let amount {
-            line =
-                line
-                + Text(verbatim: RecipeFormat.unbrokenAmount(amount) + "\u{00A0}")
-                .foregroundStyle(palette.secondaryText)
-        }
-        line = line + Text(RecipeFormat.displayName(name)).fontWeight(.semibold)
-        return VStack(alignment: .leading, spacing: DS.Space.xxs) {
-            Button {
-                session.toggle(item, recipe: dish.recipe.id)
-            } label: {
-                HStack(alignment: .top, spacing: DS.Space.xs) {
-                    CookCircle(isChecked: isChecked, small: true)
-                    VStack(alignment: .leading, spacing: DS.Space.hairline) {
-                        HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxs) {
-                            line
-                                .font(DS.Typography.subheadline)
-                                .strikethrough(quiet)
-                                .foregroundStyle(quiet ? palette.secondaryText : palette.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                            CookFlagBadge(ingredientKey: item.ingredientKey)
-                        }
-                        if let note {
-                            Text(verbatim: RecipeFormat.unbroken(note))
-                                .font(DS.Typography.caption)
-                                .italic()
-                                .foregroundStyle(palette.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let save, !item.isLeftOut {
-                            CookSaveBadge(text: save.short)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(item.isLeftOut)
-            .modifier(CookFlagMenu(ingredientKey: item.ingredientKey, name: item.name))
-            .accessibilityElement(children: .ignore)
-            .accessibilityIdentifier(QAMarkers.cookIngredient)
-            .accessibilityLabel(
-                Text(
-                    [amount, name, note, item.isLeftOut ? nil : save?.short].compactMap { $0 }
-                        .joined(separator: " "))
-            )
-            .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
-            ForEach(Array(item.parts.enumerated()), id: \.offset) { index, part in
-                compactPart(part, index: index, of: item)
-            }
-        }
-    }
-
-    /// A share of an ingredient in a recipe card's box, small, under its row.
-    private func compactPart(_ part: String, index: Int, of item: CookStepItem) -> some View {
-        let isChecked = session.isChecked(item.partID(index), recipe: dish.recipe.id)
-        return Button {
-            session.togglePart(index, of: item, recipe: dish.recipe.id)
-        } label: {
-            HStack(alignment: .top, spacing: DS.Space.xs) {
-                CookCircle(isChecked: isChecked, small: true)
-                    .scaleEffect(0.8)
-                Text(part)
-                    .font(DS.Typography.caption)
-                    .strikethrough(isChecked)
-                    .foregroundStyle(isChecked ? palette.secondaryText : palette.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, CookCircle.smallSize + DS.Space.xs)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
+    static func title(palette: CookPalette) -> some View {
+        Text("Ingredients")
+            .font(DS.Typography.sectionTitle)
+            .foregroundStyle(palette.accent)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.bottom, DS.Space.s)
+            .dsFadesAtBarEdge(heading: true)
     }
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Ingredients")
-                .font(DS.Typography.sectionTitle)
-                .foregroundStyle(palette.accent)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, DS.Space.s)
-                .dsFadesAtBarEdge(heading: true)
-            if !dish.saveForLater.isEmpty {
+            if titled { Self.title(palette: palette) }
+            if column == 0, !dish.saveForLater.isEmpty {
                 CookSaveForLaterCard(notes: dish.saveForLater)
                     .padding(.bottom, DS.Space.s)
                     .dsFadesAtBarEdge()
             }
             switch layout {
             case .all:
-                ForEach(dish.ingredients) { ingredient in
+                ForEach(share(dish.ingredients) { 1 + CGFloat($0.parts.count + $0.components.count) * 0.9 }) {
+                    ingredient in
                     ingredientRow(ingredient)
                         .dsFadesAtBarEdge()
                     ForEach(ingredient.parts) { part in
@@ -934,11 +771,18 @@ struct CookIngredientList: View {
                 let groups = CookStepGroups.shown(dish.stepGroups)
                 let reminders = CookStepGroups.saveReminderRows(
                     groups, notes: dish.saveForLater)
-                ForEach(groups) { group in
+                ForEach(share(groups) { 1.2 + $0.items.reduce(0) { $0 + 1 + CGFloat($1.parts.count) * 0.9 } }) {
+                    group in
                     stepGroup(group, isCurrent: group.index == current, reminders: reminders)
                 }
             }
         }
+    }
+
+    /// This column's run of the list, given how tall each item is in rows.
+    private func share<Item>(_ items: [Item], rows: (Item) -> CGFloat) -> ArraySlice<Item> {
+        let runs = RecipeCardFit.split(items.map(rows), columns: columns)
+        return runs.indices.contains(column) ? items[runs[column]] : []
     }
 
     /// One step's ingredients under a bold heading with a green underline; the step you're on
@@ -1008,7 +852,7 @@ struct CookIngredientList: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, cardStep == nil ? DS.Space.s : DS.Space.xs)
+        .padding(.vertical, DS.Space.s)
         .contentShape(Rectangle())
     }
 
@@ -1447,8 +1291,8 @@ struct CookStepTap: ViewModifier {
     @Binding var timerRequest: CookTimerRequest?
     let timerLabel: (Int) -> String
     let startTimer: (CookTimerRequest, Int) -> Void
-    /// Off for the parts of a step split around its ingredients on the recipe card: the step's
-    /// whole box opens the timer setup instead (`marksStep` off).
+    /// Off on the recipe card, where a step's own box opens the timer setup (`marksStep` off), so
+    /// the times in its text stay links of their own.
     var opensTimers = true
     /// Off on a step's whole box when its parts take the taps themselves, so the box only opens
     /// the timer setup.
@@ -1486,7 +1330,10 @@ struct CookStepTap: ViewModifier {
             .popover(
                 item: Binding(
                     get: { timerRequest?.step == index ? timerRequest : nil },
-                    set: { if $0 == nil, timerRequest?.step == index { timerRequest = nil } })
+                    set: { if $0 == nil, timerRequest?.step == index { timerRequest = nil } }),
+                // From the step's middle, so there's always room for it above or below: from the
+                // edge of a step that fills the screen, it opened off the screen (issue 31).
+                attachmentAnchor: .point(.center)
             ) { request in
                 CookTimerSetup(request: request, label: request.subject ?? timerLabel(index)) { seconds in
                     startTimer(request, seconds)
