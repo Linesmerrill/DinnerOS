@@ -187,7 +187,9 @@ struct CookingView: View {
             ToolbarItem(placement: .primaryAction) { flipButton }
             ToolbarItem(placement: .primaryAction) { cardSettings }
         }
-        ToolbarItem(placement: .topBarLeading) { helpButton }
+        if !helpInCardSettings {
+            ToolbarItem(placement: .topBarLeading) { helpButton }
+        }
         // On iPhone Duo's cover screen the top bar hides as the page scrolls, taking
         // Done with it, so Done sits beside the dish's name there instead (build 122). The
         // recipe card has no such spot, so it keeps Done in the bar (build 142: the Duo's card
@@ -202,6 +204,12 @@ struct CookingView: View {
     private var slimCardBar: Bool {
         stepsView == .card && dish != nil
             && RecipeCardFit.slimTopBar(isPhone: !isPad, width: screenSize.width, height: screenSize.height)
+    }
+
+    /// Whether help is in the recipe card's settings menu: a small phone held upright has room for
+    /// five buttons, and with six the bar put Done and the settings behind a "…" (issue 33).
+    private var helpInCardSettings: Bool {
+        stepsView == .card && !isPad && !slimCardBar && !hasSideColumn && screenSize.width < 390
     }
 
     /// The help button, in the bar or in the card's slim top bar.
@@ -429,6 +437,9 @@ struct CookingView: View {
                 Text("Largest").tag(RecipeCardTextSize.largest)
             }
             Toggle("Show Photos", isOn: $cardShowsPhotos)
+            if helpInCardSettings {
+                Button("How the Cooking Screen Works", systemImage: "questionmark.circle") { showsWelcome = true }
+            }
             // The whole app's setting, as in Household: a card on the counter at night may want
             // dark, and in the day its paper (issue 3).
             // Three buttons, not a Picker: in this menu a Picker's last choice, Dark, did nothing

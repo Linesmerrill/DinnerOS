@@ -449,9 +449,9 @@ final class RecipeCardQATests: XCTestCase {
         } else {
             problems.append("The recipe card didn’t open again")
         }
-        let help = app.buttons["How the Cooking Screen Works"].firstMatch
+        let screenBar = app.buttons["Switch Dish"].firstMatch
         app.buttons["Done"].firstMatch.tap()
-        if !waitGone(help, timeout: 5) { problems.append("Done didn’t close the cooking screen") }
+        if !waitGone(screenBar, timeout: 5) { problems.append("Done didn’t close the cooking screen") }
         sleep(2)
         if !isUpright() {
             problems.append("After Done, the app stayed on its side: \(window.frame)")
@@ -584,11 +584,9 @@ final class RecipeCardQATests: XCTestCase {
             }
             let five = app.descendants(matching: .any)[Self.stepTextID(5)].firstMatch
             if five.exists { print("QA-NOTE: Long recipe, \(size): Step 5’s text at \(five.frame)") }
-            // A phone's long steps are at the smallest text at every size: one screen, one shot.
-            if !isPhone {
-                snap(app, "Cooking › Recipe Card › long recipe, \(size) text")
-            } else if size == "Default" {
-                snap(app, "Cooking › Recipe Card › iPhone on its side, long recipe")
+            // Where the long step is at the smallest text at every size, one shot is enough.
+            if size == "Default" || (!isPhone && lines["Default"] != nil && lines[size] != lines["Default"]) {
+                snap(app, "Cooking › Recipe Card › \(isPhone ? "iPhone on its side, " : "")long recipe, \(size) text")
             }
         }
         if let smaller = lines["Smaller"], let standard = lines["Default"], let larger = lines["Larger"] {
@@ -953,7 +951,7 @@ final class RecipeCardQATests: XCTestCase {
         guard done.waitForExistence(timeout: 5) else { return ["The recipe card has no Done"] }
         guard done.isHittable else { return ["The recipe card’s Done can’t be tapped: \(done.frame)"] }
         done.tap()
-        if !waitGone(app.buttons["How the Cooking Screen Works"].firstMatch, timeout: 5) {
+        if !waitGone(app.buttons["Switch Dish"].firstMatch, timeout: 5) {
             return ["Done on the recipe card didn’t leave the cooking screen"]
         }
         return []
@@ -1086,10 +1084,13 @@ final class RecipeCardQATests: XCTestCase {
     /// Done on the cooking screen, then back to the Menu.
     @MainActor
     private func closeCooking(_ app: XCUIApplication) {
-        let help = app.buttons["How the Cooking Screen Works"].firstMatch
-        for _ in 0..<3 where help.exists {
+        // The view switcher's in the bar on every device; a small phone's help is in the settings.
+        let layout = app.buttons["Switch Dish"].firstMatch
+        // Its bar takes a moment to come back when a phone's stood upright.
+        _ = layout.waitForExistence(timeout: 3)
+        for _ in 0..<3 where layout.exists {
             if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
-            _ = waitGone(help, timeout: 3)
+            _ = waitGone(layout, timeout: 3)
         }
         let back = backButton(app)
         if back.waitForExistence(timeout: 5) { back.tap() }
@@ -1339,6 +1340,9 @@ extension RecipeCardQATests {
                     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: up ? 0.3 : 0.85)))
                 sleep(2)
             }
+            // An upright phone's card scrolls.
+            if app.frame.width < 600 { reveal(link, in: app) }
+            print("QA-NOTE: \(words) at \(link.frame), tray \(tray.exists ? tray.frame : .zero)")
             // Where it's drawn: on an iPad the test runner can't always work out a link's own hit
             // point, though a finger there opens it.
             link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -1588,6 +1592,10 @@ extension RecipeCardQATests {
         guard isLandscapePad || isPhone || UIDevice.current.userInterfaceIdiom == .pad else {
             throw XCTSkip("No recipe card on this device")
         }
+        if (ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "").localizedCaseInsensitiveContains("duo")
+        {
+            throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
+        }
         let recipe = QARecipeFixture.recipeCardPenne
         let own = try ownHousehold("cardpick", recipe: "") { own in
             _ = try await own.importRecipe(recipe)
@@ -1617,10 +1625,11 @@ extension RecipeCardQATests {
             edge.tap()
             sleep(1)
             if !isMarked(index, in: app) { problems.append("Tapping Step \(index)’s box didn’t pick it") }
-            // And its text, which always worked.
+            // And its text, which always worked: its first words, since the middle can be a time,
+            // which opens its timer.
             let text = app.descendants(matching: .any)[Self.stepTextID(index)].firstMatch
             if text.exists, text.isHittable {
-                text.tap()
+                text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 20, dy: 14)).tap()
                 sleep(1)
                 if isMarked(index, in: app) { problems.append("Tapping Step \(index)’s text again didn’t clear it") }
             } else {
@@ -1856,7 +1865,10 @@ extension RecipeCardQATests {
             if app.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch.exists {
                 problems.append("\(size): the ingredients are on the steps’ side")
             }
-            snap(app, "Cooking › Recipe Card › front, \(size) text, \(device)")
+            // A phone's long steps are at the smallest text at both sizes: the same screen.
+            if !isPhone || scales.count < 2 || scales[1] != scales[0] {
+                snap(app, "Cooking › Recipe Card › front, \(size) text, \(device)")
+            }
             problems += checkTheBackHasTheIngredients(recipe, in: app).map { "\(size): \($0)" }
             snap(app, "Cooking › Recipe Card › back, \(size) text, \(device)")
             if !turn(toBack: false, in: app) { problems.append("\(size): the button didn’t turn the card back") }
@@ -1865,8 +1877,9 @@ extension RecipeCardQATests {
             swipe(left: false, toBack: true)
             swipe(left: true, toBack: false)
         }
-        // On a phone both are at the smallest text with steps this long.
-        if scales.count == 2, isPhone ? scales[1] < scales[0] : scales[1] < scales[0] + 0.02 {
+        // The same where the long steps have already given up their photos: a phone, and an 11-inch iPad.
+        let bare = !app.descendants(matching: .any)["cook.recipeCard.step.2.photo"].firstMatch.exists
+        if scales.count == 2, bare ? scales[1] < scales[0] - 0.01 : scales[1] < scales[0] + 0.02 {
             problems.append("Larger text is \(scales[1]) of full size, and Default is \(scales[0])")
         }
         if isPhone { XCUIDevice.shared.orientation = .portrait }

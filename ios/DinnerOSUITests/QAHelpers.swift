@@ -713,8 +713,11 @@ extension XCTestCase {
     /// walkthrough's title).
     @MainActor
     func openedCooking(_ recipe: String, in app: XCUIApplication) -> Bool {
-        let help = app.buttons["How the Cooking Screen Works"].firstMatch
-        guard help.waitForExistence(timeout: 10) else { return false }
+        // A small phone's recipe card has its help in the settings, so the dish switcher counts too.
+        let bar = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["How the Cooking Screen Works", "Switch Dish"])
+        ).firstMatch
+        guard bar.waitForExistence(timeout: 10) else { return false }
         let title = app.staticTexts.matching(NSPredicate(format: "label == %@", recipe)).firstMatch
         guard title.waitForExistence(timeout: 5), !app.staticTexts["Welcome to Cooking with DinnerOS"].exists else {
             return false

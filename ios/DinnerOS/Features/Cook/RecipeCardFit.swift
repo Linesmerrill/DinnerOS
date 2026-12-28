@@ -149,9 +149,9 @@ nonisolated enum RecipeCardFit {
     static func photoShares(rows: Int, size: RecipeCardTextSize = .standard) -> [CGFloat] {
         guard rows < 4 else { return [0] }
         return switch size {
-        case .smaller, .standard: [0.42, 0.34, 0.26]
-        case .larger: [0.42, 0.34, 0.26, 0.18]
-        case .largest: [0.42, 0.34, 0.26, 0.18, 0]
+        case .smaller, .standard: [0.42, 0.34, 0.26, 0.18]
+        case .larger: [0.42, 0.34, 0.26, 0.18, 0.1]
+        case .largest: [0.42, 0.34, 0.26, 0.18, 0.1, 0]
         }
     }
 
@@ -159,39 +159,58 @@ nonisolated enum RecipeCardFit {
     struct Fit: Equatable {
         var scale: CGFloat
         var photoShare: CGFloat
+        /// The steps that go without their photo: still too long at the smallest text and photo.
+        var bare: Set<Int> = []
     }
+
+    /// The photo a step gives up before it scrolls: Default's smallest, at every text size, so the
+    /// same steps go without at each and a bigger pick is never smaller.
+    static let smallestShare: CGFloat = 0.18
 
     /// The biggest text, up to `most`, at which every step fits its box; all of them get the same.
     /// `height` is how tall step `i`'s title and text are at a width, both at a scale of 1. Text
     /// shrinks before photos do, up to Default. For a bigger pick it's the other way around: the
     /// photos keep what they can while the text is the size picked, and otherwise give the words all
-    /// their room, so a bigger pick is never smaller than Default. When even the smallest text and
-    /// photo leave a step too long, that step scrolls in its own box.
+    /// their room, so a bigger pick is never smaller than Default. A step still too long at the
+    /// smallest text and photo gives up its own photo, and scrolls in its box if that isn't enough.
     static func fit(
         cell: CGSize, photos: [Bool], shares: [CGFloat], most: CGFloat, floor: CGFloat,
         height: (_ step: Int, _ width: CGFloat) -> CGFloat
     ) -> Fit {
         let most = max(most, floor)
-        func fits(_ scale: CGFloat, _ share: CGFloat) -> Bool {
-            photos.indices.allSatisfy { i in
-                let room = cell.height * (photos[i] ? 1 - share : 1)
-                return height(i, cell.width / scale) * scale <= room - 1
-            }
+        func fits(_ i: Int, _ scale: CGFloat, _ share: CGFloat) -> Bool {
+            height(i, cell.width / scale) * scale <= cell.height * (1 - share) - 1
         }
-        if most > 1 {
-            if let share = shares.first(where: { fits(most, $0) }) { return Fit(scale: most, photoShare: share) }
+        let smallest = min(smallestShare, shares.first ?? 0)
+        let bare = Set(photos.indices.filter { photos[$0] && !fits($0, floor, smallest) })
+        func allFit(_ scale: CGFloat, _ share: CGFloat) -> Bool {
+            photos.indices.allSatisfy { fits($0, scale, photos[$0] && !bare.contains($0) ? share : 0) }
         }
-        for share in most > 1 ? shares.suffix(1) : shares[...] {
-            if fits(most, share) { return Fit(scale: most, photoShare: share) }
-            guard fits(floor, share) else { continue }
+        func biggest(_ share: CGFloat) -> CGFloat {
             var low = floor, high = most
             for _ in 0..<7 {
                 let middle = (low + high) / 2
-                if fits(middle, share) { low = middle } else { high = middle }
+                if allFit(middle, share) { low = middle } else { high = middle }
             }
-            return Fit(scale: low, photoShare: share)
+            return low
         }
-        return Fit(scale: floor, photoShare: shares.last ?? 0)
+        let last = shares.last ?? 0
+        if most > 1 || !bare.isEmpty {
+            if let share = shares.first(where: { allFit(most, $0) }) {
+                return Fit(scale: most, photoShare: share, bare: bare)
+            }
+            // Even without its photo a step scrolls: the text is the smallest, for them all.
+            let scale = allFit(floor, last) ? biggest(last) : floor
+            // The steps that fit keep as big a photo as that text leaves room for.
+            let share = shares.first { share in
+                photos.indices.allSatisfy { !photos[$0] || bare.contains($0) || fits($0, scale, share) }
+            }
+            return Fit(scale: scale, photoShare: share ?? last, bare: bare)
+        }
+        for share in shares where allFit(floor, share) {
+            return Fit(scale: allFit(most, share) ? most : biggest(share), photoShare: share)
+        }
+        return Fit(scale: floor, photoShare: last)
     }
 
     // MARK: The back

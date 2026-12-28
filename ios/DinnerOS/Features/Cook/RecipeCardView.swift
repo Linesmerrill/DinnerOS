@@ -274,6 +274,9 @@ struct RecipeCardView: View {
                             url: url, aspectRatio: width / cell.height, pointWidth: width, cornerRadius: DS.Radius.large
                         )
                         .frame(width: width, height: cell.height)
+                        // Wider than its box, it covered the step beside it: a time there did
+                        // nothing when tapped.
+                        .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     }
                 }
@@ -399,13 +402,16 @@ struct RecipeCardView: View {
         let fill = isCurrent ? DS.Colors.cardCurrent : DS.Colors.cardBox
         let grows = size.height == 0
         let scale = grows ? most : (fit?.scale ?? most)
-        let photo = showsPhotos ? cell.imageURL : nil
+        let isBare = !grows && fit?.bare.contains(cell.index - 1) == true
+        let photo = showsPhotos && !isBare ? cell.imageURL : nil
         let photoHeight = grows ? size.width * 0.5 : size.height * (fit?.photoShare ?? 0.42)
         let textHeight = size.height - (photo == nil ? 0 : photoHeight)
         return VStack(spacing: 0) {
             if let photo, photoHeight > 1 {
                 RecipePhoto(url: photo, aspectRatio: size.width / photoHeight, pointWidth: size.width, cornerRadius: 0)
                     .frame(width: size.width, height: photoHeight)
+                    // Its cut-off edges would take the taps of what they lie over.
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .qaMarker(RecipeCardIDs.stepPhoto(cell.index), label: "Photo", isShown: true)
             }
@@ -576,8 +582,9 @@ private struct CardTurn: ViewModifier {
 }
 
 /// Finds the text scale and photo height that fit every step's box (`RecipeCardFit.fit`) by
-/// measuring the steps themselves, laid out unseen. Its own size says what it found: the scale and
-/// the photo's share, times 1,000.
+/// measuring the steps themselves, laid out unseen. Its own size says what it found: its width is
+/// the scale times 1,000, and its height the photo's share in hundredths, plus 100 for each bit of
+/// the steps without a photo.
 private struct CardFitRuler: Layout {
     let cell: CGSize
     let photos: [Bool]
@@ -586,15 +593,19 @@ private struct CardFitRuler: Layout {
     let floor: CGFloat
 
     static func fit(from size: CGSize) -> RecipeCardFit.Fit {
-        RecipeCardFit.Fit(scale: max(size.width, 1) / 1000, photoShare: size.height / 1000)
+        let height = Int(size.height.rounded())
+        return RecipeCardFit.Fit(
+            scale: max(size.width, 1) / 1000, photoShare: CGFloat(height % 100) / 100,
+            bare: Set((0..<16).filter { height / 100 & (1 << $0) != 0 }))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard subviews.count == photos.count else { return CGSize(width: most * 1000, height: 420) }
+        guard subviews.count == photos.count else { return CGSize(width: most * 1000, height: 42) }
         let fit = RecipeCardFit.fit(cell: cell, photos: photos, shares: shares, most: most, floor: floor) { i, width in
             subviews[i].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
-        return CGSize(width: fit.scale * 1000, height: fit.photoShare * 1000)
+        let bare = fit.bare.filter { $0 < 16 }.reduce(0) { $0 | 1 << $1 }
+        return CGSize(width: fit.scale * 1000, height: (fit.photoShare * 100).rounded() + CGFloat(bare) * 100)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -949,18 +960,18 @@ struct RecipeCardTopBar: View {
                     .font(.title3)
                     .fixedSize()
             }
-            HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
-                Text(dish.recipe.name)
-                    .font(DS.Typography.headline)
-                    .foregroundStyle(DS.Colors.cardText)
-                    .lineLimit(1)
-                if !facts.isEmpty {
-                    Text(facts)
-                        .font(DS.Typography.subheadline)
-                        .foregroundStyle(DS.Colors.cardSecondaryText)
-                        .lineLimit(1)
-                        .layoutPriority(-1)
+            // The serves and time go when they'd be cut short, as on a small phone.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+                    name
+                    if !facts.isEmpty {
+                        Text(facts)
+                            .font(DS.Typography.subheadline)
+                            .foregroundStyle(DS.Colors.cardSecondaryText)
+                            .lineLimit(1)
+                    }
                 }
+                name
             }
             .padding(.vertical, DS.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -981,6 +992,13 @@ struct RecipeCardTopBar: View {
                 .overlay(alignment: .bottom) { CardRule() }
                 .ignoresSafeArea(edges: [.horizontal, .top])
         }
+    }
+
+    private var name: some View {
+        Text(dish.recipe.name)
+            .font(DS.Typography.headline)
+            .foregroundStyle(DS.Colors.cardText)
+            .lineLimit(1)
     }
 
     /// "Serves 4 · 35 min".

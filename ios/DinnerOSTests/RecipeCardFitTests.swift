@@ -130,7 +130,7 @@ struct RecipeCardFitTests {
 
     /// Every pick, from steps with room to spare to ones that fill the box. Larger once came out
     /// smaller than Default on an upright iPad (issue 33).
-    @Test(arguments: Array(stride(from: CGFloat(10_000), through: 200_000, by: 5_000)))
+    @Test(arguments: Array(stride(from: CGFloat(10_000), through: 300_000, by: 5_000)))
     func aBiggerPickIsNeverSmallerText(area: CGFloat) {
         let floor = RecipeCardFit.floor(isPhone: false)
         let fits = RecipeCardTextSize.allCases.map { size in
@@ -144,8 +144,10 @@ struct RecipeCardFitTests {
         #expect(fits[1].scale >= fits[0].scale - slack)
         #expect(fits[2].scale >= fits[1].scale - slack)
         #expect(fits[3].scale >= fits[2].scale - slack)
-        // Bigger for real wherever Default's text isn't already at the smallest.
-        if fits[1].scale > floor + 0.02 { #expect(fits[2].scale > fits[1].scale + 0.02, "\(fits)") }
+        // Bigger for real wherever there's a photo left to take room from.
+        if fits[1].scale > floor + 0.02, fits[1].bare.isEmpty {
+            #expect(fits[2].scale > fits[1].scale + 0.02, "\(fits)")
+        }
     }
 
     @Test func aBiggerPickKeepsThePhotosWhenItsStepsFit() {
@@ -157,9 +159,23 @@ struct RecipeCardFitTests {
             ) { _, width in area / width }
         }
         #expect(fit(.largest, 15_000) == RecipeCardFit.Fit(scale: 1.8, photoShare: 0.42))
-        #expect(fit(.larger, 90_000).photoShare == 0.18)
+        #expect(fit(.larger, 90_000).photoShare == 0.1)
         #expect(fit(.largest, 90_000).photoShare == 0)
         #expect(RecipeCardFit.photoShares(rows: 4, size: .largest) == [0])
+    }
+
+    /// Two long steps on an 11-inch iPad: they give up their photos before they scroll, and the
+    /// others keep theirs (issue 33).
+    @Test func onlyAStepThatStillDoesntFitGivesUpItsPhoto() {
+        let cell = CGSize(width: 300, height: 400)
+        let found = fit([20_000, 190_000, 30_000], cell: cell)
+        #expect(found.bare == [1])
+        // The others keep theirs whole, and the room the long one freed is the text's.
+        #expect(found.photoShare == 0.42)
+        #expect(found.scale > RecipeCardFit.floor(isPhone: false))
+        #expect(fit([20_000, 30_000], cell: cell).bare.isEmpty)
+        // One with no photo to give up isn't listed.
+        #expect(fit([190_000], photos: false, cell: cell).bare.isEmpty)
     }
 
     @Test func aStepTooLongAtTheSmallestTextStopsThere() {
