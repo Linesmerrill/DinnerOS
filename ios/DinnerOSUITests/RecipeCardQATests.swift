@@ -1831,11 +1831,14 @@ extension RecipeCardQATests {
                     "A swipe \(left ? "left" : "right") didn’t turn the card to its \(toBack ? "back" : "front")")
             }
         }
+        var scales: [Double] = []
         for size in ["Default", "Larger"] {
             if !pickTextSize(size, in: app) { problems.append("The card’s settings have no \(size) text size") }
             sleep(2)
             if !front.exists { problems.append("\(size): the card doesn’t open on its steps") }
-            print("QA-NOTE: \(size): \(app.descendants(matching: .any)[Self.textLineID].firstMatch.label)")
+            let line = app.descendants(matching: .any)[Self.textLineID].firstMatch.label
+            print("QA-NOTE: \(size): \(line)")
+            scales.append(line.components(separatedBy: "scale ").last.flatMap { Double($0) } ?? 0)
             problems += checkFloor(in: app, size: size)
             problems += checkEvenGrid(recipe, in: app, size: size, mayScroll: isPhone, columns: upright ? 2 : 3)
             let panel = app.descendants(matching: .any)[Self.panelID].firstMatch
@@ -1861,6 +1864,10 @@ extension RecipeCardQATests {
             swipe(left: false, toBack: false)
             swipe(left: false, toBack: true)
             swipe(left: true, toBack: false)
+        }
+        // On a phone both are at the smallest text with steps this long.
+        if scales.count == 2, isPhone ? scales[1] < scales[0] : scales[1] < scales[0] + 0.02 {
+            problems.append("Larger text is \(scales[1]) of full size, and Default is \(scales[0])")
         }
         if isPhone { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))

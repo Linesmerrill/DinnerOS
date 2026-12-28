@@ -144,14 +144,14 @@ nonisolated enum RecipeCardFit {
 
     /// A step's photo's share of its box's height, over its title: what a printed card gives it, and
     /// then a little less when the steps don't fit at the smallest text. With four rows or more
-    /// there's no room for photos. A cook who picks bigger text gets shorter photos to start with, so
-    /// the pick makes the text bigger even where the longest step fills its box.
+    /// there's no room for photos. Bigger picks can go shorter than Default ever does, and Largest
+    /// can do without photos.
     static func photoShares(rows: Int, size: RecipeCardTextSize = .standard) -> [CGFloat] {
         guard rows < 4 else { return [0] }
         return switch size {
         case .smaller, .standard: [0.42, 0.34, 0.26]
-        case .larger: [0.28, 0.2]
-        case .largest: [0.18]
+        case .larger: [0.42, 0.34, 0.26, 0.18]
+        case .largest: [0.42, 0.34, 0.26, 0.18, 0]
         }
     }
 
@@ -163,8 +163,10 @@ nonisolated enum RecipeCardFit {
 
     /// The biggest text, up to `most`, at which every step fits its box; all of them get the same.
     /// `height` is how tall step `i`'s title and text are at a width, both at a scale of 1. Text
-    /// shrinks before photos do. When even the smallest text and photo leave a step too long, that
-    /// step scrolls in its own box.
+    /// shrinks before photos do, up to Default. For a bigger pick it's the other way around: the
+    /// photos keep what they can while the text is the size picked, and otherwise give the words all
+    /// their room, so a bigger pick is never smaller than Default. When even the smallest text and
+    /// photo leave a step too long, that step scrolls in its own box.
     static func fit(
         cell: CGSize, photos: [Bool], shares: [CGFloat], most: CGFloat, floor: CGFloat,
         height: (_ step: Int, _ width: CGFloat) -> CGFloat
@@ -176,7 +178,10 @@ nonisolated enum RecipeCardFit {
                 return height(i, cell.width / scale) * scale <= room - 1
             }
         }
-        for share in shares {
+        if most > 1 {
+            if let share = shares.first(where: { fits(most, $0) }) { return Fit(scale: most, photoShare: share) }
+        }
+        for share in most > 1 ? shares.suffix(1) : shares[...] {
             if fits(most, share) { return Fit(scale: most, photoShare: share) }
             guard fits(floor, share) else { continue }
             var low = floor, high = most

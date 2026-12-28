@@ -117,8 +117,6 @@ struct RecipeCardFitTests {
         // It just fits: 90,000 × scale² over 300 points wide is 58% of 400.
         let ideal = (0.58 * 400 * 300 / 90_000 as CGFloat).squareRoot()
         #expect(found.scale <= ideal && found.scale > ideal - 0.01, "\(found.scale) for \(ideal)")
-        // A bigger pick can't make it any bigger, and never smaller.
-        #expect(abs(fit([10_000, 90_000], most: 1.8, cell: cell).scale - found.scale) < 0.02)
     }
 
     @Test func photosGiveUpRoomOnlyAtTheSmallestText() {
@@ -130,22 +128,38 @@ struct RecipeCardFitTests {
         #expect(fit([120_000], photos: false, cell: cell).scale > fit([120_000], cell: cell).scale)
     }
 
-    @Test func aBiggerPickTakesItsRoomFromThePhotos() {
-        let shares = RecipeCardTextSize.allCases.map { RecipeCardFit.photoShares(rows: 2, size: $0) }
-        #expect(shares.map(\.first) == [0.42, 0.42, 0.28, 0.18])
-        // Even where Default gave up photo to fit, Larger gives up more.
-        #expect(shares[2].last! < shares[1].last! && shares[3].last! < shares[2].last!)
-        #expect(RecipeCardFit.photoShares(rows: 4, size: .standard) == [0])
-        func scale(_ size: RecipeCardTextSize) -> CGFloat {
+    /// Every pick, from steps with room to spare to ones that fill the box. Larger once came out
+    /// smaller than Default on an upright iPad (issue 33).
+    @Test(arguments: Array(stride(from: CGFloat(10_000), through: 200_000, by: 5_000)))
+    func aBiggerPickIsNeverSmallerText(area: CGFloat) {
+        let floor = RecipeCardFit.floor(isPhone: false)
+        let fits = RecipeCardTextSize.allCases.map { size in
+            RecipeCardFit.fit(
+                cell: CGSize(width: 300, height: 400), photos: [true],
+                shares: RecipeCardFit.photoShares(rows: 2, size: size), most: size.factor, floor: floor
+            ) { _, width in area / width }
+        }
+        // To within what the search leaves over.
+        let slack: CGFloat = 0.01
+        #expect(fits[1].scale >= fits[0].scale - slack)
+        #expect(fits[2].scale >= fits[1].scale - slack)
+        #expect(fits[3].scale >= fits[2].scale - slack)
+        // Bigger for real wherever Default's text isn't already at the smallest.
+        if fits[1].scale > floor + 0.02 { #expect(fits[2].scale > fits[1].scale + 0.02, "\(fits)") }
+    }
+
+    @Test func aBiggerPickKeepsThePhotosWhenItsStepsFit() {
+        func fit(_ size: RecipeCardTextSize, _ area: CGFloat) -> RecipeCardFit.Fit {
             RecipeCardFit.fit(
                 cell: CGSize(width: 300, height: 400), photos: [true],
                 shares: RecipeCardFit.photoShares(rows: 2, size: size), most: size.factor,
                 floor: RecipeCardFit.floor(isPhone: false)
-            ) { _, width in 90_000 / width }.scale
+            ) { _, width in area / width }
         }
-        #expect(scale(.smaller) <= scale(.standard))
-        #expect(scale(.larger) > scale(.standard) + 0.03)
-        #expect(scale(.largest) > scale(.larger) + 0.03)
+        #expect(fit(.largest, 15_000) == RecipeCardFit.Fit(scale: 1.8, photoShare: 0.42))
+        #expect(fit(.larger, 90_000).photoShare == 0.18)
+        #expect(fit(.largest, 90_000).photoShare == 0)
+        #expect(RecipeCardFit.photoShares(rows: 4, size: .largest) == [0])
     }
 
     @Test func aStepTooLongAtTheSmallestTextStopsThere() {
