@@ -479,8 +479,11 @@ extension XCTestCase {
     /// one-time welcome is closed. `environment` is added to the app's launch environment
     /// (`QA_FAKE_WALMART`).
     @MainActor
-    func launchSignedIn(as household: QAOwnHousehold, environment: [String: String] = [:]) -> XCUIApplication {
+    func launchSignedIn(
+        as household: QAOwnHousehold, environment: [String: String] = [:], arguments: [String] = []
+    ) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += arguments
         applyOrientation()
         for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("QA_APP_") {
             app.launchEnvironment[String(key.dropFirst("QA_APP_".count))] = value
