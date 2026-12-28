@@ -79,6 +79,8 @@ struct RecipeCardView: View {
     /// On a phone on its side: whether the top bar is open to show the dish's details.
     @State private var showsDetails = false
     @State private var detailsHeight: CGFloat = 0
+    /// Each step's box at its own height, by step, to tell the ones taller than the screen.
+    @State private var naturalHeights: [Int: CGFloat] = [:]
 
     var body: some View {
         GeometryReader { outer in
@@ -184,8 +186,6 @@ struct RecipeCardView: View {
         let beside = !slim && wide && !hidden
         let above = !slim && !wide && !hidden
         let steps = max(1, stepCells.count)
-        let columns = RecipeCardFit.gridColumns(steps: steps, width: screen.width, height: screen.height)
-        let rows = RecipeCardFit.gridRows(steps: steps, columns: columns)
         // The margins and gaps keep their size on the screen at any scale.
         let padding = DS.Space.l / scale
         let spacing = DS.Space.m / scale
@@ -194,6 +194,11 @@ struct RecipeCardView: View {
         let share = RecipeCardFit.sideShare(stepsHoldIngredients: stepsHoldIngredients)
         let frontWidth = beside ? max(RecipeCardFit.ingredientsMinWidth, inner * share) : inner
         let gridWidth = beside ? inner - frontWidth - padding : inner
+        // As many columns as keep each box wide enough to read at this text size.
+        let columns = RecipeCardFit.adaptiveColumns(
+            steps: steps, gridWidth: gridWidth * scale, scale: scale, spacing: spacing * scale,
+            most: RecipeCardFit.mostColumns(width: screen.width, height: screen.height))
+        let rows = RecipeCardFit.gridRows(steps: steps, columns: columns)
         // Upright, the dish and its list take what they need, up to 40% of the screen, and scroll.
         let frontRoom = above ? min(frontHeight, screen.height * 0.4 / scale) : 0
         var gridHeight = screen.height / scale - 2 * padding
@@ -425,14 +430,17 @@ struct RecipeCardView: View {
         let rows = stride(from: 0, to: cells.count, by: plan.columns).map {
             Array(cells[$0..<min($0 + plan.columns, cells.count)])
         }
-        let height: CGFloat? = plan.fills ? plan.cell.height : nil
+        // A step is as tall as its text needs; only one taller than the screen scrolls inside.
+        let room: CGFloat? = plan.fills ? plan.gridHeight : nil
         return VStack(alignment: .leading, spacing: plan.spacing) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: plan.spacing) {
                     ForEach(row) { cell in
-                        stepBox(cell, width: plan.cell.width, height: height, listed: listed.contains(cell.index))
+                        stepBox(cell, width: plan.cell.width, room: room, listed: listed.contains(cell.index))
                     }
                 }
+                // Every box in a row is as tall as the tallest one.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(width: plan.gridWidth, alignment: .topLeading)
@@ -481,7 +489,7 @@ struct RecipeCardView: View {
     /// One step's box: its number, text, photo and own ingredients. On a screen the grid fills, the
     /// box is a fixed size and all of it scrolls on its own when it's longer (never shrunk to fit);
     /// a tap anywhere in it, padding and empty room included, picks the step, and a drag scrolls.
-    private func stepBox(_ cell: StepCell, width: CGFloat, height: CGFloat?, listed: Bool) -> some View {
+    private func stepBox(_ cell: StepCell, width: CGFloat, room: CGFloat?, listed: Bool) -> some View {
         let current = session.current(recipe: dish.recipe.id)
         let isCurrent = current == cell.index
         // By step, the box is split so a tap on an ingredient ticks it and doesn't also mark the
@@ -495,9 +503,11 @@ struct RecipeCardView: View {
             }
         }
         .padding(Self.boxPadding)
-        // At least the box's own height, so its empty room takes the tap too.
         .frame(width: width, alignment: .topLeading)
-        .frame(minHeight: height, alignment: .topLeading)
+        // Its own height, before the row stretches it, to tell a step taller than the screen.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeights[cell.index] = $0 }
+        // As tall as the row, so its empty room takes the tap too.
+        .frame(maxHeight: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .modifier(
             CookStepTap(
@@ -517,10 +527,11 @@ struct RecipeCardView: View {
                     withAnimation(.easeOut(duration: 0.2)) { session.tapStep(cell.index, recipe: dish.recipe.id) }
                 }
         }
+        let natural = naturalHeights[cell.index] ?? 0
         return Group {
-            if let height {
+            if let room, RecipeCardFit.needsInnerScroll(contentHeight: natural, room: room) {
                 CardStepScroll(recipe: dish.recipe.id, step: cell.index) { content }
-                    .frame(width: width, height: height)
+                    .frame(width: width, height: room)
             } else {
                 content
             }
@@ -627,6 +638,8 @@ private struct CardStepScroll<Content: View>: View {
 
     @State private var position: ScrollPosition
     @State private var offset: CGFloat
+    /// Whether there's more text below what's showing.
+    @State private var more = false
 
     init(recipe: String, step: Int, @ViewBuilder content: () -> Content) {
         self.recipe = recipe
@@ -648,6 +661,29 @@ private struct CardStepScroll<Content: View>: View {
         } action: { _, new in
             offset = new
         }
+        .onScrollGeometryChange(for: Bool.self) {
+            $0.contentSize.height - $0.containerSize.height - $0.contentOffset.y > 8
+        } action: { _, new in
+            more = new
+        }
+        // A fade and an arrow say there's more below.
+        .overlay(alignment: .bottom) {
+            if more {
+                ZStack(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [DS.Colors.cardBox.opacity(0), DS.Colors.cardBox], startPoint: .top, endPoint: .bottom)
+                    Image(systemName: "chevron.compact.down")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(DS.Colors.cardStepNumber)
+                        .padding(.bottom, DS.Space.xs)
+                }
+                .frame(height: 56)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: more)
         // Kept when the scrolling stops, not as it goes, and never from the layout's first pass,
         // where the content isn't as tall as it will be and its offset reads as the top.
         .onScrollPhaseChange { _, phase in

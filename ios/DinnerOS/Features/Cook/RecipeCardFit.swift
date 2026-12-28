@@ -119,6 +119,31 @@ nonisolated enum RecipeCardFit {
         return max(1, min(most, steps))
     }
 
+    /// A step's box is never narrower than this on the screen at a text scale of 1, so a line
+    /// holds roughly 45 to 70 characters. It grows with the text: bigger letters need wider boxes.
+    static let boxMinWidth: CGFloat = 260
+
+    /// How many columns of steps fit `gridWidth` (screen points) at `scale`, so the boxes stay wide
+    /// enough to read. At most `most` (3 on its side, 2 upright), never more than there are steps,
+    /// never none.
+    static func adaptiveColumns(
+        steps: Int, gridWidth: CGFloat, scale: CGFloat, spacing: CGFloat, most: Int
+    ) -> Int {
+        let wanted = boxMinWidth * max(scale, 0.5)
+        let fit = Int(((gridWidth + spacing) / (wanted + spacing)).rounded(.down))
+        return max(1, min(most, steps, fit))
+    }
+
+    /// The most columns for a screen: 3 on its side, 2 on an upright iPad, 1 on an upright phone.
+    static func mostColumns(width: CGFloat, height: CGFloat) -> Int {
+        width > height ? 3 : (width >= 600 ? 2 : 1)
+    }
+
+    /// Whether a step needs its own inner scroll: only when it's taller than the room on the screen.
+    static func needsInnerScroll(contentHeight: CGFloat, room: CGFloat) -> Bool {
+        room > 0 && contentHeight > room + 1
+    }
+
     /// Rows of steps, read across: enough for every step.
     static func gridRows(steps: Int, columns: Int) -> Int {
         let columns = max(1, columns)
