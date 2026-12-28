@@ -1610,10 +1610,11 @@ extension RecipeCardQATests {
                 problems.append("Step \(index) isn’t on the card")
                 continue
             }
-            // The box's bottom-right corner, 4 points in: padding only.
-            let corner = box.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: box.frame.width - 4, dy: box.frame.height - 4))
-            corner.tap()
+            // The middle of the box's bottom edge, 4 points in: padding only. Not its corner, which
+            // for the last step is the corner of the screen, where iPadOS has a gesture of its own.
+            let edge = box.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: box.frame.width / 2, dy: box.frame.height - 4))
+            edge.tap()
             sleep(1)
             if !isMarked(index, in: app) { problems.append("Tapping Step \(index)’s box didn’t pick it") }
             // And its text, which always worked.
@@ -1623,7 +1624,7 @@ extension RecipeCardQATests {
                 sleep(1)
                 if isMarked(index, in: app) { problems.append("Tapping Step \(index)’s text again didn’t clear it") }
             } else {
-                corner.tap()
+                edge.tap()
                 sleep(1)
             }
         }
@@ -1805,7 +1806,7 @@ extension RecipeCardQATests {
         {
             throw XCTSkip("iPhone Duo's cover screen doesn’t turn on its side in the simulator")
         }
-        let recipe = QARecipeFixture.recipeCardLongPork
+        let recipe = QARecipeFixture.recipeCardTwoLong
         let own = try ownHousehold("cardflip", recipe: "") { own in
             _ = try await own.importRecipe(recipe)
         }

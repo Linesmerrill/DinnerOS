@@ -536,7 +536,7 @@ struct QARecipeFixture {
     let name: String
     let imageURL: String
     let ingredients: [Ingredient]
-    let steps: [String]
+    var steps: [String]
     /// Each step's own photo, in order; `nil` or missing for a step without one.
     var stepImageURLs: [String?] = []
 
@@ -725,6 +725,19 @@ struct QARecipeFixture {
             photos + "63853599929fb724f40ed140-e3d4003e.jpg",
             photos + "6267fa613f1203a0fa0c0004-bcdc9530.jpg",
         ]
+        return pork
+    }()
+
+    /// The same six steps with two long ones, one in each row: the card in issue 33's screenshots.
+    static let recipeCardTwoLong: QARecipeFixture = {
+        var pork = recipeCardLongPork
+        pork.steps[1] =
+            "Add potatoes to the boiling water and cook until tender, 12 to 15 minutes. Drain and return "
+            + "to pot. Cover and keep warm.\nHeat a drizzle of oil in a small pan over medium heat. Add half "
+            + "the garlic and cook, stirring, until fragrant, 1 minute. Take the pan off the heat.\nMash "
+            + "potatoes with 2 Tbsp butter, 4 Tbsp sour cream, and the garlic from the pan until smooth. If "
+            + "they seem stiff, stir in a splash of water. Taste and season with salt and pepper. Keep covered "
+            + "until it's time to serve."
         return pork
     }()
 
