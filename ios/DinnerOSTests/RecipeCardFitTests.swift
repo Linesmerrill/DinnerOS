@@ -132,8 +132,9 @@ struct RecipeCardFitTests {
 
     @Test func aBiggerPickTakesItsRoomFromThePhotos() {
         let shares = RecipeCardTextSize.allCases.map { RecipeCardFit.photoShares(rows: 2, size: $0) }
-        #expect(shares.map(\.first) == [0.42, 0.42, 0.34, 0.26])
-        #expect(shares.allSatisfy { $0.last == 0.26 })
+        #expect(shares.map(\.first) == [0.42, 0.42, 0.28, 0.18])
+        // Even where Default gave up photo to fit, Larger gives up more.
+        #expect(shares[2].last! < shares[1].last! && shares[3].last! < shares[2].last!)
         #expect(RecipeCardFit.photoShares(rows: 4, size: .standard) == [0])
         func scale(_ size: RecipeCardTextSize) -> CGFloat {
             RecipeCardFit.fit(

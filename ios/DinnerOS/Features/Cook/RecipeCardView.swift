@@ -742,8 +742,9 @@ private struct CardPageScroll<Content: View>: View {
             waiting = nil
             position.scrollTo(y: saved * zoom)
         }
+        // From the page's own top, which rests under the bar: `scrollTo` counts from there too.
         .onScrollGeometryChange(for: CGFloat.self) {
-            $0.contentOffset.y
+            $0.contentOffset.y + $0.contentInsets.top
         } action: { _, new in
             offset = new / zoom
             if moving { CardScrollMemory.shared.setPage(offset, page) }

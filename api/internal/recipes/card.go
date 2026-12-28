@@ -71,6 +71,8 @@ var cookVerbs = []struct {
 	{regexp.MustCompile(`(?i)\b(?:marinate|marinade)\b`), "Marinate", true},
 	{regexp.MustCompile(`(?i)\b(?:cook|boil|simmer|saut[eé]|fry|brown|steam|scramble)\b`), "Cook", false},
 	{regexp.MustCompile(`(?i)\bwarm\b`), "Warm", false},
+	// "Cover and let it sit off the heat": the step is the wait, whatever is stirred after.
+	{regexp.MustCompile(`(?i)^\W*(?:cover|remove|let|leave)\b[^.]*\b(?:rest|sit|stand)\b`), "Rest", false},
 	{regexp.MustCompile(`(?i)\b(?:toss|combine|mix|whisk|stir)\b`), "Mix", true},
 	{regexp.MustCompile(`(?i)\bblend\b`), "Blend", true},
 	{regexp.MustCompile(`(?i)\b(?:chill|refrigerate)\b`), "Chill", true},

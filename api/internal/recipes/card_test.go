@@ -54,7 +54,8 @@ func TestStepTitleCases(t *testing.T) {
 		{"several things mixed", "Combine beef, carrots, and salt in a bowl.", "Mix"},
 		{"a marinade", "Put beef in a bag, pour in the marinade, and chill for 1 hour.", "Marinate"},
 		{"added, not cooked", "Pile 4 carrots around the edge.", "Add Carrots"},
-		{"nothing to go on", "Let everything rest.", ""},
+		{"a rest", "Cover and let it sit off the heat, 3 minutes. Stir, then let it rest, 4 minutes more.", "Rest"},
+		{"nothing to go on", "Repeat with the others.", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

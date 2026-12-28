@@ -150,8 +150,8 @@ nonisolated enum RecipeCardFit {
         guard rows < 4 else { return [0] }
         return switch size {
         case .smaller, .standard: [0.42, 0.34, 0.26]
-        case .larger: [0.34, 0.26]
-        case .largest: [0.26]
+        case .larger: [0.28, 0.2]
+        case .largest: [0.18]
         }
     }
 

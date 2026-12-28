@@ -397,7 +397,6 @@ final class RecipeCardQATests: XCTestCase {
         // Its back has the ingredients and My Notes. A tick survives the turn back, on the same side.
         if turn(toBack: true, in: app) {
             snap(app, "Cooking › Recipe Card › iPhone on its side, back")
-            problems += checkNotesShow(in: app)
             let row = app.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch
             if row.waitForExistence(timeout: 3) && row.isHittable {
                 let name = row.label
@@ -420,6 +419,7 @@ final class RecipeCardQATests: XCTestCase {
             } else {
                 problems.append("On its side, the back has no ingredient to tick")
             }
+            problems += checkNotesShow(in: app)
             if !turn(toBack: false, in: app) { problems.append("On its side, the card didn’t turn back") }
         } else {
             problems.append("On its side, the card didn’t turn over")
@@ -584,11 +584,12 @@ final class RecipeCardQATests: XCTestCase {
             }
             let five = app.descendants(matching: .any)[Self.stepTextID(5)].firstMatch
             if five.exists { print("QA-NOTE: Long recipe, \(size): Step 5’s text at \(five.frame)") }
-            snap(
-                app,
-                isPhone
-                    ? "Cooking › Recipe Card › iPhone on its side, long recipe, \(size) text"
-                    : "Cooking › Recipe Card › long recipe, \(size) text")
+            // A phone's long steps are at the smallest text at every size: one screen, one shot.
+            if !isPhone {
+                snap(app, "Cooking › Recipe Card › long recipe, \(size) text")
+            } else if size == "Default" {
+                snap(app, "Cooking › Recipe Card › iPhone on its side, long recipe")
+            }
         }
         if let smaller = lines["Smaller"], let standard = lines["Default"], let larger = lines["Larger"] {
             // Within a quarter point, for the frames' rounding.
@@ -1338,7 +1339,9 @@ extension RecipeCardQATests {
                     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: up ? 0.3 : 0.85)))
                 sleep(2)
             }
-            link.tap()
+            // Where it's drawn: on an iPad the test runner can't always work out a link's own hit
+            // point, though a finger there opens it.
+            link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let start = app.buttons["Start Timer"].firstMatch
             guard start.waitForExistence(timeout: 5) else { return false }
             start.tap()
@@ -1756,7 +1759,12 @@ extension RecipeCardQATests {
             sleep(1)
             start.tap()
             if openedCooking(recipe.name, in: app), openCard(in: app) {
-                if isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+                if isPhone {
+                    // Leaving stood the app upright with the phone still on its side: turn it again.
+                    XCUIDevice.shared.orientation = .portrait
+                    sleep(1)
+                    XCUIDevice.shared.orientation = .landscapeLeft
+                }
                 sleep(4)
                 checkPlaces("After Done and Start Cooking", onBack: true)
             } else {
@@ -1844,8 +1852,7 @@ extension RecipeCardQATests {
             if app.descendants(matching: .any).matching(identifier: Self.ingredientID).firstMatch.exists {
                 problems.append("\(size): the ingredients are on the steps’ side")
             }
-            // A phone's long steps are at the smallest text at either size, so the two are one screen.
-            if size == "Default" || !isPhone { snap(app, "Cooking › Recipe Card › front, \(size) text, \(device)") }
+            snap(app, "Cooking › Recipe Card › front, \(size) text, \(device)")
             problems += checkTheBackHasTheIngredients(recipe, in: app).map { "\(size): \($0)" }
             snap(app, "Cooking › Recipe Card › back, \(size) text, \(device)")
             if !turn(toBack: false, in: app) { problems.append("\(size): the button didn’t turn the card back") }
@@ -1915,7 +1922,7 @@ extension RecipeCardQATests {
                 start, app.buttons["Less time"].firstMatch, app.buttons["More time"].firstMatch,
                 app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The recipe says")).firstMatch,
                 app.staticTexts.matching(
-                    NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}(:[0-9]{2})?|[0-9]+.minutes?")
+                    NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}(:[0-9]{2})?|[0-9]+ (sec|min|hr).*")
                 ).firstMatch,
             ]
             let window = app.windows.firstMatch.frame
